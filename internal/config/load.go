@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -19,23 +17,8 @@ import (
 //	transport.wireProtocol = "v2"
 //	natHoleStunServer = "stun.xxx:3478"  # 可选；XTCP 打洞用，不配用 frp 默认
 func LoadServer() (ServerConf, error) {
-	paths := []string{filepath.Join(".", "server.toml")}
-	if exe, err := os.Executable(); err == nil {
-		paths = append(paths, filepath.Join(filepath.Dir(exe), "server.toml"))
-	}
-	var firstErr error
-	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		return parseServerToml(string(raw))
-	}
-	return ServerConf{}, fmt.Errorf("找不到 server.toml（已查找：%s），请把它放在程序运行的当前目录下，格式见 server.toml.example：%v",
-		strings.Join(paths, "、"), firstErr)
+	s, _, err := LoadServerWithPath()
+	return s, err
 }
 
 func parseServerToml(raw string) (ServerConf, error) {
@@ -100,6 +83,12 @@ func parseServerToml(raw string) (ServerConf, error) {
 	}
 	if !seen["serverAddr"] || !seen["serverPort"] {
 		return s, fmt.Errorf("server.toml 缺少必填项 serverAddr / serverPort")
+	}
+	if s.ServerAddr == "" {
+		return s, fmt.Errorf("server.toml: serverAddr 为空，请填入 frps 地址")
+	}
+	if s.ServerPort < 1 || s.ServerPort > 65535 {
+		return s, fmt.Errorf("server.toml: serverPort 应为 1-65535")
 	}
 	s.Name = "default"
 	return s, nil

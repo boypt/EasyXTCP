@@ -44,3 +44,7 @@ make test vet        # 单测 / 静态检查
    分享码 V2（`Name`+`XName`）；控制端双 visitor + `--p2p-bind`（默认 bind+1），启动后等登录再
    10×2s 实拨 XTCP 探测并给出二选一建议；V1 旧码无 `XName` 时自动降级纯 STCP；XTCP 的 STUN
    默认 `stun.easyvoip.com:3478`，`server.toml` 可配 `natHoleStunServer` 透传覆盖。
+10. 服务器配置可编辑：`internal/config/serverfile.go` 提供空白模板生成（`BlankTemplate`/
+    `EnsureServerToml`）、序列化（`FormatServer`）与有效 TLS 判定（`EffectiveTLS`/`ApplyTLS`，
+    Extra 行优先）；GUI「服务器配置」按钮开 Modal 编辑器、无文件时走首次配置小窗口，
+    CLI 缺文件时生成空白模板并提示填入；空 `serverAddr`/非法端口现在解析即报错。

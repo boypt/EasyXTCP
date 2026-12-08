@@ -205,6 +205,14 @@ func summarize(raw string) string {
 }
 
 func loadServer() config.ServerConf {
+	// 启动时若无初始 server.toml：生成空白模板并提示用户填入（不直接报错退出）。
+	if path, created, err := config.EnsureServerToml(); err != nil {
+		fatal(err)
+	} else if created {
+		fmt.Printf("未找到 server.toml，已在 %s 生成空白模板。\n", path)
+		fmt.Println("请按注释填入 frps 地址/端口/token 后重新运行。")
+		os.Exit(1)
+	}
 	srv, err := config.LoadServer()
 	if err != nil {
 		fatal(err)

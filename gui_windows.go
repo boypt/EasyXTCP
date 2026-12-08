@@ -22,17 +22,24 @@ import (
 func runGui() {
 	runtime.LockOSThread()
 
-	srv, err := config.LoadServer()
+	srv, srvPath, err := config.LoadServerWithPath()
 	if err != nil {
-		win.HWND(0).MessageBox(err.Error(), "xfrp 启动失败", co.MB_ICONERROR)
-		return
+		// 无初始 server.toml：先弹首次配置引导，配好后再进主界面。
+		win.HWND(0).MessageBox("未找到 server.toml，请先配置 frps 服务器信息。", "xfrp 首次配置", co.MB_ICONINFORMATION)
+		runServerSetup()
+		var err2 error
+		srv, srvPath, err2 = config.LoadServerWithPath()
+		if err2 != nil {
+			win.HWND(0).MessageBox(err2.Error(), "xfrp 启动失败", co.MB_ICONERROR)
+			return
+		}
 	}
 
 	wnd := ui.NewMain(
 		ui.OptsMain().
 			Title(fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort)).
 			Center(true).
-			Size(ui.Dpi(520, 360)),
+			Size(ui.Dpi(520, 400)),
 	)
 
 	ui.NewStatic(wnd, ui.OptsStatic().Text("目标地址").Position(ui.Dpi(10, 14)))
@@ -58,9 +65,10 @@ func runGui() {
 	btnVisit := ui.NewButton(wnd, ui.OptsButton().Text("控制端:连接").Position(ui.Dpi(150, 120)))
 	btnStop := ui.NewButton(wnd, ui.OptsButton().Text("停止").Position(ui.Dpi(290, 120)))
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text("刷新状态").Position(ui.Dpi(380, 120)))
+	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text("服务器配置").Position(ui.Dpi(10, 152)))
 
-	lblStatus := ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 160)))
-	txtLog := ui.NewEdit(wnd, ui.OptsEdit().Position(ui.Dpi(10, 190)).Width(ui.DpiX(480)))
+	lblStatus := ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 186)))
+	txtLog := ui.NewEdit(wnd, ui.OptsEdit().Position(ui.Dpi(10, 216)).Width(ui.DpiX(480)))
 
 	mgr := &frpc.Manager{}
 	mgr.OnLog = func(line string) { txtLog.SetText(line) }
@@ -168,6 +176,13 @@ func runGui() {
 	btnStop.On().BnClicked(func() {
 		mgr.Stop()
 		setStatus("已停止")
+	})
+
+	btnConfig.On().BnClicked(func() {
+		if openServerConfigEditor(wnd, &srv, &srvPath) {
+			wnd.Hwnd().SetWindowText(fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort))
+			setStatus("服务器配置已保存到 " + srvPath)
+		}
 	})
 
 	btnStatus.On().BnClicked(func() {

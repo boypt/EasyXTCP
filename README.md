@@ -39,6 +39,13 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 ./xfrp
 ```
 
+## 服务器配置（server.toml）
+
+- 首次启动若找不到 `server.toml`：Linux CLI 会在当前目录生成一份**空白模板并提示填入**后退出；
+  Windows GUI 会弹出**首次配置窗口**，填好保存后自动进入主界面。
+- 主界面新增**「服务器配置」按钮**，随时打开编辑框修改：服务器地址/端口、Token、
+  TLS 开关（勾选）、STUN 服务器、以及 `transport.*` 透传行（一行一条），保存后标题栏与后续生成即生效。
+
 ## 发布前必做
 
 1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `xfrp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
