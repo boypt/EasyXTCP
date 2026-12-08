@@ -1,0 +1,9 @@
+# xfrp 内置 frps 服务器信息：复制为 server.toml，放在 xfrp 运行时的当前目录下。
+serverAddr = "frps.example.com"
+serverPort = 7000
+# 有鉴权才写，无鉴权可删掉下面这行
+token = "请替换为真实token"
+# transport.* 原样透传进生成的 frpc.toml，按你的 frps 实际情况写
+transport.tls.enable = true
+transport.tls.serverName = "frps.example.com"
+transport.wireProtocol = "v2"

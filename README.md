@@ -1,0 +1,46 @@
+# xfrp — frpc 包装终端
+
+Go 编写的 frpc 包装工具，内置 frps 连接信息，支持两种角色一键切换。
+
+- **受控端**：界面指定目标地址和端口 → 随机生成 STCP 名称/密钥 → 输出 `frpc-share.toml` + 一段分享码（`xfrp1.xxx`）。
+- **控制端**：贴入分享码 → 生成本地监听的 STCP visitor（`frpc-visitor.toml`）→ 连本地端口即访问对端目标。
+- 每次生成配置都会启用 frpc 自带 `webServer`，程序轮询其 API 在界面上反映连接状态：
+  受控端读 `GET /api/status`（STCP 运行态）；控制端因 frp 未提供 visitor 运行态接口（已用 deepwiki 向 fatedier/frp 源码确认），
+  改为校验 `GET /api/visitor/{name}/config` + 本地监听端口实拨 + frpc 日志登录态三合一判定。
+- frpc 二进制分发：放在本程序**同目录**（`frpc` / `frpc.exe`），程序按“程序目录 → 当前目录 → PATH”查找执行。
+
+## 平台
+
+- **Windows**：原生 GUI（rodrigocfd/windigo），双击运行。
+- **Linux**：命令行/交互式菜单。
+
+## 构建
+
+```bash
+# Linux
+go build -o xfrp .
+
+# Windows（在 Windows 上执行，生成无控制台窗口的 GUI）
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
+```
+
+## 使用
+
+```bash
+# 受控端
+./xfrp share --target 127.0.0.1:3389
+
+# 控制端
+./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000
+
+# 交互式（Linux 无参数）
+./xfrp
+```
+
+## 发布前必做
+
+1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `xfrp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
+   `transport.*` 行会原样透传进生成的 frpc 配置。
+2. 把对应平台的 frpc 二进制与 `xfrp` 放在同一目录分发（仓库 `bin/` 下已有 frp 0.72.0 的 linux/windows 包备查）。
+3. 在 Windows 上编译验证 GUI（本机为 Linux，仅保证 CLI 与交叉编译通过）。
+4. 关闭窗口即停止转发，不驻留后台；分享码为 `xfrp1.` + base64 文本。

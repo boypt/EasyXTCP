@@ -1,1 +1,8 @@
 bin/
+dist/
+# 真实服务器信息与本地生成的配置不进版本控制
+server.toml
+frpc-share.toml
+frpc-visitor.toml
+xfrp
+xfrp.exe

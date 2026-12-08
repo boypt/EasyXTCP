@@ -1,0 +1,35 @@
+//go:build !windows
+
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+// Linux 下无参数进入交互式 CLI（与 Windows GUI 功能对等）。
+func runGui() {
+	r := bufio.NewReader(os.Stdin)
+	fmt.Println("=== xfrp 包装终端 ===")
+	fmt.Println("1) 受控端：指定目标地址端口，生成 STCP + 分享码")
+	fmt.Println("2) 控制端：贴入分享码，生成本地监听 visitor")
+	choice := prompt(r, "请选择 [1/2]: ")
+	switch choice {
+	case "1":
+		target := prompt(r, "目标地址 (默认 127.0.0.1:3389): ")
+		if target == "" {
+			target = "127.0.0.1:3389"
+		}
+		cmdShare([]string{"--target", target})
+	case "2":
+		code := prompt(r, "贴入分享码: ")
+		bind := prompt(r, "本地监听 (默认 127.0.0.1:6000): ")
+		if bind == "" {
+			bind = "127.0.0.1:6000"
+		}
+		cmdVisit([]string{"--code", code, "--bind", bind})
+	default:
+		fmt.Println("未知选项")
+	}
+}
