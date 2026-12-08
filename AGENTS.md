@@ -1,0 +1,46 @@
+# AGENTS.md — xfrp 开发要点
+
+frpc 的包装终端：内置一套 frps，STCP 受控端/控制端一键切换。
+Windows 原生 GUI（windigo），Linux 命令行/交互菜单。
+
+## 常用命令
+
+```bash
+make linux windows   # 双平台 amd64 构建（已验证可交叉编译）
+make dist            # 组装 dist/linux-amd64 dist/windows-amd64（含 frpc 二进制+模板+README）
+make test vet        # 单测 / 静态检查
+./xfrp share --target 127.0.0.1:3389        # 受控端
+./xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000  # 控制端
+```
+
+## 架构
+
+- `main.go` / `gui_stub.go`（`!windows` 交互 CLI）/ `gui_windows.go`（`windows` 原生 GUI）
+- `internal/config`：`server.toml` 解析（`load.go`）+ frpc.toml 生成（`toml.go`）
+- `internal/share`：分享码 `xfrp1.` + base64url(JSON)，随机名/密钥
+- `internal/frpc`：同目录 frpc 查找、子进程启停、webServer 状态轮询
+
+## 关键约定（踩过的坑，别回退）
+
+1. **frps 信息只从 `server.toml` 读**（运行当前目录→程序所在目录），`server.toml` 真实文件永不入库
+   （`.gitignore` 已配）。改模板只改 `server.toml.example`。
+2. **`transport.*` 原样透传**：`server.toml` 里 `transport.tls.enable / wireProtocol / serverName` 等
+   dotted key 直接写入生成的 frpc.toml；`tlsEnable` 平键仅作无透传行时的回退。
+3. **frp 没有 visitor 运行态接口**（已用 deepwiki 向 fatedier/frp 源码 + 实测双重确认，
+   `/api/status` 永远只返回 proxies）。控制端状态 = `GET /api/visitor/{name}/config` 存在
+   + 本地监听端口实拨 + frpc 日志登录态三合一（双协议逐个校验），不要再去找新接口。
+4. **GUI 只连 server.toml 里的一台服务器**，无服务器选择；**关闭窗口即停转发**
+  （`wnd.On().WmClose → mgr.Stop()`），不驻留后台、不做托盘。
+5. **windigo 文件有 `//go:build windows`**，Linux 下 `go vet/test` 会跳过它；
+   Windows 交叉编译 `GOOS=windows go build ./...` 必须通过。windigo API 以本地
+   module cache（`go env GOMODCACHE/.../windigo@*/ui`）和 deepwiki 为准，别硬猜
+   （`ui.Static` 没有 `SetText`，要用 `Hwnd().SetWindowText`）。
+6. **CLI 每次用随机空闲端口做 webServer**（避开 7400 冲突）；GUI 受控 7400/控制 7401 固定。
+7. 联调固定套路：`python3 -m http.server <port>` 做假目标 → `share` → 取分享码 →
+   `visit --bind` → `curl` 穿隧道验证 + 看 `[状态]` 行；后台进程一律套 `timeout` 自收，
+   生成的 `frpc-*.toml` 测完删除（已 gitignore）。
+8. `bin/` 下 frp 官方包仅作分发备查，不入库；`make dist` 从那里取对应平台 frpc。
+9. 双协议：受控端每目标一组 STCP+XTCP（同后缀随机名、同密钥，XTCP 即 P2P 优先、STCP 保底中转），
+   分享码 V2（`Name`+`XName`）；控制端双 visitor + `--p2p-bind`（默认 bind+1），启动后等登录再
+   10×2s 实拨 XTCP 探测并给出二选一建议；V1 旧码无 `XName` 时自动降级纯 STCP；XTCP 的 STUN
+   默认 `stun.easyvoip.com:3478`，`server.toml` 可配 `natHoleStunServer` 透传覆盖。

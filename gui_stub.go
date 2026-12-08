@@ -12,8 +12,8 @@ import (
 func runGui() {
 	r := bufio.NewReader(os.Stdin)
 	fmt.Println("=== xfrp 包装终端 ===")
-	fmt.Println("1) 受控端：指定目标地址端口，生成 STCP + 分享码")
-	fmt.Println("2) 控制端：贴入分享码，生成本地监听 visitor")
+	fmt.Println("1) 受控端：指定目标地址端口，生成 STCP+XTCP + 分享码")
+	fmt.Println("2) 控制端：贴入分享码，生成本地监听 visitor（自动探测 P2P/中转二选一）")
 	choice := prompt(r, "请选择 [1/2]: ")
 	switch choice {
 	case "1":
@@ -24,11 +24,16 @@ func runGui() {
 		cmdShare([]string{"--target", target})
 	case "2":
 		code := prompt(r, "贴入分享码: ")
-		bind := prompt(r, "本地监听 (默认 127.0.0.1:6000): ")
+		bind := prompt(r, "本地监听 STCP (默认 127.0.0.1:6000): ")
 		if bind == "" {
 			bind = "127.0.0.1:6000"
 		}
-		cmdVisit([]string{"--code", code, "--bind", bind})
+		p2p := prompt(r, "本地监听 XTCP/P2P (默认自动取上者端口+1，回车自动): ")
+		args := []string{"--code", code, "--bind", bind}
+		if p2p != "" {
+			args = append(args, "--p2p-bind", p2p)
+		}
+		cmdVisit(args)
 	default:
 		fmt.Println("未知选项")
 	}

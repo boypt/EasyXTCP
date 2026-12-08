@@ -7,6 +7,10 @@ type ServerConf struct {
 	ServerPort int    `json:"serverPort"`
 	Token      string `json:"token,omitempty"`
 	TLSEnable  bool   `json:"tlsEnable"`
+	// NatHoleStunServer 可选：XTCP 打洞用 STUN 服务器（host:port）。
+	// 不配则用 frp 默认（stun.easyvoip.com:3478）；server.toml 里写
+	// natHoleStunServer = "stun.xxx:3478" 即可透传进生成的 frpc.toml。
+	NatHoleStunServer string `json:"natHoleStunServer,omitempty"`
 	// Extra 透传行：server.toml 里 transport.* 等 dotted key，
 	// 原样写入生成的 frpc.toml（如 transport.tls.enable / wireProtocol / serverName）。
 	Extra []string `json:"-"`

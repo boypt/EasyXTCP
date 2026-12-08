@@ -17,6 +17,7 @@ import (
 //	transport.tls.enable = true          # transport.* 原样透传进 frpc.toml
 //	transport.tls.serverName = "xxx.com"
 //	transport.wireProtocol = "v2"
+//	natHoleStunServer = "stun.xxx:3478"  # 可选；XTCP 打洞用，不配用 frp 默认
 func LoadServer() (ServerConf, error) {
 	paths := []string{filepath.Join(".", "server.toml")}
 	if exe, err := os.Executable(); err == nil {
@@ -83,6 +84,13 @@ func parseServerToml(raw string) (ServerConf, error) {
 				return s, fmt.Errorf("server.toml: tlsEnable 必须是 true/false")
 			}
 			s.TLSEnable = b
+		case "natHoleStunServer", "natHoleStunServer ":
+			v, err := unquote(val)
+			if err != nil {
+				// host:port 允许不加引号，退化为裸值
+				v = strings.Trim(val, `"`)
+			}
+			s.NatHoleStunServer = v
 		default:
 			// transport.* 等 dotted key 原样透传（去掉行尾注释后规范化）。
 			if strings.Contains(key, ".") {

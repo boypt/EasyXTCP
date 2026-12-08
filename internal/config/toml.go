@@ -29,28 +29,57 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 	if !tlsSet {
 		b.WriteString(fmt.Sprintf("transport.tls.enable = %v\n", s.TLSEnable))
 	}
+	if s.NatHoleStunServer != "" {
+		b.WriteString(fmt.Sprintf("natHoleStunServer = %q\n", s.NatHoleStunServer))
+	}
 	b.WriteString("\n[webServer]\n")
 	b.WriteString(fmt.Sprintf("addr = %q\nport = %d\nuser = %q\npassword = %q\n",
 		"127.0.0.1", w.Port, w.User, w.Password))
 }
 
-// FrpcTomlSTCP 生成受控端配置：STCP proxy + webServer。
+// FrpcTomlSTCP 生成受控端配置：STCP proxy + webServer（旧单协议，保留兼容）。
 func FrpcTomlSTCP(s ServerConf, proxyName, secretKey, localIP string, localPort int, w WebUI) string {
+	return FrpcTomlShareDual(s, proxyName, "", secretKey, localIP, localPort, w)
+}
+
+// FrpcTomlShareDual 生成受控端双协议配置：STCP proxy（保底中转）+ XTCP proxy（P2P 优先）。
+// xtcpName 为空时只生成 STCP（兼容 V1 分享码）。
+func FrpcTomlShareDual(s ServerConf, stcpName, xtcpName, secretKey, localIP string, localPort int, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w)
 	b.WriteString("\n[[proxies]]\n")
 	b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
-		proxyName, "stcp", secretKey, localIP, localPort))
+		stcpName, "stcp", secretKey, localIP, localPort))
+	if xtcpName != "" {
+		b.WriteString("\n[[proxies]]\n")
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
+			xtcpName, "xtcp", secretKey, localIP, localPort))
+	}
 	return b.String()
 }
 
-// FrpcTomlVisitor 生成控制端配置：STCP visitor + webServer。
+// FrpcTomlVisitor 生成控制端配置：STCP visitor + webServer（旧单协议，保留兼容）。
 func FrpcTomlVisitor(s ServerConf, visitorName, serverName, secretKey, bindAddr string, bindPort int, w WebUI) string {
+	return FrpcTomlVisitDual(s, visitorName, "", serverName, "", secretKey, bindAddr, bindPort, "", 0, w)
+}
+
+// FrpcTomlVisitDual 生成控制端双协议配置：STCP visitor（保底中转）+ XTCP visitor（P2P 优先）。
+// xtcp 相关为空/0 时只生成 STCP（兼容 V1 分享码）。
+func FrpcTomlVisitDual(s ServerConf, stcpVisitor, xtcpVisitor, stcpServer, xtcpServer, secretKey, bindAddr string, stcpBindPort int, xtcpBindAddr string, xtcpBindPort int, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w)
 	b.WriteString("\n[[visitors]]\n")
 	b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-		visitorName, "stcp", serverName, secretKey, bindAddr, bindPort))
+		stcpVisitor, "stcp", stcpServer, secretKey, bindAddr, stcpBindPort))
+	if xtcpVisitor != "" && xtcpServer != "" && xtcpBindPort != 0 {
+		addr := xtcpBindAddr
+		if addr == "" {
+			addr = bindAddr
+		}
+		b.WriteString("\n[[visitors]]\n")
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
+			xtcpVisitor, "xtcp", xtcpServer, secretKey, addr, xtcpBindPort))
+	}
 	return b.String()
 }
 

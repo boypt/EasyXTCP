@@ -28,3 +28,37 @@ func TestTomlGeneration(t *testing.T) {
 		t.Fatalf("extra passthrough failed:\n%s", out)
 	}
 }
+
+func TestTomlDualShareVisit(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
+	dual := FrpcTomlShareDual(srv, "stcp_abcd", "xtcp_abcd", "key123", "127.0.0.1", 3389, web)
+	for _, want := range []string{`name = "stcp_abcd"`, `type = "stcp"`, `name = "xtcp_abcd"`, `type = "xtcp"`} {
+		if !strings.Contains(dual, want) {
+			t.Fatalf("dual share toml missing %q:\n%s", want, dual)
+		}
+	}
+	// 同一组共用密钥与目标
+	if strings.Count(dual, `secretKey = "key123"`) != 2 || strings.Count(dual, "localPort = 3389") != 2 {
+		t.Fatalf("dual share should reuse key/target twice:\n%s", dual)
+	}
+	vis := FrpcTomlVisitDual(srv, "stcp_abcd_visitor", "xtcp_abcd_visitor", "stcp_abcd", "xtcp_abcd", "key123", "127.0.0.1", 6000, "127.0.0.1", 6001, web)
+	for _, want := range []string{`name = "stcp_abcd_visitor"`, `type = "stcp"`, `serverName = "stcp_abcd"`, "bindPort = 6000",
+		`name = "xtcp_abcd_visitor"`, `type = "xtcp"`, `serverName = "xtcp_abcd"`, "bindPort = 6001"} {
+		if !strings.Contains(vis, want) {
+			t.Fatalf("dual visit toml missing %q:\n%s", want, vis)
+		}
+	}
+	// 兼容：xtcp 为空时只生成 STCP
+	single := FrpcTomlShareDual(srv, "stcp_x", "", "k", "127.0.0.1", 1, web)
+	if strings.Contains(single, `"xtcp"`) || strings.Count(single, "[[proxies]]") != 1 {
+		t.Fatalf("empty xtcp should yield single stcp proxy:\n%s", single)
+	}
+	// natHoleStunServer 透传
+	srv3 := srv
+	srv3.NatHoleStunServer = "stun.example.com:3478"
+	out := FrpcTomlShareDual(srv3, "a", "b", "k", "127.0.0.1", 1, web)
+	if !strings.Contains(out, `natHoleStunServer = "stun.example.com:3478"`) {
+		t.Fatalf("natHoleStunServer passthrough failed:\n%s", out)
+	}
+}

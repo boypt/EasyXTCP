@@ -7,3 +7,5 @@ token = "请替换为真实token"
 transport.tls.enable = true
 transport.tls.serverName = "frps.example.com"
 transport.wireProtocol = "v2"
+# XTCP 打洞用 STUN，可选；不写用 frp 默认 stun.easyvoip.com:3478
+# natHoleStunServer = "stun.example.com:3478"

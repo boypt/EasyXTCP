@@ -50,3 +50,47 @@ func TestVisitorSummaryBindCheck(t *testing.T) {
 		t.Fatalf("端口无监听应报不可连接：%s", s)
 	}
 }
+
+func TestProbeTCP(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("无本地监听条件")
+	}
+	defer ln.Close()
+	if !ProbeTCP(ln.Addr().String(), 2*time.Second) {
+		t.Fatal("监听中的端口应探测成功")
+	}
+	if ProbeTCP("127.0.0.1:1", time.Second) {
+		t.Fatal("无监听的端口应探测失败")
+	}
+	if ProbeTCP("", time.Second) {
+		t.Fatal("空地址应探测失败")
+	}
+}
+
+func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("无本地监听条件")
+	}
+	defer ln.Close()
+	m := &Manager{BindAddr: "127.0.0.1:6000", XtcpBind: ln.Addr().String()}
+	if s := m.Recommend(); !strings.Contains(s, "优先使用") || !strings.Contains(s, ln.Addr().String()) {
+		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
+	}
+	m2 := &Manager{BindAddr: "127.0.0.1:6000", XtcpBind: "127.0.0.1:1"}
+	if s := m2.Recommend(); !strings.Contains(s, "STCP") || !strings.Contains(s, "127.0.0.1:6000") {
+		t.Fatalf("P2P 不可达应推荐 STCP：%s", s)
+	}
+}
+
+func TestWaitLoginTimeout(t *testing.T) {
+	m := &Manager{}
+	if m.WaitLogin(100 * time.Millisecond) {
+		t.Fatal("未登录时 WaitLogin 应超时返回 false")
+	}
+	m.loggedIn.Store(true)
+	if !m.WaitLogin(100 * time.Millisecond) {
+		t.Fatal("已登录时 WaitLogin 应立即返回 true")
+	}
+}
