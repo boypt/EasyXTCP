@@ -29,8 +29,9 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	y := y0
 	newRow := func(label, def string, width int) *ui.Edit {
 		ui.NewStatic(parent, ui.OptsStatic().Text(label).Position(ui.Dpi(10, y+2)))
-		e := ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(width)))
-		e.SetText(def)
+		// 控件 HWND 在父窗口创建时才生成：初值必须经 opts.Text 传入，
+		// ShowModal/RunAsMain 之前调 SetText 会打在空句柄上而丢失。
+		e := ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(width)).Text(def))
 		y += 32
 		return e
 	}
@@ -41,8 +42,11 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	f.token = newRow("Token(无鉴权留空)", cur.Token, 300)
 
 	ui.NewStatic(parent, ui.OptsStatic().Text("连接开关").Position(ui.Dpi(10, y+4)))
-	f.tls = ui.NewCheckBox(parent, ui.OptsCheckBox().Text("启用 TLS(与 frps 保持一致)").Position(ui.Dpi(140, y)))
-	f.tls.SetCheck(config.EffectiveTLS(cur))
+	check := co.BST_UNCHECKED
+	if config.EffectiveTLS(cur) {
+		check = co.BST_CHECKED
+	}
+	f.tls = ui.NewCheckBox(parent, ui.OptsCheckBox().Text("启用 TLS(与 frps 保持一致)").Position(ui.Dpi(140, y)).State(check))
 	y += 32
 
 	f.stun = newRow("STUN(可空)", cur.NatHoleStunServer, 300)
@@ -51,9 +55,9 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	ui.NewStatic(parent, ui.OptsStatic().Text("(一行一条)").Position(ui.Dpi(10, y+20)))
 	f.extras = ui.NewEdit(parent, ui.OptsEdit().
 		Position(ui.Dpi(140, y)).Width(ui.DpiX(300)).Height(ui.DpiY(76)).
+		Text(strings.Join(cur.Extra, "\r\n")).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_WANTRETURN).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
-	f.extras.SetText(strings.Join(cur.Extra, "\r\n"))
 	y += 84
 
 	return f, y
@@ -131,10 +135,12 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 		}
 		*pSrv, *pPath = s, path
 		saved = true
-		_ = dlg.Hwnd().DestroyWindow()
+		// 经 WM_CLOSE 关闭：走 Modal 默认处理（恢复父窗口启用 + 销毁），
+		// 直接 DestroyWindow 会跳过恢复，父窗口永久禁用、形如卡死。
+		_, _ = dlg.Hwnd().SendMessage(co.WM_CLOSE, 0, 0)
 	})
 	btnCancel.On().BnClicked(func() {
-		_ = dlg.Hwnd().DestroyWindow()
+		_, _ = dlg.Hwnd().SendMessage(co.WM_CLOSE, 0, 0)
 	})
 
 	dlg.ShowModal()

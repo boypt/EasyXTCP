@@ -96,12 +96,10 @@ func runGui() {
 
 	// ===== 受控端页：多目的地列表 =====
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标地址").Position(ui.Dpi(20, 22)))
-	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)))
-	txtTarget.SetText("127.0.0.1")
+	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标端口").Position(ui.Dpi(270, 22)))
-	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(70)))
-	txtTargetPort.SetText("3389")
+	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(70)).Text("3389"))
 
 	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text("添加目的地").Position(ui.Dpi(440, 18)))
 
@@ -127,12 +125,10 @@ func runGui() {
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(490)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("本地监听端口").Position(ui.Dpi(20, 56)))
-	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)))
-	txtBind.SetText("6000")
+	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)).Text("6000"))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("P2P监听端口").Position(ui.Dpi(250, 56)))
-	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)))
-	txtP2P.SetText("6001")
+	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
 
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("控制端:连接").Position(ui.Dpi(20, 90)))
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(160, 90)))

@@ -54,3 +54,8 @@ make test vet        # 单测 / 静态检查
     点 X 关不掉（已踩坑）；后台探测 goroutine 碰 UI 前先查 `closed` 原子标志；
     Tab 页控件以 `tabs.Item(i).Child()` 为 parent；ListView 用
     `AddCol/AddItem/SelectedItems/Index` 读写行。
+12. windigo 控件 HWND 懒创建（父窗口 `WM_CREATE` 时才建）：初值必须经 `OptsEdit().Text()` /
+    `OptsCheckBox().State()` 传入，`ShowModal`/`RunAsMain` 之前调 `SetText`/`SetCheck` 会打在
+    空句柄上静默丢失（已踩坑：编辑器不显示当前值）。
+13. 关 Modal 必须经 `SendMessage(WM_CLOSE)` 走默认处理（含恢复父窗口启用）；
+    直接 `DestroyWindow()` 会跳过恢复，父窗口永久禁用、形如卡死（已踩坑：编辑器按取消主窗口冻结）。
