@@ -296,7 +296,7 @@ func runGui() {
 	}
 
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("启动").Position(ui.Dpi(140, 198)))
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 198)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("链接信息").Position(ui.Dpi(20, 234)))
@@ -583,7 +583,7 @@ func runGui() {
 		// 下一组端口自动后移，可手动改。
 		txtBind.SetText(strconv.Itoa(bindPort + 2*len(plans)))
 		txtP2P.SetText(strconv.Itoa(p2pPort + 2*len(plans)))
-		setStatus(fmt.Sprintf("已添加 %d 个连接（共 %d 个），点“连接全部”生效", len(plans), len(visits)))
+		setStatus(fmt.Sprintf("已添加 %d 个连接（共 %d 个），点“启动”生效", len(plans), len(visits)))
 	})
 
 	btnDelVisit.On().BnClicked(func() {
@@ -624,7 +624,7 @@ func runGui() {
 			return
 		}
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再连接", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先停止当前转发再启动", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		if len(visits) == 0 {
