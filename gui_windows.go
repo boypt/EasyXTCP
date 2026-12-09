@@ -646,9 +646,8 @@ func runGui() {
 			if closed.Load() {
 				return
 			}
-			rec := m.Recommend()
-			setStatus(rec)
-			wnd.Hwnd().MessageBox(strings.ReplaceAll(rec, "；", "\n"), "xfrp 打洞结果", co.MB_ICONINFORMATION)
+			// 探测结论只进状态栏 + 表格（5 秒 ticker 续刷），不再弹窗打断。
+			setStatus(m.Recommend())
 		}(mgr, len(pairs))
 	})
 
