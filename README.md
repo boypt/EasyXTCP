@@ -41,6 +41,8 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # 加 --debug 才显示完整日志（visit 同理）
 ./xfrp share --target 127.0.0.1:3389 --debug
 
+# 状态行在终端下原地刷新（管道重定向时自动改逐行）；Ctrl+C 退出并停止 frpc
+
 # 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 

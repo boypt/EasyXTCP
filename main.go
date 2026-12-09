@@ -14,12 +14,15 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"golang.org/x/term"
 	"xfrp/internal/config"
 	"xfrp/internal/frpc"
 	"xfrp/internal/share"
@@ -204,18 +207,29 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
+	// Ctrl+C/TERM：换行收尾并停 frpc 再退出（否则 frpc 变孤儿进程）。
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		fmt.Println()
+		m.Stop()
+		os.Exit(0)
+	}()
 	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
 	if len(pairs) > 0 {
 		probeAndRecommend(m)
 	}
+	// TTY 且非 debug 时状态行原地刷新；管道/debug 下保持逐行（避免 \r 污染日志）。
+	inline := term.IsTerminal(int(os.Stdout.Fd())) && !debug
 	for {
 		time.Sleep(5 * time.Second)
 		st, err := m.QueryStatus()
 		if err != nil {
-			fmt.Println("[状态] 未知（webServer 暂不可达）:", err)
+			printStatus(inline, "未知（webServer 暂不可达）: "+err.Error())
 			continue
 		}
-		fmt.Println("[状态]", summarizeStatus(st))
+		printStatus(inline, summarizeStatus(st))
 	}
 }
 
@@ -257,6 +271,15 @@ func isPortFree(host string, port int) bool {
 	}
 	_ = l.Close()
 	return true
+}
+
+// printStatus 输出状态行：inline 时回车+清行原地刷新，否则逐行打印。
+func printStatus(inline bool, text string) {
+	if inline {
+		fmt.Printf("\r\033[K[状态] %s", text)
+		return
+	}
+	fmt.Println("[状态]", text)
 }
 
 // apiProxyStatus frpc /api/status 里单个 proxy 的运行态（只取必要字段）。
