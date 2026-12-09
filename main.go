@@ -19,9 +19,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"xfrp/internal/config"
 	"xfrp/internal/frpc"
 	"xfrp/internal/share"
+)
+
+// CLI 显示样式（管道/重定向时 lipgloss 自动退化为纯文本；分享码本身保持纯文本方便复制）。
+var (
+	styleTitle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
+	styleProbe = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
+	styleDim   = lipgloss.NewStyle().Faint(true)
 )
 
 func main() {
@@ -72,7 +80,7 @@ func cmdShare(args []string) {
 	}
 	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
 
-	fmt.Println("=== 受控端配置已生成 ===")
+	fmt.Println(styleTitle.Render("=== 受控端配置已生成 ==="))
 	fmt.Println("frpc 配置:", confPath)
 	fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目的地）：")
 	fmt.Println()
@@ -171,9 +179,9 @@ func cmdVisit(args []string) {
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	fmt.Println("=== 控制端配置已生成 ===")
+	fmt.Println(styleTitle.Render("=== 控制端配置已生成 ==="))
 	fmt.Println("frpc 配置:", confPath)
-	fmt.Println("正在探测各连接打洞结果…")
+	fmt.Println(styleDim.Render("正在探测各连接打洞结果…"))
 	runFrpcLoop(confPath, web, pairs, *debug)
 }
 
@@ -196,7 +204,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
-	fmt.Println("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。")
+	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
 	if len(pairs) > 0 {
 		probeAndRecommend(m)
 	}
@@ -226,7 +234,7 @@ func probeAndRecommend(m *frpc.Manager) {
 			time.Sleep(2 * time.Second)
 		}
 	}
-	fmt.Println("[探测]", m.Recommend())
+	fmt.Println(styleProbe.Render("[探测] " + m.Recommend()))
 }
 
 // defaultP2PBind 默认取 bind 端口+1；被占用则另找空闲端口。

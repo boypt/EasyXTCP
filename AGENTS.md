@@ -68,3 +68,6 @@ make test vet        # 单测 / 静态检查
 15. 日志窗：只读多行 Edit（去 `WS_TABSTOP` + `EnSetFocus` 弹回主窗口，故无光标），`OnLog` 累积
     最近 300 行 `\r\n` 连接并 `SetSelection(大值,大值)` 钉住末尾；frpc 子进程 Windows 下
     `SysProcAttr{HideWindow:true}` 后台跑（`internal/frpc/hidewindow_*.go`，Linux 为空实现）。
+16. Linux 交互菜单用 charmbracelet/huh（`gui_stub.go`，`//go:build !windows`）：Select 选模式→
+    Input/Confirm 分步填表（Validate 即时校验，`ErrUserAborted` 静默退出）；无 TTY 时回退
+    `runGuiPlain` 行读取（管道/脚本可用）；显示用 lipgloss 点缀标题与探测行（非 TTY 自动纯文本）。
