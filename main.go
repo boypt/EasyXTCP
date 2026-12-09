@@ -69,6 +69,10 @@ func cmdShare(args []string) {
 	if err != nil {
 		fatal(fmt.Errorf("ttl 格式无效（如 24h、30m、0）：%v", err))
 	}
+	// NAT 预检：本机不适合打洞（HardNAT）时只建 STCP。
+	fmt.Println(styleDim.Render("正在检测本机 NAT 类型（nathole discover）…"))
+	p2pOK, natNote := checkNAT(srv)
+	fmt.Println(styleDim.Render(natNote))
 	// 同目标 TTL 内沿用密钥：重分享得同一段分享码，控制端不用换码。
 	// 强制换新：--ttl 0，或删 xfrp-share.cache。
 	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
@@ -78,6 +82,9 @@ func cmdShare(args []string) {
 	allReused := true
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
+		if !p2pOK {
+			xtcpName = ""
+		}
 		secret, reused, err := share.LoadOrCreateSecret(share.CacheFileName, d.String(), ttl)
 		if err != nil {
 			fatal(err)
@@ -87,11 +94,15 @@ func cmdShare(args []string) {
 		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
+		xtcpShow := xtcpName
+		if xtcpShow == "" {
+			xtcpShow = "未启用"
+		}
 		reuseMark := ""
 		if reused {
 			reuseMark = "（密钥沿用，分享码不变）"
 		}
-		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）%s\n", i+1, d.String(), stcpName, xtcpName, reuseMark)
+		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）%s\n", i+1, d.String(), stcpName, xtcpShow, reuseMark)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -191,14 +202,25 @@ func cmdVisit(args []string) {
 		stcpPort := bindPort + 2*i
 		stcpBind := net.JoinHostPort(bindHost, strconv.Itoa(stcpPort))
 		stcpVisitor := e.Name + "_visitor"
-		xPort := p2pPort + 2*i
-		xBind := net.JoinHostPort(p2pHost, strconv.Itoa(xPort))
-		ve := config.VisitEntry{StcpVisitor: stcpVisitor, XtcpVisitor: e.XName + "_visitor",
-			StcpServer: e.Name, XtcpServer: e.XName, SecretKey: e.Key,
-			BindAddr: bindHost, StcpPort: stcpPort, XtcpAddr: p2pHost, XtcpPort: xPort}
+		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, SecretKey: e.Key,
+			BindAddr: bindHost, StcpPort: stcpPort}
+		xBind := ""
+		if e.XName != "" {
+			xPort := p2pPort + 2*i
+			xBind = net.JoinHostPort(p2pHost, strconv.Itoa(xPort))
+			ve.XtcpVisitor = e.XName + "_visitor"
+			ve.XtcpServer = e.XName
+			ve.XtcpAddr, ve.XtcpPort = p2pHost, xPort
+		}
 		visitEntries = append(visitEntries, ve)
 		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
-		fmt.Printf("--- 连接 %d: STCP %s；XTCP %s\n", i+1, stcpBind, xBind)
+		fmt.Printf("--- 连接 %d: STCP %s", i+1, stcpBind)
+		if xBind != "" {
+			fmt.Printf("；XTCP %s", xBind)
+		} else {
+			fmt.Print("（对端仅 STCP）")
+		}
+		fmt.Println()
 	}
 	toml := config.FrpcTomlVisitMulti(srv, visitEntries, web)
 	confPath := "frpc-visitor.toml"
@@ -209,6 +231,32 @@ func cmdVisit(args []string) {
 	fmt.Println("frpc 配置:", confPath)
 	fmt.Println(styleDim.Render("正在探测各连接打洞结果…"))
 	runFrpcLoop(confPath, web, pairs, *debug)
+}
+
+// checkNAT 用 frpc 的 nathole discover 判断本机是否适合打洞。
+// 返回（是否建 XTCP，结果说明）。找不到 frpc 二进制或检测失败时 fail-open 返回 true：
+// STUN 本身会抖，不能让一次检测失败就砍掉 P2P 机会。
+func checkNAT(srv config.ServerConf) (bool, string) {
+	bin, err := frpc.FindBinary()
+	if err != nil {
+		return true, ""
+	}
+	stun := srv.NatHoleStunServer
+	if stun == "" {
+		stun = frpc.DefaultNATStunServer
+	}
+	info, err := frpc.DiscoverNAT(bin, stun, 30*time.Second)
+	if err != nil {
+		note := strings.TrimSpace(err.Error())
+		if len(note) > 120 {
+			note = note[:120] + "…"
+		}
+		return true, "NAT 检测未完成，仍尝试双协议（" + note + "）"
+	}
+	if frpc.SuitableForP2P(info) {
+		return true, fmt.Sprintf("本机 NAT 类型 %s（%s），适合打洞", info.Type, info.Behavior)
+	}
+	return false, fmt.Sprintf("本机 NAT 类型 %s（%s），打洞成功率低，仅启用 STCP 中转", info.Type, info.Behavior)
 }
 
 // runFrpcLoop 启动 frpc 并轮询 webServer API 反映连接状态，Ctrl+C 退出。

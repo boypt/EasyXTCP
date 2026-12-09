@@ -31,10 +31,15 @@ type guiShareDest struct {
 }
 
 // encodeShareCode 把全部目标打成一个分享码（V3，一码多目标）。
-func encodeShareCode(srv config.ServerConf, dests []guiShareDest) string {
+// withXtcp 为 false 时 XName 留空（NAT 不适合打洞，只建 STCP）。
+func encodeShareCode(srv config.ServerConf, dests []guiShareDest, withXtcp bool) string {
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	for _, d := range dests {
-		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: d.xtcp, Key: d.secret})
+		xname := d.xtcp
+		if !withXtcp {
+			xname = ""
+		}
+		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname, Key: d.secret})
 	}
 	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
 }
@@ -259,7 +264,11 @@ func runGui() {
 				lvVisits.Item(2*i).SetText(3, st.StcpRowText())
 			}
 			if 2*i+1 < lvVisits.ItemCount() {
-				lvVisits.Item(2*i+1).SetText(3, st.XtcpRowText())
+				xState := "—"
+				if st.XtcpName != "" {
+					xState = st.XtcpRowText()
+				}
+				lvVisits.Item(2*i+1).SetText(3, xState)
 			}
 		}
 	}
@@ -320,7 +329,7 @@ func runGui() {
 		ensureDestCols()
 		lvDests.AddItem(target, "STCP", stcp, "—")
 		lvDests.AddItem(target, "XTCP", xtcp, "—")
-		txtShareCode.SetText(encodeShareCode(srv, dests))
+		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		note := "新密钥，分享码已更新"
 		if reused {
 			note = "密钥沿用，分享码不变"
@@ -334,7 +343,11 @@ func runGui() {
 		b.WriteString("分享名：" + v.name + "\n")
 		b.WriteString(fmt.Sprintf("指向服务器：%s:%d\n", v.addr, v.port))
 		b.WriteString("STCP 中转监听：" + v.stcpBind + " → 对端目标\n")
-		b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
+		if v.xtcpBind != "" {
+			b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
+		} else {
+			b.WriteString("XTCP 直连监听：—（对端仅 STCP）\n")
+		}
 		b.WriteString("分享码：" + v.code)
 		return b.String()
 	}
@@ -368,7 +381,7 @@ func runGui() {
 		}
 		dests = append(dests[:i], dests[i+1:]...)
 		rebuildShareList()
-		txtShareCode.SetText(encodeShareCode(srv, dests))
+		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		setStatus(fmt.Sprintf("已删除，剩余 %d 个，分享码已更新", len(dests)))
 	})
 
@@ -381,9 +394,16 @@ func runGui() {
 			wnd.Hwnd().MessageBox("请先添加至少一个目标", "xfrp", co.MB_ICONWARNING)
 			return
 		}
+		// NAT 预检：本机不适合打洞（HardNAT）时只建 STCP。
+		setStatus("正在检测本机 NAT 类型…")
+		p2pOK, natNote := checkNAT(srv)
 		sd := make([]config.ShareDest, 0, len(dests))
 		for _, d := range dests {
-			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: d.xtcp, SecretKey: d.secret, LocalIP: d.lip, LocalPort: d.lport})
+			xname := d.xtcp
+			if !p2pOK {
+				xname = ""
+			}
+			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: d.secret, LocalIP: d.lip, LocalPort: d.lport})
 		}
 		web := config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
 		if err := config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(srv, sd, web)); err != nil {
@@ -399,7 +419,9 @@ func runGui() {
 		}
 		role = "share"
 		shareRunning.Store(true)
-		setStatus(fmt.Sprintf("受控端运行中 %d 个目标", len(dests)))
+		// 码随配置走：STCP-only 启动时分享码同步去掉 XTCP。
+		txtShareCode.SetText(encodeShareCode(srv, dests, p2pOK))
+		setStatus(fmt.Sprintf("受控端运行中 %d 个目标。%s", len(dests), natNote))
 		refreshShareTable()
 		go func() {
 			t := time.NewTicker(5 * time.Second)
@@ -439,16 +461,26 @@ func runGui() {
 			wnd.Hwnd().MessageBox("本地监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		p2pPort, err := strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
-		if err != nil || p2pPort < 1 || p2pPort > 65535 {
-			wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		if p2pPort == bindPort {
-			wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
-			return
-		}
 		dests := info.Dests
+		needP2P := false
+		for _, d := range dests {
+			if d.XName != "" {
+				needP2P = true
+				break
+			}
+		}
+		p2pPort := 0
+		if needP2P {
+			p2pPort, err = strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
+			if err != nil || p2pPort < 1 || p2pPort > 65535 {
+				wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
+				return
+			}
+			if p2pPort == bindPort {
+				wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		}
 		used := map[string]bool{}
 		for _, v := range visits {
 			used[v.stcpBind] = true
@@ -471,12 +503,18 @@ func runGui() {
 		plans := make([]planned, 0, len(dests))
 		for i, d := range dests {
 			sb := "127.0.0.1:" + strconv.Itoa(bindPort+2*i)
-			xb := "127.0.0.1:" + strconv.Itoa(p2pPort+2*i)
-			if used[sb] || used[xb] || sb == xb {
+			xb := ""
+			if d.XName != "" {
+				xb = "127.0.0.1:" + strconv.Itoa(p2pPort+2*i)
+			}
+			if used[sb] || (xb != "" && (used[xb] || sb == xb)) {
 				wnd.Hwnd().MessageBox(fmt.Sprintf("端口 %s/%s 与已有连接冲突，请换一对空闲端口", sb, xb), "xfrp", co.MB_ICONWARNING)
 				return
 			}
-			used[sb], used[xb] = true, true
+			used[sb] = true
+			if xb != "" {
+				used[xb] = true
+			}
 			plans = append(plans, planned{d: d, stcpBind: sb, xtcpBind: xb})
 		}
 		ensureVisitCols()
@@ -486,7 +524,12 @@ func runGui() {
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
 			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, "待连接")
-			lvVisits.AddItem(p.d.Name, "XTCP", p.xtcpBind, "待连接")
+			// STCP-only 连接也占一行 XTCP 位（内容为 —），保持“一连接两行”，行号才对得上。
+			xShow, xState := "—", "—"
+			if p.xtcpBind != "" {
+				xShow, xState = p.xtcpBind, "待连接"
+			}
+			lvVisits.AddItem(p.d.Name, "XTCP", xShow, xState)
 		}
 		txtCode.SetText("")
 		// 下一组端口自动后移，可手动改。
@@ -615,7 +658,7 @@ func runGui() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
 			// 服务器变了，唯一的分享码重编（名字密钥不变，只换 frps 地址/端口）。
-			txtShareCode.SetText(encodeShareCode(srv, dests))
+			txtShareCode.SetText(encodeShareCode(srv, dests, true))
 			setStatus("服务器配置已保存到 " + srvPath)
 		}
 	})

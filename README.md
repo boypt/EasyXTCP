@@ -6,6 +6,9 @@ Go 编写的 frpc 包装工具，内置 frps 连接信息，支持两种角色�
 - **控制端**：贴入**一段**分享码 → 自动拆成多行（每行一对本地端口，顺序+2）→ 生成本地多监听的 STCP+XTCP visitors（`frpc-visitor.toml`，单 frpc 进程）→ 启动后逐个自动探测 XTCP 打洞，
   通则提示优先用 P2P 端口（XTCP 低延迟），不通则提示用 STCP 中转端口；多码混用时须同源（同一台 frps）。
 - 分享码为 V3 一码多目标；**不兼容旧版单目标分享码**（旧码作废，用新版重发）。
+- 受控端启动前用 `frpc nathole discover` 检测本机 NAT：EasyNAT/公网走双协议；
+  HardNAT 打洞成功率低，只建 STCP（分享码对应目标无 XTCP，控制端自动只连中转）。
+  STUN 不可达等检测失败时 fail-open，仍尝试双协议。
 - 每次生成配置都会启用 frpc 自带 `webServer`，程序轮询其 API 在界面上反映连接状态：
   受控端读 `GET /api/status`（STCP/XTCP 运行态）；控制端因 frp 未提供 visitor 运行态接口（已用 deepwiki 向 fatedier/frp 源码确认），
   改为校验 `GET /api/visitor/{name}/config` + 本地监听端口实拨 + frpc 日志登录态三合一判定（STCP 与 XTCP 逐个校验）。

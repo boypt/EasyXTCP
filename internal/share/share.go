@@ -16,7 +16,7 @@ import (
 // ShareDestInfo 分享码里一个目标：STCP/XTCP 代理名 + 共用密钥。
 type ShareDestInfo struct {
 	Name  string `json:"name"`  // STCP proxy 名称
-	XName string `json:"xname"` // XTCP proxy 名称
+	XName string `json:"xname"` // XTCP proxy 名称（NAT 不适合打洞时为空，即纯 STCP）
 	Key   string `json:"key"`   // secretKey（STCP/XTCP 共用）
 }
 
@@ -53,7 +53,8 @@ func Decode(code string) (ShareInfo, error) {
 		return out, fmt.Errorf("分享码字段缺失")
 	}
 	for i, d := range out.Dests {
-		if d.Name == "" || d.XName == "" || d.Key == "" {
+		// XName 可空：NAT 不适合打洞时受控端只建 STCP。
+		if d.Name == "" || d.Key == "" {
 			return out, fmt.Errorf("分享码第 %d 个目标字段缺失", i+1)
 		}
 	}

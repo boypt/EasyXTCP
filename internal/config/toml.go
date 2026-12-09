@@ -42,7 +42,7 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 // ShareDest 受控端一个目标：一组 STCP+XTCP 共用密钥与本地目标。
 type ShareDest struct {
 	StcpName  string
-	XtcpName  string
+	XtcpName  string // 可为空：NAT 不适合打洞时只建 STCP
 	SecretKey string
 	LocalIP   string
 	LocalPort int
