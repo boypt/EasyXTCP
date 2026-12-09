@@ -242,11 +242,20 @@ func runGui() {
 			}
 		}
 		stcp, xtcp := share.ProxyPairFor(share.LocalAddrFor(srv.ServerAddr, srv.ServerPort), target)
-		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: share.RandomSecret()})
+		secret, reused, err := share.LoadOrCreateSecret(share.CacheFileName, target, share.DefaultShareTTL)
+		if err != nil {
+			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			return
+		}
+		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: secret})
 		ensureDestCols()
 		lvDests.AddItem(target, stcp, xtcp)
 		txtShareCode.SetText(encodeShareCode(srv, dests))
-		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），分享码已更新，点“生成并启动”生效", target, len(dests)))
+		note := "新密钥，分享码已更新"
+		if reused {
+			note = "密钥沿用，分享码不变"
+		}
+		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），%s，点“生成并启动”生效", target, len(dests), note))
 	})
 
 	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。

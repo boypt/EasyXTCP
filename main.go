@@ -56,6 +56,7 @@ func main() {
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
 	target := fs.String("target", "127.0.0.1:3389", "受控端目标地址 host:port，多个用逗号分隔")
+	ttlStr := fs.String("ttl", "24h", "同目标分享密钥复用有效期（如 24h；0 强制换新）")
 	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
 	_ = fs.Parse(args)
 
@@ -64,16 +65,33 @@ func cmdShare(args []string) {
 		fatal(err)
 	}
 	srv := loadServer()
+	ttl, err := time.ParseDuration(*ttlStr)
+	if err != nil {
+		fatal(fmt.Errorf("ttl 格式无效（如 24h、30m、0）：%v", err))
+	}
+	// 同目标 TTL 内沿用密钥：重分享得同一段分享码，控制端不用换码。
+	// 强制换新：--ttl 0，或删 xfrp-share.cache。
 	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
 
 	sd := make([]config.ShareDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
+	allReused := true
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
-		secret := share.RandomSecret()
+		secret, reused, err := share.LoadOrCreateSecret(share.CacheFileName, d.String(), ttl)
+		if err != nil {
+			fatal(err)
+		}
+		if !reused {
+			allReused = false
+		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
-		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）\n", i+1, d.String(), stcpName, xtcpName)
+		reuseMark := ""
+		if reused {
+			reuseMark = "（密钥沿用，分享码不变）"
+		}
+		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）%s\n", i+1, d.String(), stcpName, xtcpName, reuseMark)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -86,7 +104,11 @@ func cmdShare(args []string) {
 
 	fmt.Println(styleTitle.Render("=== 受控端配置已生成 ==="))
 	fmt.Println("frpc 配置:", confPath)
-	fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目标）：")
+	if allReused {
+		fmt.Println("全部目标均沿用未过期密钥：下面这段分享码与之前一致，控制端无需更换。")
+	} else {
+		fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目标）：")
+	}
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
