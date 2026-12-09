@@ -4,74 +4,117 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
 // DefaultShareTTL 同一目标密钥复用的默认有效期。
 const DefaultShareTTL = 24 * time.Hour
 
-// CacheFileName 分享密钥缓存文件名（存在 CacheFilePath 所在目录，不进版本库）。
+// CacheFileName 旧版单文件缓存名（现仅用于迁移读取，不再写入）。
 const CacheFileName = "xfrp-share.cache"
-
-// CacheFilePath 分享密钥缓存的完整路径：系统用户缓存目录下的 xfrp 子目录
-// （Linux 约为 ~/.cache/xfrp，Windows 约为 %LocalAppData%\xfrp），
-// UserCacheDir 不可用时回退到系统临时目录。目录不存在则创建（0700）。
-// 旧版留在程序当前目录的缓存文件会自动迁移过来（搬后删除旧文件）。
-func CacheFilePath() string {
-	base, err := os.UserCacheDir()
-	if err != nil || base == "" {
-		base = os.TempDir()
-	}
-	dir := filepath.Join(base, "xfrp")
-	_ = os.MkdirAll(dir, 0700)
-	p := filepath.Join(dir, CacheFileName)
-	if _, nerr := os.Stat(p); os.IsNotExist(nerr) {
-		if raw, rerr := os.ReadFile(CacheFileName); rerr == nil {
-			if werr := os.WriteFile(p, raw, 0600); werr == nil {
-				_ = os.Remove(CacheFileName)
-			}
-		}
-	}
-	return p
-}
 
 type cacheEntry struct {
 	Secret    string    `json:"secret"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-type cacheFile struct {
+// legacyCacheFile 旧版单文件多目标格式（仅用于迁移读取）。
+type legacyCacheFile struct {
 	Entries map[string]cacheEntry `json:"entries"`
 }
 
-// LoadOrCreateSecret 取目标的分享密钥：缓存内未过期则沿用（分享码不变），
-// 否则生成新随机密钥并写回缓存。ttl<=0 时强制换新。
-// 缓存文件损坏/缺失时重建，不报错（只影响复用）。
+// CacheFilePath 某目标分享密钥的缓存路径：系统临时目录（Linux /tmp，
+// Windows %TEMP%）下以“用户名-连接名”区分的单文件，一目标一文件
+// （如 xfrp-share-alice-stcp_f5982f85.cache）。
+// 连接名（STCP 代理名）自带本机出口 IP 与目标的 hash 后缀，不同机器、
+// 不同目标天然不撞；用户名再隔离同机多用户（Windows 域账号的反斜杠等
+// 非文件名字符会转成下划线）。用户名从环境变量读取（USER/USERNAME），
+// 读不到则回退 uid，保证永不为空。
+// 另顺手清理 30 天前的僵尸文件。
+func CacheFilePath(stcpName string) string {
+	base := "xfrp-share-" + cacheUserTag() + "-" + stcpName + ".cache"
+	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "xfrp-share-*.cache")); matches != nil {
+		for _, m := range matches {
+			if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) > 30*24*time.Hour {
+				_ = os.Remove(m)
+			}
+		}
+	}
+	return filepath.Join(os.TempDir(), base)
+}
+
+// cacheUserTag 当前用户标识：环境变量优先，缺失回退 uid。
+func cacheUserTag() string {
+	if u := os.Getenv("USER"); u != "" {
+		return sanitizeCacheTag(u)
+	}
+	if u := os.Getenv("USERNAME"); u != "" {
+		return sanitizeCacheTag(u)
+	}
+	return "uid" + strconv.Itoa(os.Getuid())
+}
+
+// sanitizeCacheTag 用户名可能含非文件名字符（Windows 域账号的反斜杠等），
+// 仅保留安全字符，其余转成下划线。
+func sanitizeCacheTag(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+			r == '_' || r == '-' || r == '.' {
+			return r
+		}
+		return '_'
+	}, s)
+}
+
+// LoadOrCreateSecret 取目标的分享密钥：缓存文件未过期则沿用（分享码不变），
+// 否则生成新随机密钥并写回。ttl<=0 时强制换新。
+// 旧版单文件多目标缓存（用户缓存目录、当前目录）里有该目标未过期的密钥时
+// 自动迁移（新文件尚不存在才迁；旧文件保留，里面可能还有别目标的条目）。
 func LoadOrCreateSecret(path, target string, ttl time.Duration) (secret string, reused bool, err error) {
-	cf := cacheFile{Entries: map[string]cacheEntry{}}
-	if raw, rerr := os.ReadFile(path); rerr == nil {
-		_ = json.Unmarshal(raw, &cf) // 坏了就当空缓存
-		if cf.Entries == nil {
-			cf.Entries = map[string]cacheEntry{}
-		}
-	}
-	// 顺手清理 30 天前的僵尸条目
-	for k, e := range cf.Entries {
-		if time.Since(e.CreatedAt) > 30*24*time.Hour {
-			delete(cf.Entries, k)
-		}
-	}
 	if ttl > 0 {
-		if e, ok := cf.Entries[target]; ok && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
-			return e.Secret, true, nil
+		if raw, rerr := os.ReadFile(path); rerr == nil {
+			var e cacheEntry
+			if json.Unmarshal(raw, &e) == nil && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
+				return e.Secret, true, nil
+			}
+		}
+		if _, nerr := os.Stat(path); os.IsNotExist(nerr) {
+			if s, ok := migrateLegacy(path, target, ttl); ok {
+				return s, true, nil
+			}
 		}
 	}
 	secret = RandomSecret()
-	cf.Entries[target] = cacheEntry{Secret: secret, CreatedAt: time.Now()}
-	if werr := os.WriteFile(path, []byte(mustMarshal(cf)), 0600); werr != nil {
+	if werr := os.WriteFile(path, []byte(mustMarshal(cacheEntry{Secret: secret, CreatedAt: time.Now()})), 0600); werr != nil {
 		return "", false, werr
 	}
 	return secret, false, nil
+}
+
+// migrateLegacy 从旧版缓存里找该目标未过期的密钥，找到则写入新路径并返回 true。
+func migrateLegacy(path, target string, ttl time.Duration) (string, bool) {
+	paths := []string{CacheFileName}
+	if base, err := os.UserCacheDir(); err == nil && base != "" {
+		paths = append([]string{filepath.Join(base, "xfrp", CacheFileName)}, paths...)
+	}
+	for _, p := range paths {
+		raw, rerr := os.ReadFile(p)
+		if rerr != nil {
+			continue
+		}
+		var lf legacyCacheFile
+		if json.Unmarshal(raw, &lf) != nil || lf.Entries == nil {
+			continue
+		}
+		if e, ok := lf.Entries[target]; ok && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
+			if werr := os.WriteFile(path, []byte(mustMarshal(e)), 0600); werr == nil {
+				return e.Secret, true
+			}
+		}
+	}
+	return "", false
 }
 
 func mustMarshal(v any) string {

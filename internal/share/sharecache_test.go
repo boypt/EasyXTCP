@@ -3,6 +3,8 @@ package share
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,15 +44,52 @@ func TestLoadOrCreateSecretCorruptCache(t *testing.T) {
 	}
 }
 
-func TestCacheFilePathUsesUserCacheDir(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", dir)
-	p := CacheFilePath()
-	want := filepath.Join(dir, "xfrp", CacheFileName)
-	if p != want {
-		t.Fatalf("CacheFilePath should honor user cache dir: got %q want %q", p, want)
+func TestCacheFilePathFlatInTempDir(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("USER", "alice")
+	p := CacheFilePath("stcp_abcdef01")
+	if want := filepath.Join(tmp, "xfrp-share-alice-stcp_abcdef01.cache"); p != want {
+		t.Fatalf("cache should be a flat user+connection file in temp dir: got %q want %q", p, want)
 	}
-	if st, err := os.Stat(filepath.Dir(p)); err != nil || !st.IsDir() {
-		t.Fatalf("cache dir should exist: %v", err)
+}
+
+func TestCacheFilePathUserFallback(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("USER", "")
+	t.Setenv("USERNAME", "")
+	p := CacheFilePath("stcp_abcdef01")
+	base := filepath.Base(p)
+	if !strings.Contains(base, "stcp_abcdef01") || !strings.HasSuffix(base, ".cache") {
+		t.Fatalf("cache name should carry connection hash: got %q", base)
+	}
+	if !strings.Contains(base, "uid"+strconv.Itoa(os.Getuid())) {
+		t.Fatalf("cache name should fall back to uid without username: got %q", base)
+	}
+	if filepath.Dir(p) != tmp {
+		t.Fatalf("cache should live directly in temp dir: got %q", p)
+	}
+}
+
+func TestCacheFilePathMigratesLegacy(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	xdg := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", xdg)
+	legacy := filepath.Join(xdg, "xfrp", CacheFileName)
+	if err := os.MkdirAll(filepath.Dir(legacy), 0700); err != nil {
+		t.Fatal(err)
+	}
+	lf := legacyCacheFile{Entries: map[string]cacheEntry{
+		"127.0.0.1:3389": {Secret: "s3cr3t", CreatedAt: time.Now()},
+	}}
+	if err := os.WriteFile(legacy, []byte(mustMarshal(lf)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := CacheFilePath("stcp_abcdef01")
+	s, reused, err := LoadOrCreateSecret(p, "127.0.0.1:3389", time.Hour)
+	if err != nil || !reused || s != "s3cr3t" {
+		t.Fatalf("migrated secret should be reused: %q reused=%v err=%v", s, reused, err)
 	}
 }

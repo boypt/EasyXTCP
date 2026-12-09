@@ -47,8 +47,9 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 ./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # 同目标 24 小时内重分享会沿用密钥、分享码不变（控制端不用换码）；
-# 缓存记在系统用户缓存目录（Linux ~/.cache/xfrp，Windows %LocalAppData%\xfrp）的 xfrp-share.cache（0600）；
-# --ttl 0 强制换新，或直接删该文件（旧版留在当前目录的缓存会自动迁移过去）
+# 缓存按目标分文件记在系统临时目录（Linux /tmp，Windows %TEMP%），文件名带用户名与连接 hash
+# （如 xfrp-share-alice-stcp_f5982f85.cache，0600）；--ttl 0 强制换新，或直接删对应文件
+# （旧版遗留文件会自动迁移；重启系统清空临时目录后会换新）
 ./xfrp share --target 127.0.0.1:3389 --ttl 0
 
 # CLI 默认只显示提炼后的状态（名称: 运行态），frpc 原始日志不刷屏；

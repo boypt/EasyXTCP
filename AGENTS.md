@@ -80,8 +80,10 @@ make test vet        # 单测 / 静态检查
     数据源是 `Manager.PairStates`/`ProxyStates`（与 `QueryStatus`/`Recommend` 同源，已重构复用）；
     Windows 下 `maybeDashboard` 恒返回 false（状态进 GUI 日志窗）。
 18. 分享密钥复用：`internal/share/sharecache.go` 按目标缓存随机密钥
-    （`CacheFilePath()`：系统用户缓存目录下 `xfrp/xfrp-share.cache`，0600，目录 0700；
-    `UserCacheDir` 不可用时回退系统临时目录；旧版当前目录遗留文件自动迁移），
+    （`CacheFilePath(stcpName)`：系统临时目录下一目标一文件，
+    文件名 `xfrp-share-<用户>-<连接名>.cache`，0600；连接名自带 hash 后缀区分机器/目标，
+    用户名（环境变量读不到回退 uid）隔离同机多用户；旧版单文件格式自动迁移；
+    重启清空临时目录后换新），
     TTL（默认 24h，CLI `--ttl` 可调，0 强制换新）内重分享得同一段分享码；GUI 同规则（删目标重加也沿用）。
     密钥始终随机生成，不按时间派生（可预测即 unsafe）。
 19. Windows GUI 需要 manifest 6.0（`xfrp.manifest` + `app_windows_amd64.syso` 已入库）：
