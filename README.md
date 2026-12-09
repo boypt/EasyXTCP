@@ -32,8 +32,8 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 ## 使用
 
 ```bash
-# 受控端
-./xfrp share --target 127.0.0.1:3389
+# 受控端（多目标用逗号分隔，每个目标独立分享码）
+./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001

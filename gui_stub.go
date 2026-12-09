@@ -17,7 +17,7 @@ func runGui() {
 	choice := prompt(r, "请选择 [1/2]: ")
 	switch choice {
 	case "1":
-		target := prompt(r, "目标地址 (默认 127.0.0.1:3389): ")
+		target := prompt(r, "目标地址 (默认 127.0.0.1:3389，多个用逗号分隔): ")
 		if target == "" {
 			target = "127.0.0.1:3389"
 		}

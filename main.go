@@ -1,7 +1,7 @@
 // Command xfrp: frpc 的包装终端。
 // 用法：
 //
-//	xfrp share --target 127.0.0.1:3389   # 受控端：生成 STCP+XTCP + 分享码
+//	xfrp share --target 127.0.0.1:3389,192.168.1.10:22  # 受控端：生成 STCP+XTCP + 分享码（多目标逗号分隔）
 //	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # 控制端：生成双 visitor，探测后二选一
 //
 // 无参数时进入交互式菜单（linux 主要使用方式）。
@@ -42,31 +42,88 @@ func main() {
 
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
-	target := fs.String("target", "127.0.0.1:3389", "受控端目标地址 host:port")
+	target := fs.String("target", "127.0.0.1:3389", "受控端目标地址 host:port，多个用逗号分隔")
 	_ = fs.Parse(args)
 
-	host, port := splitHostPort(*target)
+	dests, err := parseTargetList(*target)
+	if err != nil {
+		fatal(err)
+	}
 	srv := loadServer()
-	stcpName, xtcpName := share.RandomProxyPair()
-	secret := share.RandomSecret()
+
+	sd := make([]config.ShareDest, 0, len(dests))
+	type shareOut struct {
+		target, stcp, xtcp, code string
+	}
+	outs := make([]shareOut, 0, len(dests))
+	for _, d := range dests {
+		stcpName, xtcpName := share.RandomProxyPair()
+		secret := share.RandomSecret()
+		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
+		code := share.ShareInfo{V: 2, Addr: srv.ServerAddr, Port: srv.ServerPort, Name: stcpName, XName: xtcpName, Key: secret}.Encode()
+		outs = append(outs, shareOut{target: d.String(), stcp: stcpName, xtcp: xtcpName, code: code})
+	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
-	toml := config.FrpcTomlShareDual(srv, stcpName, xtcpName, secret, host, port, web)
+	toml := config.FrpcTomlShareMulti(srv, sd, web)
 	confPath := "frpc-share.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	code := share.ShareInfo{V: 2, Addr: srv.ServerAddr, Port: srv.ServerPort, Name: stcpName, XName: xtcpName, Key: secret}.Encode()
 
 	fmt.Println("=== 受控端配置已生成 ===")
 	fmt.Println("frpc 配置:", confPath)
-	fmt.Println("STCP 名称:", stcpName)
-	fmt.Println("XTCP 名称:", xtcpName)
-	fmt.Println("请把下面这段分享码发给控制端：")
-	fmt.Println()
-	fmt.Println(code)
+	for i, o := range outs {
+		fmt.Printf("--- 目的地 %d: %s\n", i+1, o.target)
+		fmt.Println("STCP 名称:", o.stcp)
+		fmt.Println("XTCP 名称:", o.xtcp)
+		fmt.Println("分享码:")
+		fmt.Println(o.code)
+	}
+	fmt.Println("请把以上分享码逐个发给控制端添加。")
 	fmt.Println()
 	runFrpcLoop(confPath, web, nil)
+}
+
+// targetAddr 受控端一个分享目标。
+type targetAddr struct {
+	host string
+	port int
+}
+
+func (t targetAddr) String() string { return fmt.Sprintf("%s:%d", t.host, t.port) }
+
+// parseTargetList 解析逗号分隔的 host:port 列表，自动去重去空。
+func parseTargetList(s string) ([]targetAddr, error) {
+	var out []targetAddr
+	seen := map[string]bool{}
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		h, p, err := net.SplitHostPort(part)
+		if err != nil {
+			return nil, fmt.Errorf("地址格式应为 host:port，如 127.0.0.1:3389（%v）", err)
+		}
+		port, err := strconv.Atoi(p)
+		if err != nil || port < 1 || port > 65535 {
+			return nil, fmt.Errorf("端口无效: %s", p)
+		}
+		t := targetAddr{host: strings.TrimSpace(h), port: port}
+		if t.host == "" {
+			return nil, fmt.Errorf("地址不能为空: %s", part)
+		}
+		if seen[t.String()] {
+			continue
+		}
+		seen[t.String()] = true
+		out = append(out, t)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("未指定有效目标，用 --target host:port（多个用逗号分隔）")
+	}
+	return out, nil
 }
 
 func cmdVisit(args []string) {
