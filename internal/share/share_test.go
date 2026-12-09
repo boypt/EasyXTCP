@@ -27,7 +27,7 @@ func TestDecodeRejectsGarbage(t *testing.T) {
 			t.Fatalf("expected error for %q", bad)
 		}
 	}
-	// 旧版单目的地结构不再接受
+	// 旧版单目标结构不再接受
 	legacy := ShareInfo{V: 1, Addr: "frps.example.com", Port: 7000}
 	if _, err := Decode(legacy.Encode()); err == nil {
 		t.Fatal("legacy single-dest code should be rejected")

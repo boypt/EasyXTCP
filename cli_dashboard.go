@@ -16,7 +16,7 @@ import (
 )
 
 // maybeDashboard 在 TTY 且非 debug 时接管状态展示：Bubble Tea 仪表盘，
-// 按目的地分行、多行原地刷新（q/Ctrl+C 退出）。
+// 按目标分行、多行原地刷新（q/Ctrl+C 退出）。
 // 返回 true 表示已接管（调用方直接返回，defer 的 Stop 照常执行），false 走逐行模式。
 func maybeDashboard(m *frpc.Manager, debug bool) bool {
 	if debug || !term.IsTerminal(int(os.Stdout.Fd())) {
@@ -30,7 +30,7 @@ func maybeDashboard(m *frpc.Manager, debug bool) bool {
 
 type dashTickMsg time.Time
 
-// dashModel CLI 仪表盘：标题 + 目的地表格 + 建议行。
+// dashModel CLI 仪表盘：标题 + 目标表格 + 建议行。
 type dashModel struct {
 	m      *frpc.Manager
 	ctrl   bool // 控制端（多连接）vs 受控端（多 proxy）
@@ -52,7 +52,7 @@ func newDashModel(m *frpc.Manager) dashModel {
 	var cols []table.Column
 	if ctrl {
 		cols = []table.Column{
-			{Title: "目的地", Width: 22},
+			{Title: "目标", Width: 22},
 			{Title: "STCP 中转", Width: 32},
 			{Title: "XTCP 直连", Width: 32},
 		}

@@ -39,7 +39,7 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 		"127.0.0.1", w.Port, w.User, w.Password))
 }
 
-// ShareDest 受控端一个目的地：一组 STCP+XTCP 共用密钥与本地目标。
+// ShareDest 受控端一个目标：一组 STCP+XTCP 共用密钥与本地目标。
 type ShareDest struct {
 	StcpName  string
 	XtcpName  string
@@ -48,7 +48,7 @@ type ShareDest struct {
 	LocalPort int
 }
 
-// FrpcTomlShareMulti 生成受控端多目的地配置：每个目的地一组 STCP+XTCP，共用一个 frpc 进程。
+// FrpcTomlShareMulti 生成受控端多目标配置：每个目标一组 STCP+XTCP，共用一个 frpc 进程。
 func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w)

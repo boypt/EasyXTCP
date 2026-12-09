@@ -72,7 +72,7 @@ func cmdShare(args []string) {
 		secret := share.RandomSecret()
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
-		fmt.Printf("--- 目的地 %d: %s（STCP %s / XTCP %s）\n", i+1, d.String(), stcpName, xtcpName)
+		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）\n", i+1, d.String(), stcpName, xtcpName)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -85,7 +85,7 @@ func cmdShare(args []string) {
 
 	fmt.Println(styleTitle.Render("=== 受控端配置已生成 ==="))
 	fmt.Println("frpc 配置:", confPath)
-	fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目的地）：")
+	fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目标）：")
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
@@ -135,7 +135,7 @@ func parseTargetList(s string) ([]targetAddr, error) {
 
 func cmdVisit(args []string) {
 	fs := flag.NewFlagSet("visit", flag.ExitOnError)
-	code := fs.String("code", "", "受控端给出的分享码（必填，一码含全部目的地）")
+	code := fs.String("code", "", "受控端给出的分享码（必填，一码含全部目标）")
 	bind := fs.String("bind", "127.0.0.1:6000", "首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2")
 	p2pBind := fs.String("p2p-bind", "", "首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）")
 	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
@@ -216,7 +216,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 	if len(pairs) > 0 {
 		probeAndRecommend(m)
 	}
-	// TTY 且非 debug 时进 Bubble Tea 仪表盘：按目的地分行、多行原地刷新。
+	// TTY 且非 debug 时进 Bubble Tea 仪表盘：按目标分行、多行原地刷新。
 	if maybeDashboard(m, debug) {
 		return
 	}

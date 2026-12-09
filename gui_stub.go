@@ -89,7 +89,7 @@ func runVisitForm() {
 	err := huh.NewForm(huh.NewGroup(
 		huh.NewInput().
 			Title("分享码").
-			Description("受控端给出的一段分享码（含全部目的地）").
+			Description("受控端给出的一段分享码（含全部目标）").
 			Value(&code).
 			Validate(func(s string) error {
 				_, err := share.Decode(s)

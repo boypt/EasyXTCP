@@ -41,16 +41,16 @@ make test vet        # 单测 / 静态检查
    生成的 `frpc-*.toml` 测完删除（已 gitignore）。
 8. `bin/` 下 frp 官方包仅作分发备查，不入库；`make dist` 从那里取对应平台 frpc。
 9. 双协议：受控端每目标一组 STCP+XTCP（同后缀随机名、同密钥，XTCP 即 P2P 优先、STCP 保底中转），
-   分享码 V3 一码多目的地（`Dests` 列表）；控制端 visitors + `--p2p-bind`（首对端口，后续顺序+2），启动后等登录再
+   分享码 V3 一码多目标（`Dests` 列表）；控制端 visitors + `--p2p-bind`（首对端口，后续顺序+2），启动后等登录再
    10×2s 实拨 XTCP 探测并给出二选一建议（多连接逐个并行）；不兼容旧版分享码；XTCP 的 STUN
    默认 `stun.easyvoip.com:3478`，`server.toml` 可配 `natHoleStunServer` 透传覆盖。
 10. 服务器配置可编辑：`internal/config/serverfile.go` 提供空白模板生成（`BlankTemplate`/
     `EnsureServerToml`）、序列化（`FormatServer`）与有效 TLS 判定（`EffectiveTLS`/`ApplyTLS`，
     Extra 行优先）；GUI「服务器配置」按钮开 Modal 编辑器、无文件时走首次配置小窗口，
     CLI 缺文件时生成空白模板并提示填入；空 `serverAddr`/非法端口现在解析即报错。
-11. GUI（windows）约定：Tab 分页（受控端多目的地 ListView + 控制端多连接 ListView），
+11. GUI（windows）约定：Tab 分页（受控端多目标 ListView + 控制端多连接 ListView），
     两端各共用一个 frpc 进程（`FrpcTomlShareMulti` 一个 toml 多组 proxies，
-    `FrpcTomlVisitMulti` 一个 toml 多组 visitors；每目的地/每连接独立分享码与本地端口对，
+    `FrpcTomlVisitMulti` 一个 toml 多组 visitors；每目标/每连接独立分享码与本地端口对，
     `Manager.Pairs` 承载多连接，状态/探测/建议逐个合并；多分享码须同源，连接时校验）。
     注册 `WmClose` 后必须显式 `DestroyWindow()`，否则 windigo 不再走 `DefWindowProc`、
     点 X 关不掉（已踩坑）；后台探测 goroutine 碰 UI 前先查 `closed` 原子标志；
@@ -73,7 +73,7 @@ make test vet        # 单测 / 静态检查
 16. Linux 交互菜单用 charmbracelet/huh（`gui_stub.go`，`//go:build !windows`）：Select 选模式→
     Input/Confirm 分步填表（Validate 即时校验，`ErrUserAborted` 静默退出）；无 TTY 时回退
     `runGuiPlain` 行读取（管道/脚本可用）；显示用 lipgloss 点缀标题与探测行（非 TTY 自动纯文本）。
-17. CLI 状态展示：TTY 且非 debug 时进 Bubble Tea 仪表盘（`cli_dashboard*.go`），按目的地分行
+17. CLI 状态展示：TTY 且非 debug 时进 Bubble Tea 仪表盘（`cli_dashboard*.go`），按目标分行
     （控制端：名称/STCP/XTCP 监听；受控端：名称/类型/运行态），5 秒原地刷新，q 退出。
     数据源是 `Manager.PairStates`/`ProxyStates`（与 `QueryStatus`/`Recommend` 同源，已重构复用）；
     Windows 下 `maybeDashboard` 恒返回 false（状态进 GUI 日志窗）。

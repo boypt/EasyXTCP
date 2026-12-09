@@ -19,8 +19,8 @@ import (
 	"xfrp/internal/share"
 )
 
-// guiShareDest 受控端页一个目的地：目标 + 一组 STCP/XTCP + 密钥。
-// 分享码为全部目的地共用一个（V3），由 encodeShareCode 统一生成。
+// guiShareDest 受控端页一个目标：目标 + 一组 STCP/XTCP + 密钥。
+// 分享码为全部目标共用一个（V3），由 encodeShareCode 统一生成。
 type guiShareDest struct {
 	target string
 	lip    string
@@ -30,7 +30,7 @@ type guiShareDest struct {
 	secret string
 }
 
-// encodeShareCode 把全部目的地打成一个分享码（V3，一码多目的地）。
+// encodeShareCode 把全部目标打成一个分享码（V3，一码多目标）。
 func encodeShareCode(srv config.ServerConf, dests []guiShareDest) string {
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	for _, d := range dests {
@@ -54,7 +54,7 @@ type guiVisitEntry struct {
 }
 
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
-// 受控端页可添加多个目的地，共用一个 frpc 进程（一个 toml，多组 proxies）。
+// 受控端页可添加多个目标，共用一个 frpc 进程（一个 toml，多组 proxies）。
 // 服务器只有 server.toml 里的一台；关闭窗口即停止转发（WmClose 里 Stop + 销毁窗口，不驻留后台）。
 func runGui() {
 	runtime.LockOSThread()
@@ -131,14 +131,14 @@ func runGui() {
 	sharePage := tabs.Item(0).Child()
 	visitPage := tabs.Item(1).Child()
 
-	// ===== 受控端页：多目的地列表 =====
+	// ===== 受控端页：多目标列表 =====
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标地址").Position(ui.Dpi(20, 22)))
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标端口").Position(ui.Dpi(270, 22)))
 	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(70)).Text("3389"))
 
-	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text("添加目的地").Position(ui.Dpi(440, 18)))
+	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text("添加目标").Position(ui.Dpi(440, 18)))
 
 	lvDests := ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
@@ -162,7 +162,7 @@ func runGui() {
 	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
 	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 208)))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码（一个，含全部目的地，发给控制端一次贴入）").Position(ui.Dpi(20, 244)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码（一个，含全部目标，发给控制端一次贴入）").Position(ui.Dpi(20, 244)))
 	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
@@ -197,7 +197,7 @@ func runGui() {
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 198)))
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("贴入一个分享码（含全部目的地），自动拆成多行，每行一对端口（顺序+2）。").Position(ui.Dpi(20, 232)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("贴入一个分享码（含全部目标），自动拆成多行，每行一对端口（顺序+2）。").Position(ui.Dpi(20, 232)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("选中连接的映射（配置 ↔ 本地端口）").Position(ui.Dpi(20, 254)))
 	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
@@ -221,7 +221,7 @@ func runGui() {
 
 	btnAdd.On().BnClicked(func() {
 		if role == "share" {
-			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目的地。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目标。", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		host := strings.TrimSpace(txtTarget.Text())
@@ -237,7 +237,7 @@ func runGui() {
 		target := fmt.Sprintf("%s:%d", host, port)
 		for _, d := range dests {
 			if d.target == target {
-				wnd.Hwnd().MessageBox("该目的地已在列表中", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox("该目标已在列表中", "xfrp", co.MB_ICONWARNING)
 				return
 			}
 		}
@@ -275,12 +275,12 @@ func runGui() {
 
 	btnDel.On().BnClicked(func() {
 		if role == "share" {
-			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目的地。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目标。", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sel := lvDests.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox("请先在列表中选中一个目的地", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先在列表中选中一个目标", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		i := sel[0].Index()
@@ -296,7 +296,7 @@ func runGui() {
 			return
 		}
 		if len(dests) == 0 {
-			wnd.Hwnd().MessageBox("请先添加至少一个目的地", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先添加至少一个目标", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sd := make([]config.ShareDest, 0, len(dests))
@@ -316,7 +316,7 @@ func runGui() {
 			return
 		}
 		role = "share"
-		setStatus(fmt.Sprintf("受控端运行中 %d 个目的地", len(dests)))
+		setStatus(fmt.Sprintf("受控端运行中 %d 个目标", len(dests)))
 	})
 
 	btnShareStop.On().BnClicked(func() { stopAll() })
@@ -332,7 +332,7 @@ func runGui() {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		// 一码多目的地：一次拆成多行，每行一对端口（顺序 +2）。
+		// 一码多目标：一次拆成多行，每行一对端口（顺序 +2）。
 		bindPort, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
 		if err != nil || bindPort < 1 || bindPort > 65535 {
 			wnd.Hwnd().MessageBox("本地监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
