@@ -71,3 +71,7 @@ make test vet        # 单测 / 静态检查
 16. Linux 交互菜单用 charmbracelet/huh（`gui_stub.go`，`//go:build !windows`）：Select 选模式→
     Input/Confirm 分步填表（Validate 即时校验，`ErrUserAborted` 静默退出）；无 TTY 时回退
     `runGuiPlain` 行读取（管道/脚本可用）；显示用 lipgloss 点缀标题与探测行（非 TTY 自动纯文本）。
+17. CLI 状态展示：TTY 且非 debug 时进 Bubble Tea 仪表盘（`cli_dashboard*.go`），按目的地分行
+    （控制端：名称/STCP/XTCP 监听；受控端：名称/类型/运行态），5 秒原地刷新，q 退出。
+    数据源是 `Manager.PairStates`/`ProxyStates`（与 `QueryStatus`/`Recommend` 同源，已重构复用）；
+    Windows 下 `maybeDashboard` 恒返回 false（状态进 GUI 日志窗）。

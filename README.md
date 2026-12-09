@@ -43,6 +43,9 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 # 状态行在终端下原地刷新（管道重定向时自动改逐行）；Ctrl+C 退出并停止 frpc
 
+# 终端下默认进入 Bubble Tea 仪表盘：按目的地分行（名称/类型/运行态，或 STCP/XTCP 监听），
+# 每 5 秒原地刷新，q 退出；--debug 或管道重定向时退回逐行 [状态] 输出
+
 # 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 

@@ -2,6 +2,8 @@ package frpc
 
 import (
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -67,16 +69,36 @@ func TestProbeTCP(t *testing.T) {
 	}
 }
 
+// testManagerWithWeb 搭一个桩 webServer：okNames 的 visitor config 返回 200，其余 404。
+func testManagerWithWeb(t *testing.T, pairs []VisitorPair, okNames ...string) *Manager {
+	t.Helper()
+	ok := map[string]bool{}
+	for _, n := range okNames {
+		ok[n] = true
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/visitor/"), "/config")
+		if ok[name] {
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	t.Cleanup(srv.Close)
+	return &Manager{WebAddr: strings.TrimPrefix(srv.URL, "http://"), Pairs: pairs}
+}
+
 func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Skip("无本地监听条件")
 	}
 	defer ln.Close()
-	m := &Manager{Pairs: []VisitorPair{
+	m := testManagerWithWeb(t, []VisitorPair{
 		{Name: "stcp_aa_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_aa_visitor", XtcpBind: ln.Addr().String()},
 		{Name: "stcp_bb_visitor", BindAddr: "127.0.0.1:6002", XtcpName: "xtcp_bb_visitor", XtcpBind: "127.0.0.1:1"},
-	}}
+	}, "stcp_aa_visitor", "xtcp_aa_visitor", "stcp_bb_visitor")
 	s := m.Recommend()
 	if !strings.Contains(s, "优先用 "+ln.Addr().String()) {
 		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
@@ -92,6 +114,53 @@ func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 	}
 	if m.ProbePairXtcp(9, time.Second) {
 		t.Fatal("越界下标应探测失败")
+	}
+}
+
+func TestPairStates(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("无本地监听条件")
+	}
+	defer ln.Close()
+	m := testManagerWithWeb(t, []VisitorPair{
+		{Name: "stcp_aa_visitor", BindAddr: ln.Addr().String(), XtcpName: "xtcp_aa_visitor", XtcpBind: "127.0.0.1:1"},
+		{Name: "stcp_missing_visitor", BindAddr: "127.0.0.1:1"},
+	}, "stcp_aa_visitor", "xtcp_aa_visitor")
+	states := m.PairStates()
+	if len(states) != 2 {
+		t.Fatalf("expected 2 states: %+v", states)
+	}
+	if !states[0].StcpReady || !states[0].StcpOK {
+		t.Fatalf("pair0 stcp should be ready+ok: %+v", states[0])
+	}
+	if !states[0].XtcpReady || states[0].XtcpOK {
+		t.Fatalf("pair0 xtcp config ok but port dead: %+v", states[0])
+	}
+	if states[1].StcpReady {
+		t.Fatalf("missing visitor should not be ready: %+v", states[1])
+	}
+}
+
+func TestProxyStates(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/status" {
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = w.Write([]byte(`{"stcp":[{"name":"stcp_b","status":"running"},{"name":"stcp_a","status":"error","err":"boom"}],"xtcp":[{"name":"xtcp_a","status":"running"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	m := &Manager{WebAddr: strings.TrimPrefix(srv.URL, "http://")}
+	states, err := m.ProxyStates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 3 || states[0].Name != "stcp_a" || states[2].Name != "xtcp_a" {
+		t.Fatalf("should flatten+sort by name: %+v", states)
+	}
+	if states[0].Err != "boom" {
+		t.Fatalf("err should be kept: %+v", states[0])
 	}
 }
 

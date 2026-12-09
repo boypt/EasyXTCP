@@ -2,6 +2,7 @@ package frpc
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -157,22 +159,102 @@ func (m *Manager) QueryStatus() (string, error) {
 		}
 		return "", fmt.Errorf("状态未知（%s）", m.loginText())
 	}
-	// 控制端：每个连接逐个校验 visitor 配置 + 本地端口。
+	// 控制端：每个连接逐个校验 visitor 配置 + 本地端口（结构化逻辑见 PairStates）。
+	states := m.PairStates()
 	parts := []string{}
-	for _, p := range m.Pairs {
-		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err != nil {
-			return "", fmt.Errorf("visitor 未就绪: %v（%s）", err, m.loginText())
+	for _, st := range states {
+		if !st.StcpReady {
+			return "", fmt.Errorf("visitor %q 未就绪（%s）", st.Name, m.loginText())
 		}
-		parts = append(parts, m.summarizeBind("STCP", p.Name, p.BindAddr))
-		if p.XtcpName != "" {
-			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err != nil {
-				parts = append(parts, fmt.Sprintf("XTCP visitor %q 未就绪", p.XtcpName))
+		parts = append(parts, pairStateLine("STCP", st.Name, st.BindAddr, st.StcpOK))
+		if st.XtcpName != "" {
+			if !st.XtcpReady {
+				parts = append(parts, fmt.Sprintf("XTCP visitor %q 未就绪", st.XtcpName))
 			} else {
-				parts = append(parts, m.summarizeBind("XTCP/P2P", p.XtcpName, p.XtcpBind))
+				parts = append(parts, pairStateLine("XTCP/P2P", st.XtcpName, st.XtcpBind, st.XtcpOK))
 			}
 		}
 	}
 	return strings.Join(parts, "；") + "，" + m.loginText(), nil
+}
+
+// PairState 控制端单个连接的实时状态（供 CLI 仪表盘分行展示）。
+type PairState struct {
+	Name      string
+	BindAddr  string
+	StcpReady bool // visitor 配置存在
+	StcpOK    bool // 本地端口实拨通
+	XtcpName  string
+	XtcpBind  string
+	XtcpReady bool
+	XtcpOK    bool
+}
+
+// PairStates 逐个连接校验：visitor 配置存在 + 本地端口实拨。
+func (m *Manager) PairStates() []PairState {
+	out := make([]PairState, 0, len(m.Pairs))
+	for _, p := range m.Pairs {
+		st := PairState{Name: p.Name, BindAddr: p.BindAddr, XtcpName: p.XtcpName, XtcpBind: p.XtcpBind}
+		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err == nil {
+			st.StcpReady = true
+			st.StcpOK = ProbeTCP(p.BindAddr, 2*time.Second)
+		}
+		if p.XtcpName != "" {
+			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err == nil {
+				st.XtcpReady = true
+				st.XtcpOK = ProbeTCP(p.XtcpBind, 2*time.Second)
+			}
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// ProxyState 受控端单个 proxy 的运行态（/api/status 条目）。
+type ProxyState struct {
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+	Err    string `json:"err"`
+}
+
+// ProxyStates 解析 /api/status 为结构化列表（供 CLI 仪表盘分行展示）。
+func (m *Manager) ProxyStates() ([]ProxyState, error) {
+	body, err := m.get("/api/status")
+	if err != nil {
+		return nil, err
+	}
+	var mm map[string][]ProxyState
+	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &mm); err != nil {
+		return nil, err
+	}
+	var out []ProxyState
+	for typ, list := range mm {
+		for _, p := range list {
+			if p.Name == "" {
+				p.Name = typ
+			}
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// RecommendFor 按已探测的各连接状态给出二选一建议（纯展示，不再实拨）。
+func RecommendFor(states []PairState) string {
+	if len(states) == 0 {
+		return "未运行"
+	}
+	lines := make([]string, 0, len(states))
+	for _, s := range states {
+		if s.XtcpBind != "" && s.XtcpOK {
+			lines = append(lines, fmt.Sprintf("%s：P2P 直连可用，优先用 %s（XTCP 低延迟），%s 仅作备用", s.Name, s.XtcpBind, s.BindAddr))
+		} else if s.BindAddr != "" {
+			lines = append(lines, fmt.Sprintf("%s：P2P 未打通，请用 %s（STCP 中转）", s.Name, s.BindAddr))
+		}
+	}
+	return strings.Join(lines, "；")
 }
 
 // WaitLogin 等待 frpc 日志出现登录成功，超时返回 false。
@@ -210,25 +292,19 @@ func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 
 // Recommend 按各连接 XTCP 探测结果给出二选一建议：通则优先 P2P 端口，否则用 STCP 中转。
 func (m *Manager) Recommend() string {
-	if len(m.Pairs) == 0 {
-		return "未运行"
-	}
-	lines := make([]string, 0, len(m.Pairs))
-	for _, p := range m.Pairs {
-		if p.XtcpBind != "" && ProbeTCP(p.XtcpBind, 2*time.Second) {
-			lines = append(lines, fmt.Sprintf("%s：P2P 直连可用，优先用 %s（XTCP 低延迟），%s 仅作备用", p.Name, p.XtcpBind, p.BindAddr))
-		} else if p.BindAddr != "" {
-			lines = append(lines, fmt.Sprintf("%s：P2P 未打通，请用 %s（STCP 中转）", p.Name, p.BindAddr))
-		}
-	}
-	return strings.Join(lines, "；")
+	return RecommendFor(m.PairStates())
 }
 
-func (m *Manager) summarizeBind(tag, name, addr string) string {
-	if ProbeTCP(addr, 2*time.Second) {
+// pairStateLine 单个 visitor 监听点的状态行（ok 为实拨结果）。
+func pairStateLine(tag, name, addr string, ok bool) string {
+	if ok {
 		return fmt.Sprintf("%s %q 运行中，本地 %s 可连接", tag, name, addr)
 	}
 	return fmt.Sprintf("%s %q 已配置但本地 %s 暂不可连接", tag, name, addr)
+}
+
+func (m *Manager) summarizeBind(tag, name, addr string) string {
+	return pairStateLine(tag, name, addr, ProbeTCP(addr, 2*time.Second))
 }
 
 func (m *Manager) loginText() string {

@@ -207,6 +207,14 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
+	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
+	if len(pairs) > 0 {
+		probeAndRecommend(m)
+	}
+	// TTY 且非 debug 时进 Bubble Tea 仪表盘：按目的地分行、多行原地刷新。
+	if maybeDashboard(m, debug) {
+		return
+	}
 	// Ctrl+C/TERM：换行收尾并停 frpc 再退出（否则 frpc 变孤儿进程）。
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -216,11 +224,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		m.Stop()
 		os.Exit(0)
 	}()
-	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
-	if len(pairs) > 0 {
-		probeAndRecommend(m)
-	}
-	// TTY 且非 debug 时状态行原地刷新；管道/debug 下保持逐行（避免 \r 污染日志）。
+	// 管道/debug 下保持逐行（避免 \r 污染日志）。
 	inline := term.IsTerminal(int(os.Stdout.Fd())) && !debug
 	for {
 		time.Sleep(5 * time.Second)
