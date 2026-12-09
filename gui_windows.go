@@ -84,7 +84,9 @@ func runGui() {
 	var role string // "" | "share" | "visit"：单 frpc 进程一次只跑一种角色
 	var dests []guiShareDest
 	var visits []guiVisitEntry
+	var lvDests *ui.ListView
 	var lvVisits *ui.ListView
+	var shareRunning atomic.Bool
 	var visitRunning atomic.Bool
 	var txtLog *ui.Edit
 	var lblStatus *ui.Static
@@ -118,13 +120,16 @@ func runGui() {
 	})
 
 	stopAll := func() {
+		shareRunning.Store(false)
 		visitRunning.Store(false)
 		mgr.Stop()
 		mgr.Pairs = nil
 		role = ""
-		if lvVisits != nil && lvVisits.Hwnd() != 0 {
-			for i := 0; i < lvVisits.ItemCount(); i++ {
-				lvVisits.Item(i).SetText(3, "—")
+		for _, lv := range []*ui.ListView{lvDests, lvVisits} {
+			if lv != nil && lv.Hwnd() != 0 {
+				for i := 0; i < lv.ItemCount(); i++ {
+					lv.Item(i).SetText(3, "—")
+				}
 			}
 		}
 		setStatus("已停止")
@@ -148,7 +153,7 @@ func runGui() {
 
 	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text("添加目标").Position(ui.Dpi(440, 18)))
 
-	lvDests := ui.NewListView(sharePage, ui.OptsListView().
+	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
 	// 注意：列必须在控件 HWND 建好后加（即用户能点到按钮时），
@@ -160,10 +165,41 @@ func runGui() {
 		if destColsAdded {
 			return
 		}
-		lvDests.AddCol("目标", 180)
-		lvDests.AddCol("STCP", 190)
-		lvDests.AddCol("XTCP", 190)
+		lvDests.AddCol("目标", 200)
+		lvDests.AddCol("协议", 70)
+		lvDests.AddCol("代理名", 180)
+		lvDests.AddCol("状态", 120)
 		destColsAdded = true
+	}
+
+	// rebuildShareList 按目标重建受控端表（一目标两行：STCP/XTCP）。
+	rebuildShareList := func() {
+		lvDests.DeleteAllItems()
+		for _, d := range dests {
+			lvDests.AddItem(d.target, "STCP", d.stcp, "—")
+			lvDests.AddItem(d.target, "XTCP", d.xtcp, "—")
+		}
+	}
+
+	// refreshShareTable 按行刷受控端各代理运行态（调用方保证在 UI 线程）。
+	refreshShareTable := func() {
+		if lvDests.Hwnd() == 0 {
+			return
+		}
+		byName := map[string]frpc.ProxyState{}
+		if states, err := mgr.ProxyStates(); err == nil {
+			for _, p := range states {
+				byName[p.Name] = p
+			}
+		}
+		for i, d := range dests {
+			if ps, ok := byName[d.stcp]; ok && 2*i < lvDests.ItemCount() {
+				lvDests.Item(2*i).SetText(3, ps.RowText())
+			}
+			if ps, ok := byName[d.xtcp]; ok && 2*i+1 < lvDests.ItemCount() {
+				lvDests.Item(2*i+1).SetText(3, ps.RowText())
+			}
+		}
 	}
 
 	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 208)))
@@ -196,22 +232,34 @@ func runGui() {
 		if visitColsAdded {
 			return
 		}
-		lvVisits.AddCol("分享名", 170)
-		lvVisits.AddCol("STCP监听", 130)
-		lvVisits.AddCol("XTCP监听", 130)
+		lvVisits.AddCol("连接", 160)
+		lvVisits.AddCol("协议", 70)
+		lvVisits.AddCol("本地监听", 200)
 		lvVisits.AddCol("状态", 140)
 		visitColsAdded = true
 	}
 
-	// refreshVisitTable 按行刷控制端各连接运行态（调用方保证在 UI 线程）。
+	// rebuildVisitList 按连接重建控制端表（一连接两行：STCP/XTCP）。
+	rebuildVisitList := func() {
+		lvVisits.DeleteAllItems()
+		for _, v := range visits {
+			lvVisits.AddItem(v.name, "STCP", v.stcpBind, "待连接")
+			lvVisits.AddItem(v.name, "XTCP", v.xtcpBind, "待连接")
+		}
+	}
+
+	// refreshVisitTable 按行刷控制端各协议运行态（调用方保证在 UI 线程）。
 	refreshVisitTable := func() {
 		if lvVisits.Hwnd() == 0 {
 			return
 		}
 		states := mgr.PairStates()
 		for i, st := range states {
-			if i < lvVisits.ItemCount() {
-				lvVisits.Item(i).SetText(3, st.RowText())
+			if 2*i < lvVisits.ItemCount() {
+				lvVisits.Item(2*i).SetText(3, st.StcpRowText())
+			}
+			if 2*i+1 < lvVisits.ItemCount() {
+				lvVisits.Item(2*i+1).SetText(3, st.XtcpRowText())
 			}
 		}
 	}
@@ -271,7 +319,8 @@ func runGui() {
 		}
 		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: secret})
 		ensureDestCols()
-		lvDests.AddItem(target, stcp, xtcp)
+		lvDests.AddItem(target, "STCP", stcp, "—")
+		lvDests.AddItem(target, "XTCP", xtcp, "—")
 		txtShareCode.SetText(encodeShareCode(srv, dests))
 		note := "新密钥，分享码已更新"
 		if reused {
@@ -299,7 +348,7 @@ func runGui() {
 		if len(sel) == 0 {
 			return
 		}
-		if i := sel[0].Index(); i >= 0 && i < len(visits) {
+		if i := sel[0].Index() / 2; i >= 0 && i < len(visits) {
 			txtVisitMap.SetText(visitMapText(visits[i]))
 		}
 	})
@@ -314,9 +363,12 @@ func runGui() {
 			wnd.Hwnd().MessageBox("请先在列表中选中一个目标", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		i := sel[0].Index()
-		sel[0].Delete()
+		i := sel[0].Index() / 2
+		if i < 0 || i >= len(dests) {
+			return
+		}
 		dests = append(dests[:i], dests[i+1:]...)
+		rebuildShareList()
 		txtShareCode.SetText(encodeShareCode(srv, dests))
 		setStatus(fmt.Sprintf("已删除，剩余 %d 个，分享码已更新", len(dests)))
 	})
@@ -347,7 +399,26 @@ func runGui() {
 			return
 		}
 		role = "share"
+		shareRunning.Store(true)
 		setStatus(fmt.Sprintf("受控端运行中 %d 个目标", len(dests)))
+		refreshShareTable()
+		go func() {
+			t := time.NewTicker(5 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-t.C:
+					if closed.Load() || !shareRunning.Load() {
+						return
+					}
+					wnd.UiThread(func() {
+						if role == "share" {
+							refreshShareTable()
+						}
+					})
+				}
+			}
+		}()
 	})
 
 	btnShareStop.On().BnClicked(func() { stopAll() })
@@ -415,7 +486,8 @@ func runGui() {
 				key: p.d.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
-			lvVisits.AddItem(p.d.Name, p.stcpBind, p.xtcpBind, "待连接")
+			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, "待连接")
+			lvVisits.AddItem(p.d.Name, "XTCP", p.xtcpBind, "待连接")
 		}
 		txtCode.SetText("")
 		// 下一组端口自动后移，可手动改。
@@ -434,9 +506,12 @@ func runGui() {
 			wnd.Hwnd().MessageBox("请先在列表中选中一个连接", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		i := sel[0].Index()
-		sel[0].Delete()
+		i := sel[0].Index() / 2
+		if i < 0 || i >= len(visits) {
+			return
+		}
 		visits = append(visits[:i], visits[i+1:]...)
+		rebuildVisitList()
 		txtVisitMap.SetText("")
 		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(visits)))
 	})
@@ -553,6 +628,8 @@ func runGui() {
 		}
 		if role == "visit" {
 			refreshVisitTable()
+		} else if role == "share" {
+			refreshShareTable()
 		}
 		st, err := mgr.QueryStatus()
 		if err != nil {

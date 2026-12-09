@@ -211,22 +211,38 @@ func (m *Manager) PairStates() []PairState {
 	return out
 }
 
-// RowText 单个连接的表格状态格：● 可连接 / ○ 等待中 / × 未就绪。
-func (s PairState) RowText() string {
+// StcpRowText 单个连接 STCP 行的状态格。
+func (s PairState) StcpRowText() string {
 	if !s.StcpReady {
 		return "× 未就绪"
 	}
-	if s.XtcpName == "" {
-		if s.StcpOK {
-			return "● 中转正常"
-		}
-		return "○ 等待中"
+	if s.StcpOK {
+		return "● 可连接"
+	}
+	return "○ 等待中"
+}
+
+// XtcpRowText 单个连接 XTCP 行的状态格。
+func (s PairState) XtcpRowText() string {
+	if !s.XtcpReady {
+		return "× 未就绪"
 	}
 	if s.XtcpOK {
 		return "● 直连可用"
 	}
-	if s.StcpOK {
-		return "● 中转正常 ○ 打洞中"
+	return "○ 打洞中"
+}
+
+// RowText 单个代理的状态格（受控端表格用）。
+func (p ProxyState) RowText() string {
+	if p.Status == "running" {
+		return "● 运行中"
+	}
+	if p.Err != "" {
+		return "× " + p.Err
+	}
+	if p.Status != "" {
+		return "○ " + p.Status
 	}
 	return "○ 等待中"
 }

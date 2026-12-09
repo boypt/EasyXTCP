@@ -143,20 +143,26 @@ func TestPairStates(t *testing.T) {
 }
 
 func TestPairStateRowText(t *testing.T) {
-	cases := []struct {
-		st   PairState
-		want string
-	}{
-		{PairState{Name: "a"}, "× 未就绪"},
-		{PairState{Name: "a", StcpReady: true, BindAddr: "x"}, "○ 等待中"},
-		{PairState{Name: "a", StcpReady: true, StcpOK: true, BindAddr: "x"}, "● 中转正常"},
-		{PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "x", XtcpBind: "y"}, "● 中转正常 ○ 打洞中"},
-		{PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "x", XtcpBind: "y", XtcpReady: true, XtcpOK: true}, "● 直连可用"},
+	full := PairState{Name: "a", BindAddr: "x", StcpReady: true, StcpOK: true,
+		XtcpName: "xn", XtcpBind: "y", XtcpReady: true, XtcpOK: true}
+	if got := full.StcpRowText(); got != "● 可连接" {
+		t.Fatalf("stcp: %q", got)
 	}
-	for _, c := range cases {
-		if got := c.st.RowText(); got != c.want {
-			t.Fatalf("got %q want %q", got, c.want)
-		}
+	if got := full.XtcpRowText(); got != "● 直连可用" {
+		t.Fatalf("xtcp: %q", got)
+	}
+	if got := (PairState{}).StcpRowText(); got != "× 未就绪" {
+		t.Fatalf("not ready: %q", got)
+	}
+	half := PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
+	if got := half.XtcpRowText(); got != "○ 打洞中" {
+		t.Fatalf("punching: %q", got)
+	}
+	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● 运行中" {
+		t.Fatalf("proxy running: %q", got)
+	}
+	if got := (ProxyState{Name: "s", Status: "error", Err: "boom"}).RowText(); got != "× boom" {
+		t.Fatalf("proxy err: %q", got)
 	}
 }
 
