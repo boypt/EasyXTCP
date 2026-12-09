@@ -76,7 +76,7 @@ func runGui() {
 		ui.OptsMain().
 			Title(fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort)).
 			Center(true).
-			Size(ui.Dpi(640, 550)),
+			Size(ui.Dpi(640, 640)),
 	)
 
 	mgr := &frpc.Manager{}
@@ -86,8 +86,20 @@ func runGui() {
 	var visits []guiVisitEntry
 	var txtLog *ui.Edit
 	var lblStatus *ui.Static
+	var logLines []string
 
-	mgr.OnLog = func(line string) { txtLog.SetText(line) }
+	// 日志窗只读多行：累积保留最近 300 行并钉住末尾，不接受焦点（无光标）。
+	mgr.OnLog = func(line string) {
+		logLines = append(logLines, line)
+		if len(logLines) > 300 {
+			logLines = logLines[len(logLines)-300:]
+		}
+		if txtLog.Hwnd() == 0 {
+			return
+		}
+		txtLog.SetText(strings.Join(logLines, "\r\n"))
+		txtLog.SetSelection(1<<30, 1<<30)
+	}
 	setStatus := func(s string) { lblStatus.Hwnd().SetWindowText("状态: " + s) }
 
 	// 关闭窗口即停转发并退出：必须显式销毁窗口，
@@ -193,7 +205,14 @@ func runGui() {
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text("刷新状态").Position(ui.Dpi(150, 400)))
 
 	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 436)))
-	txtLog = ui.NewEdit(wnd, ui.OptsEdit().Position(ui.Dpi(10, 460)).Width(ui.DpiX(610)))
+	// 日志窗：只读多行（约 8 行高），不进 Tab 顺序；得焦点立即弹回主窗口，故无光标。
+	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
+		Position(ui.Dpi(10, 460)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
+		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
+		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
+	txtLog.On().EnSetFocus(func() {
+		_, _ = wnd.Hwnd().SetFocus()
+	})
 
 	btnAdd.On().BnClicked(func() {
 		if role == "share" {

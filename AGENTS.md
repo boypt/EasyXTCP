@@ -65,3 +65,6 @@ make test vet        # 单测 / 静态检查
     零句柄 `SendMessage` 返回 `(0,nil)` 不报错、列静默丢失，运行时第一个 `AddItem` 必 panic、
     进程直接消失（已踩坑：控制端贴码添加即崩）。列延迟到首次添加时建（点击只可能发生在创建后）。
     排查 Windows 崩溃可用带控制台构建（去掉 `-H=windowsgui`）看 panic 堆栈。
+15. 日志窗：只读多行 Edit（去 `WS_TABSTOP` + `EnSetFocus` 弹回主窗口，故无光标），`OnLog` 累积
+    最近 300 行 `\r\n` 连接并 `SetSelection(大值,大值)` 钉住末尾；frpc 子进程 Windows 下
+    `SysProcAttr{HideWindow:true}` 后台跑（`internal/frpc/hidewindow_*.go`，Linux 为空实现）。

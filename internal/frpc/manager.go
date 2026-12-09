@@ -86,6 +86,7 @@ func (m *Manager) Start() error {
 		m.BinPath = bin
 	}
 	m.cmd = exec.Command(bin, "-c", m.ConfPath)
+	hideWindow(m.cmd) // Windows 下不弹 frpc 控制台窗口
 	stdout, _ := m.cmd.StdoutPipe()
 	stderr, _ := m.cmd.StderrPipe()
 	if err := m.cmd.Start(); err != nil {
