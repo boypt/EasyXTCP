@@ -356,7 +356,7 @@ func runGui() {
 		if reused {
 			note = "密钥沿用，分享码不变"
 		}
-		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），%s，点“生成并启动”生效", target, len(dests), note))
+		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），%s，点“启动”生效", target, len(dests), note))
 	})
 
 	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。
