@@ -267,11 +267,10 @@ func runGui() {
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 198)))
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("贴入一个分享码（含全部目标），自动拆成多行，每行一对端口（顺序+2）。").Position(ui.Dpi(20, 232)))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("选中连接的映射（配置 ↔ 本地端口）").Position(ui.Dpi(20, 254)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("链接信息").Position(ui.Dpi(20, 234)))
 	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
-		Position(ui.Dpi(20, 272)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
+		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
