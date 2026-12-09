@@ -61,9 +61,9 @@ type guiVisitEntry struct {
 // mainTitle 主窗口标题：未配置时显示占位，避免空地址拼出奇怪标题。
 func mainTitle(srv config.ServerConf, srvPath string) string {
 	if srvPath == "" {
-		return "xfrp 包装终端（未配置服务器）"
+		return "xfrp端口远程映射（未配置服务器）"
 	}
-	return fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort)
+	return fmt.Sprintf("xfrp端口远程映射 - %s:%d", srv.ServerAddr, srv.ServerPort)
 }
 
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
@@ -233,7 +233,7 @@ func runGui() {
 	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
 	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 208)))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码（一个，含全部目标，发给控制端一次贴入）").Position(ui.Dpi(20, 244)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码").Position(ui.Dpi(20, 244)))
 	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
