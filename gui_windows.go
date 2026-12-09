@@ -19,7 +19,8 @@ import (
 	"xfrp/internal/share"
 )
 
-// guiShareDest 受控端页一个目的地：目标 + 一组 STCP/XTCP + 分享码。
+// guiShareDest 受控端页一个目的地：目标 + 一组 STCP/XTCP + 密钥。
+// 分享码为全部目的地共用一个（V3），由 encodeShareCode 统一生成。
 type guiShareDest struct {
 	target string
 	lip    string
@@ -27,7 +28,15 @@ type guiShareDest struct {
 	stcp   string
 	xtcp   string
 	secret string
-	code   string
+}
+
+// encodeShareCode 把全部目的地打成一个分享码（V3，一码多目的地）。
+func encodeShareCode(srv config.ServerConf, dests []guiShareDest) string {
+	infos := make([]share.ShareDestInfo, 0, len(dests))
+	for _, d := range dests {
+		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: d.xtcp, Key: d.secret})
+	}
+	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
 }
 
 // guiVisitEntry 控制端页一个连接：分享码解出的信息 + 分配的一对本地端口。
@@ -42,10 +51,6 @@ type guiVisitEntry struct {
 	xtcpBind    string // 可为空
 	stcpVisitor string
 	xtcpVisitor string // 可为空
-}
-
-func (d *guiShareDest) shareInfo(srv config.ServerConf) share.ShareInfo {
-	return share.ShareInfo{V: 2, Addr: srv.ServerAddr, Port: srv.ServerPort, Name: d.stcp, XName: d.xtcp, Key: d.secret}
 }
 
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
@@ -140,7 +145,7 @@ func runGui() {
 	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
 	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 208)))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("选中目的地的分享码（复制发给控制端）").Position(ui.Dpi(20, 244)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码（一个，含全部目的地，发给控制端一次贴入）").Position(ui.Dpi(20, 244)))
 	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
@@ -175,7 +180,7 @@ func runGui() {
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 198)))
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("每个分享码占一对本地端口；添加后端口自动+2。连接后逐个探测 P2P。").Position(ui.Dpi(20, 232)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("贴入一个分享码（含全部目的地），自动拆成多行，每行一对端口（顺序+2）。").Position(ui.Dpi(20, 232)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("选中连接的映射（配置 ↔ 本地端口）").Position(ui.Dpi(20, 254)))
 	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
@@ -213,25 +218,11 @@ func runGui() {
 			}
 		}
 		stcp, xtcp := share.RandomProxyPair()
-		d := guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: share.RandomSecret()}
-		d.code = d.shareInfo(srv).Encode()
-		dests = append(dests, d)
+		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: share.RandomSecret()})
 		ensureDestCols()
 		lvDests.AddItem(target, stcp, xtcp)
-		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），点“生成并启动”生效", target, len(dests)))
-	})
-
-	lvDests.On().LvnItemChanged(func(_ *win.NMLISTVIEW) {
-		if closed.Load() {
-			return
-		}
-		sel := lvDests.SelectedItems()
-		if len(sel) == 0 {
-			return
-		}
-		if i := sel[0].Index(); i >= 0 && i < len(dests) {
-			txtShareCode.SetText(dests[i].code)
-		}
+		txtShareCode.SetText(encodeShareCode(srv, dests))
+		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），分享码已更新，点“生成并启动”生效", target, len(dests)))
 	})
 
 	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。
@@ -240,11 +231,7 @@ func runGui() {
 		b.WriteString("分享名：" + v.name + "\n")
 		b.WriteString(fmt.Sprintf("指向服务器：%s:%d\n", v.addr, v.port))
 		b.WriteString("STCP 中转监听：" + v.stcpBind + " → 对端目标\n")
-		if v.xtcpBind != "" {
-			b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
-		} else {
-			b.WriteString("XTCP 直连监听：—（旧分享码，仅 STCP）\n")
-		}
+		b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
 		b.WriteString("分享码：" + v.code)
 		return b.String()
 	}
@@ -275,8 +262,8 @@ func runGui() {
 		i := sel[0].Index()
 		sel[0].Delete()
 		dests = append(dests[:i], dests[i+1:]...)
-		txtShareCode.SetText("")
-		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(dests)))
+		txtShareCode.SetText(encodeShareCode(srv, dests))
+		setStatus(fmt.Sprintf("已删除，剩余 %d 个，分享码已更新", len(dests)))
 	})
 
 	btnShareStart.On().BnClicked(func() {
@@ -315,64 +302,71 @@ func runGui() {
 			wnd.Hwnd().MessageBox("请先停止当前转发再增删连接。", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		info, err := share.Decode(txtCode.Text())
+		code := strings.TrimSpace(txtCode.Text())
+		info, err := share.Decode(code)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		for _, v := range visits {
-			if v.name == info.Name {
-				wnd.Hwnd().MessageBox("该分享码已在列表中", "xfrp", co.MB_ICONWARNING)
-				return
-			}
-		}
+		// 一码多目的地：一次拆成多行，每行一对端口（顺序 +2）。
 		bindPort, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
 		if err != nil || bindPort < 1 || bindPort > 65535 {
 			wnd.Hwnd().MessageBox("本地监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		stcpBind := "127.0.0.1:" + strconv.Itoa(bindPort)
-		xtcpBind := ""
-		p2pPort := 0
-		if info.XName != "" {
-			p2pPort, err = strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
-			if err != nil || p2pPort < 1 || p2pPort > 65535 {
-				wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
-				return
-			}
-			if p2pPort == bindPort {
-				wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
-				return
-			}
-			xtcpBind = "127.0.0.1:" + strconv.Itoa(p2pPort)
+		p2pPort, err := strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
+		if err != nil || p2pPort < 1 || p2pPort > 65535 {
+			wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
+			return
 		}
+		if p2pPort == bindPort {
+			wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		dests := info.Dests
+		used := map[string]bool{}
 		for _, v := range visits {
-			if v.stcpBind == stcpBind || (xtcpBind != "" && (v.stcpBind == xtcpBind || v.xtcpBind == xtcpBind || v.xtcpBind == stcpBind)) {
-				wnd.Hwnd().MessageBox("端口与已有连接冲突，请换一对空闲端口", "xfrp", co.MB_ICONWARNING)
-				return
+			used[v.stcpBind] = true
+			if v.xtcpBind != "" {
+				used[v.xtcpBind] = true
+			}
+			for _, d := range dests {
+				if v.name == d.Name {
+					wnd.Hwnd().MessageBox("分享码中的 "+d.Name+" 已在列表中", "xfrp", co.MB_ICONWARNING)
+					return
+				}
 			}
 		}
-		e := guiVisitEntry{code: strings.TrimSpace(txtCode.Text()), name: info.Name, xtcpName: info.XName,
-			key: info.Key, addr: info.Addr, port: info.Port,
-			stcpBind: stcpBind, xtcpBind: xtcpBind,
-			stcpVisitor: info.Name + "_visitor"}
-		if info.XName != "" {
-			e.xtcpVisitor = info.XName + "_visitor"
+		// 先校验全部端口，再逐行添加（避免加一半失败）。
+		type planned struct {
+			d        share.ShareDestInfo
+			stcpBind string
+			xtcpBind string
 		}
-		visits = append(visits, e)
+		plans := make([]planned, 0, len(dests))
+		for i, d := range dests {
+			sb := "127.0.0.1:" + strconv.Itoa(bindPort+2*i)
+			xb := "127.0.0.1:" + strconv.Itoa(p2pPort+2*i)
+			if used[sb] || used[xb] || sb == xb {
+				wnd.Hwnd().MessageBox(fmt.Sprintf("端口 %s/%s 与已有连接冲突，请换一对空闲端口", sb, xb), "xfrp", co.MB_ICONWARNING)
+				return
+			}
+			used[sb], used[xb] = true, true
+			plans = append(plans, planned{d: d, stcpBind: sb, xtcpBind: xb})
+		}
 		ensureVisitCols()
-		xShow := xtcpBind
-		if xShow == "" {
-			xShow = "—"
+		for _, p := range plans {
+			visits = append(visits, guiVisitEntry{code: code, name: p.d.Name, xtcpName: p.d.XName,
+				key: p.d.Key, addr: info.Addr, port: info.Port,
+				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
+				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
+			lvVisits.AddItem(p.d.Name, p.stcpBind, p.xtcpBind)
 		}
-		lvVisits.AddItem(info.Name, stcpBind, xShow)
 		txtCode.SetText("")
-		// 下一组端口自动+2，可手动改。
-		txtBind.SetText(strconv.Itoa(bindPort + 2))
-		if p2pPort != 0 {
-			txtP2P.SetText(strconv.Itoa(p2pPort + 2))
-		}
-		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），点“连接全部”生效", info.Name, len(visits)))
+		// 下一组端口自动后移，可手动改。
+		txtBind.SetText(strconv.Itoa(bindPort + 2*len(plans)))
+		txtP2P.SetText(strconv.Itoa(p2pPort + 2*len(plans)))
+		setStatus(fmt.Sprintf("已添加 %d 个连接（共 %d 个），点“连接全部”生效", len(plans), len(visits)))
 	})
 
 	btnDelVisit.On().BnClicked(func() {
@@ -415,14 +409,10 @@ func runGui() {
 		pairs := make([]frpc.VisitorPair, 0, len(visits))
 		for _, v := range visits {
 			bindHost, bindPort := splitHostPort(v.stcpBind)
-			e := config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
+			xHost, xPort := splitHostPort(v.xtcpBind)
+			entries = append(entries, config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
 				StcpServer: v.name, XtcpServer: v.xtcpName, SecretKey: v.key,
-				BindAddr: bindHost, StcpPort: bindPort}
-			if v.xtcpBind != "" {
-				xHost, xPort := splitHostPort(v.xtcpBind)
-				e.XtcpAddr, e.XtcpPort = xHost, xPort
-			}
-			entries = append(entries, e)
+				BindAddr: bindHost, StcpPort: bindPort, XtcpAddr: xHost, XtcpPort: xPort})
 			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
 		}
 		if err := config.WriteFile("frpc-visitor.toml", config.FrpcTomlVisitMulti(srv2, entries, web)); err != nil {
@@ -475,15 +465,8 @@ func runGui() {
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
-			// 服务器变了，已添加目的地的分享码重编（名字密钥不变，只换 frps 地址/端口）。
-			for i := range dests {
-				dests[i].code = dests[i].shareInfo(srv).Encode()
-			}
-			if sel := lvDests.SelectedItems(); len(sel) > 0 {
-				if idx := sel[0].Index(); idx >= 0 && idx < len(dests) {
-					txtShareCode.SetText(dests[idx].code)
-				}
-			}
+			// 服务器变了，唯一的分享码重编（名字密钥不变，只换 frps 地址/端口）。
+			txtShareCode.SetText(encodeShareCode(srv, dests))
 			setStatus("服务器配置已保存到 " + srvPath)
 		}
 	})

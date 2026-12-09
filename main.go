@@ -2,7 +2,7 @@
 // 用法：
 //
 //	xfrp share --target 127.0.0.1:3389,192.168.1.10:22  # 受控端：生成 STCP+XTCP + 分享码（多目标逗号分隔）
-//	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # 控制端：生成双 visitor，探测后二选一
+//	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # 控制端：一码多连接，端口顺序+2，逐个探测二选一
 //
 // 无参数时进入交互式菜单（linux 主要使用方式）。
 package main
@@ -52,16 +52,13 @@ func cmdShare(args []string) {
 	srv := loadServer()
 
 	sd := make([]config.ShareDest, 0, len(dests))
-	type shareOut struct {
-		target, stcp, xtcp, code string
-	}
-	outs := make([]shareOut, 0, len(dests))
-	for _, d := range dests {
+	infos := make([]share.ShareDestInfo, 0, len(dests))
+	for i, d := range dests {
 		stcpName, xtcpName := share.RandomProxyPair()
 		secret := share.RandomSecret()
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
-		code := share.ShareInfo{V: 2, Addr: srv.ServerAddr, Port: srv.ServerPort, Name: stcpName, XName: xtcpName, Key: secret}.Encode()
-		outs = append(outs, shareOut{target: d.String(), stcp: stcpName, xtcp: xtcpName, code: code})
+		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
+		fmt.Printf("--- 目的地 %d: %s（STCP %s / XTCP %s）\n", i+1, d.String(), stcpName, xtcpName)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -70,17 +67,13 @@ func cmdShare(args []string) {
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
+	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
 
 	fmt.Println("=== 受控端配置已生成 ===")
 	fmt.Println("frpc 配置:", confPath)
-	for i, o := range outs {
-		fmt.Printf("--- 目的地 %d: %s\n", i+1, o.target)
-		fmt.Println("STCP 名称:", o.stcp)
-		fmt.Println("XTCP 名称:", o.xtcp)
-		fmt.Println("分享码:")
-		fmt.Println(o.code)
-	}
-	fmt.Println("请把以上分享码逐个发给控制端添加。")
+	fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目的地）：")
+	fmt.Println()
+	fmt.Println(code)
 	fmt.Println()
 	runFrpcLoop(confPath, web, nil)
 }
@@ -128,9 +121,9 @@ func parseTargetList(s string) ([]targetAddr, error) {
 
 func cmdVisit(args []string) {
 	fs := flag.NewFlagSet("visit", flag.ExitOnError)
-	code := fs.String("code", "", "受控端给出的分享码（必填）")
-	bind := fs.String("bind", "127.0.0.1:6000", "STCP 中转本地监听 host:port")
-	p2pBind := fs.String("p2p-bind", "", "XTCP 直连本地监听 host:port（默认取 bind 端口+1，占用则另找空闲端口）")
+	code := fs.String("code", "", "受控端给出的分享码（必填，一码含全部目的地）")
+	bind := fs.String("bind", "127.0.0.1:6000", "首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2")
+	p2pBind := fs.String("p2p-bind", "", "首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）")
 	_ = fs.Parse(args)
 	if *code == "" {
 		fatal(fmt.Errorf("缺少 --code，请贴入受控端生成的分享码"))
@@ -139,49 +132,51 @@ func cmdVisit(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	entries := info.Dests
 	bindHost, bindPort := splitHostPort(*bind)
+	p2pHost, p2pPort := bindHost, bindPort+1
+	if *p2pBind != "" {
+		p2pHost, p2pPort = splitHostPort(*p2pBind)
+	} else if !isPortFree(bindHost, bindPort+1) {
+		free := defaultP2PBind(bindHost, bindPort)
+		p2pHost, p2pPort = splitHostPort(free)
+	}
 	srv := loadServer()
 	// 分享码自带 frps 地址/端口；若与内置不一致，优先信任分享码（同一套 frps）。
 	srv.ServerAddr = info.Addr
 	srv.ServerPort = info.Port
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
-	var toml, stcpVisitor, stcpBind, xtcpVisitor, xtcpBind string
-	if info.XName == "" {
-		// V1 分享码：仅 STCP。
-		stcpVisitor = info.Name + "_visitor"
-		stcpBind = *bind
-		toml = config.FrpcTomlVisitor(srv, stcpVisitor, info.Name, info.Key, bindHost, bindPort, web)
-	} else {
-		stcpVisitor = info.Name + "_visitor"
-		xtcpVisitor = info.XName + "_visitor"
-		stcpBind = *bind
-		xtcpBind = *p2pBind
-		if xtcpBind == "" {
-			xtcpBind = defaultP2PBind(bindHost, bindPort)
-		}
-		xHost, xPort := splitHostPort(xtcpBind)
-		toml = config.FrpcTomlVisitDual(srv, stcpVisitor, xtcpVisitor, info.Name, info.XName, info.Key, bindHost, bindPort, xHost, xPort, web)
+	visitEntries := make([]config.VisitEntry, 0, len(entries))
+	pairs := make([]frpc.VisitorPair, 0, len(entries))
+	for i, e := range entries {
+		stcpPort := bindPort + 2*i
+		stcpBind := net.JoinHostPort(bindHost, strconv.Itoa(stcpPort))
+		stcpVisitor := e.Name + "_visitor"
+		xPort := p2pPort + 2*i
+		xBind := net.JoinHostPort(p2pHost, strconv.Itoa(xPort))
+		ve := config.VisitEntry{StcpVisitor: stcpVisitor, XtcpVisitor: e.XName + "_visitor",
+			StcpServer: e.Name, XtcpServer: e.XName, SecretKey: e.Key,
+			BindAddr: bindHost, StcpPort: stcpPort, XtcpAddr: p2pHost, XtcpPort: xPort}
+		visitEntries = append(visitEntries, ve)
+		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
+		fmt.Printf("--- 连接 %d: STCP %s；XTCP %s\n", i+1, stcpBind, xBind)
 	}
+	toml := config.FrpcTomlVisitMulti(srv, visitEntries, web)
 	confPath := "frpc-visitor.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
 	fmt.Println("=== 控制端配置已生成 ===")
 	fmt.Println("frpc 配置:", confPath)
-	fmt.Printf("STCP 中转监听 %s；", stcpBind)
-	if xtcpBind != "" {
-		fmt.Printf("XTCP 直连监听 %s；正在探测打洞结果…\n", xtcpBind)
-	} else {
-		fmt.Println("(旧分享码，仅 STCP)")
-	}
-	runFrpcLoop(confPath, web, []frpc.VisitorPair{{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: xtcpVisitor, XtcpBind: xtcpBind}})
+	fmt.Println("正在探测各连接打洞结果…")
+	runFrpcLoop(confPath, web, pairs)
 }
 
 // runFrpcLoop 启动 frpc 并轮询 webServer API 反映连接状态，Ctrl+C 退出。
 // pairs 仅控制端传：frp 没有 visitor 运行状态接口，
 // Manager 改用“visitor 配置存在 + 本地监听端口可连接 + 日志登录态”综合判定（多连接逐个）。
-// 有 XTCP 的连接先等登录再探测打洞，给出 P2P/中转二选一建议。
+// 逐个等登录后探测打洞，给出 P2P/中转二选一建议。
 func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair) {
 	m := &frpc.Manager{
 		ConfPath: confPath,

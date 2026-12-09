@@ -8,26 +8,31 @@ import (
 	"strings"
 )
 
+// ShareDestInfo 分享码里一个目的地：STCP/XTCP 代理名 + 共用密钥。
+type ShareDestInfo struct {
+	Name  string `json:"name"`  // STCP proxy 名称
+	XName string `json:"xname"` // XTCP proxy 名称
+	Key   string `json:"key"`   // secretKey（STCP/XTCP 共用）
+}
+
 // ShareInfo 受控端生成、可供分享的配置信息。
 // 控制端贴入后即可生成对应的 visitor。
-// V=1 为旧版（仅 STCP）；V=2 起每个目的地同时带 STCP + XTCP（一组密钥）。
+// 一码多目的地（Dests），一次分享多个目标地址；不兼容旧版单目的地分享码。
 type ShareInfo struct {
-	V     int    `json:"v"`              // 版本，当前 2
-	Addr  string `json:"addr"`           // frps 地址
-	Port  int    `json:"port"`           // frps 端口
-	Name  string `json:"name"`           // STCP proxy 名称
-	XName string `json:"xname"`          // XTCP proxy 名称（V1 为空）
-	Key   string `json:"key"`            // secretKey（STCP/XTCP 共用）
-	XKey  string `json:"xkey,omitempty"` // 预留：XTCP 独立密钥（当前与 Key 相同，可为空）
+	V     int             `json:"v"`     // 版本，当前 3
+	Addr  string          `json:"addr"`  // frps 地址
+	Port  int             `json:"port"`  // frps 端口
+	Dests []ShareDestInfo `json:"dests"` // 目的地列表
 }
 
 // Encode 序列化为一段可分享文本（xfrp1.<base64>）。
 func (s ShareInfo) Encode() string {
+	s.V = 3
 	raw, _ := json.Marshal(s)
 	return "xfrp1." + base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// Decode 解析分享文本（兼容 V1：只有 STCP；V2：STCP + XTCP）。
+// Decode 解析分享文本（仅 V3 一码多目的地）。
 func Decode(code string) (ShareInfo, error) {
 	var out ShareInfo
 	code = strings.TrimSpace(code)
@@ -39,13 +44,15 @@ func Decode(code string) (ShareInfo, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return out, fmt.Errorf("分享码内容错误: %w", err)
 	}
-	if out.Name == "" || out.Key == "" || out.Addr == "" || out.Port == 0 {
+	if out.Addr == "" || out.Port == 0 || len(out.Dests) == 0 {
 		return out, fmt.Errorf("分享码字段缺失")
 	}
-	// V1 无版本号/无 XName 时视为纯 STCP 分享码，照常可用。
-	if out.V == 0 {
-		out.V = 1
+	for i, d := range out.Dests {
+		if d.Name == "" || d.XName == "" || d.Key == "" {
+			return out, fmt.Errorf("分享码第 %d 个目的地字段缺失", i+1)
+		}
 	}
+	out.V = 3
 	return out, nil
 }
 
@@ -58,11 +65,6 @@ func randomString(n int, alphabet string) string {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
 	return string(b)
-}
-
-// RandomProxyName 根据目标生成随机代理名，如 stcp_a1b2c3d4。
-func RandomProxyName() string {
-	return "stcp_" + randomString(8, "abcdefghijklmnopqrstuvwxyz0123456789")
 }
 
 // RandomProxyPair 生成同后缀的一组 STCP/XTCP 代理名，便于日志对照。

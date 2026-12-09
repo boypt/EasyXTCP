@@ -37,15 +37,10 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 		"127.0.0.1", w.Port, w.User, w.Password))
 }
 
-// FrpcTomlSTCP 生成受控端配置：STCP proxy + webServer（旧单协议，保留兼容）。
-func FrpcTomlSTCP(s ServerConf, proxyName, secretKey, localIP string, localPort int, w WebUI) string {
-	return FrpcTomlShareDual(s, proxyName, "", secretKey, localIP, localPort, w)
-}
-
 // ShareDest 受控端一个目的地：一组 STCP+XTCP 共用密钥与本地目标。
 type ShareDest struct {
 	StcpName  string
-	XtcpName  string // 可为空，为空时只生成 STCP（兼容单协议）
+	XtcpName  string
 	SecretKey string
 	LocalIP   string
 	LocalPort int
@@ -68,23 +63,10 @@ func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
 	return b.String()
 }
 
-// FrpcTomlShareDual 生成受控端双协议配置：STCP proxy（保底中转）+ XTCP proxy（P2P 优先）。
-// xtcpName 为空时只生成 STCP（兼容 V1 分享码）。
-func FrpcTomlShareDual(s ServerConf, stcpName, xtcpName, secretKey, localIP string, localPort int, w WebUI) string {
-	return FrpcTomlShareMulti(s, []ShareDest{{
-		StcpName: stcpName, XtcpName: xtcpName, SecretKey: secretKey, LocalIP: localIP, LocalPort: localPort,
-	}}, w)
-}
-
-// FrpcTomlVisitor 生成控制端配置：STCP visitor + webServer（旧单协议，保留兼容）。
-func FrpcTomlVisitor(s ServerConf, visitorName, serverName, secretKey, bindAddr string, bindPort int, w WebUI) string {
-	return FrpcTomlVisitDual(s, visitorName, "", serverName, "", secretKey, bindAddr, bindPort, "", 0, w)
-}
-
-// VisitEntry 控制端一个连接：STCP visitor（保底中转）+ 可选 XTCP visitor（P2P 优先）。
+// VisitEntry 控制端一个连接：STCP visitor（保底中转）+ XTCP visitor（P2P 优先）。
 type VisitEntry struct {
 	StcpVisitor string
-	XtcpVisitor string // 可为空，为空时只建 STCP（兼容 V1 分享码）
+	XtcpVisitor string
 	StcpServer  string
 	XtcpServer  string
 	SecretKey   string
@@ -113,15 +95,6 @@ func FrpcTomlVisitMulti(s ServerConf, entries []VisitEntry, w WebUI) string {
 		}
 	}
 	return b.String()
-}
-
-// FrpcTomlVisitDual 生成控制端双协议配置：STCP visitor（保底中转）+ XTCP visitor（P2P 优先）。
-// xtcp 相关为空/0 时只生成 STCP（兼容 V1 分享码）。
-func FrpcTomlVisitDual(s ServerConf, stcpVisitor, xtcpVisitor, stcpServer, xtcpServer, secretKey, bindAddr string, stcpBindPort int, xtcpBindAddr string, xtcpBindPort int, w WebUI) string {
-	return FrpcTomlVisitMulti(s, []VisitEntry{{
-		StcpVisitor: stcpVisitor, XtcpVisitor: xtcpVisitor, StcpServer: stcpServer, XtcpServer: xtcpServer,
-		SecretKey: secretKey, BindAddr: bindAddr, StcpPort: stcpBindPort, XtcpAddr: xtcpBindAddr, XtcpPort: xtcpBindPort,
-	}}, w)
 }
 
 // WriteFile 写 frpc.toml 到工作目录。

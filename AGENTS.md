@@ -41,8 +41,8 @@ make test vet        # 单测 / 静态检查
    生成的 `frpc-*.toml` 测完删除（已 gitignore）。
 8. `bin/` 下 frp 官方包仅作分发备查，不入库；`make dist` 从那里取对应平台 frpc。
 9. 双协议：受控端每目标一组 STCP+XTCP（同后缀随机名、同密钥，XTCP 即 P2P 优先、STCP 保底中转），
-   分享码 V2（`Name`+`XName`）；控制端双 visitor + `--p2p-bind`（默认 bind+1），启动后等登录再
-   10×2s 实拨 XTCP 探测并给出二选一建议；V1 旧码无 `XName` 时自动降级纯 STCP；XTCP 的 STUN
+   分享码 V3 一码多目的地（`Dests` 列表）；控制端 visitors + `--p2p-bind`（首对端口，后续顺序+2），启动后等登录再
+   10×2s 实拨 XTCP 探测并给出二选一建议（多连接逐个并行）；不兼容旧版分享码；XTCP 的 STUN
    默认 `stun.easyvoip.com:3478`，`server.toml` 可配 `natHoleStunServer` 透传覆盖。
 10. 服务器配置可编辑：`internal/config/serverfile.go` 提供空白模板生成（`BlankTemplate`/
     `EnsureServerToml`）、序列化（`FormatServer`）与有效 TLS 判定（`EffectiveTLS`/`ApplyTLS`，
