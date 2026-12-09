@@ -343,7 +343,7 @@ func runGui() {
 			}
 		}
 		stcp, xtcp := share.ProxyPairFor(share.LocalAddrFor(srv.ServerAddr, srv.ServerPort), target)
-		secret, reused, err := share.LoadOrCreateSecret(share.CacheFileName, target, share.DefaultShareTTL)
+		secret, reused, err := share.LoadOrCreateSecret(share.CacheFilePath(), target, share.DefaultShareTTL)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return

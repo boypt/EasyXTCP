@@ -76,7 +76,7 @@ func cmdShare(args []string) {
 	p2pOK, natNote := checkNAT(srv)
 	fmt.Println(styleDim.Render(natNote))
 	// 同目标 TTL 内沿用密钥：重分享得同一段分享码，控制端不用换码。
-	// 强制换新：--ttl 0，或删 xfrp-share.cache。
+	// 强制换新：--ttl 0，或删用户缓存目录下的 xfrp/xfrp-share.cache。
 	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
 
 	sd := make([]config.ShareDest, 0, len(dests))
@@ -87,7 +87,7 @@ func cmdShare(args []string) {
 		if !p2pOK {
 			xtcpName = ""
 		}
-		secret, reused, err := share.LoadOrCreateSecret(share.CacheFileName, d.String(), ttl)
+		secret, reused, err := share.LoadOrCreateSecret(share.CacheFilePath(), d.String(), ttl)
 		if err != nil {
 			fatal(err)
 		}

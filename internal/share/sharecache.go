@@ -3,14 +3,37 @@ package share
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"time"
 )
 
 // DefaultShareTTL 同一目标密钥复用的默认有效期。
 const DefaultShareTTL = 24 * time.Hour
 
-// CacheFileName 分享密钥缓存文件名（与生成的 frpc-*.toml 放一起，不进版本库）。
+// CacheFileName 分享密钥缓存文件名（存在 CacheFilePath 所在目录，不进版本库）。
 const CacheFileName = "xfrp-share.cache"
+
+// CacheFilePath 分享密钥缓存的完整路径：系统用户缓存目录下的 xfrp 子目录
+// （Linux 约为 ~/.cache/xfrp，Windows 约为 %LocalAppData%\xfrp），
+// UserCacheDir 不可用时回退到系统临时目录。目录不存在则创建（0700）。
+// 旧版留在程序当前目录的缓存文件会自动迁移过来（搬后删除旧文件）。
+func CacheFilePath() string {
+	base, err := os.UserCacheDir()
+	if err != nil || base == "" {
+		base = os.TempDir()
+	}
+	dir := filepath.Join(base, "xfrp")
+	_ = os.MkdirAll(dir, 0700)
+	p := filepath.Join(dir, CacheFileName)
+	if _, nerr := os.Stat(p); os.IsNotExist(nerr) {
+		if raw, rerr := os.ReadFile(CacheFileName); rerr == nil {
+			if werr := os.WriteFile(p, raw, 0600); werr == nil {
+				_ = os.Remove(CacheFileName)
+			}
+		}
+	}
+	return p
+}
 
 type cacheEntry struct {
 	Secret    string    `json:"secret"`

@@ -79,7 +79,9 @@ make test vet        # 单测 / 静态检查
     （控制端：名称/STCP/XTCP 监听；受控端：名称/类型/运行态），5 秒原地刷新，q 退出。
     数据源是 `Manager.PairStates`/`ProxyStates`（与 `QueryStatus`/`Recommend` 同源，已重构复用）；
     Windows 下 `maybeDashboard` 恒返回 false（状态进 GUI 日志窗）。
-18. 分享密钥复用：`internal/share/sharecache.go` 按目标缓存随机密钥（`xfrp-share.cache`，0600，已 gitignore），
+18. 分享密钥复用：`internal/share/sharecache.go` 按目标缓存随机密钥
+    （`CacheFilePath()`：系统用户缓存目录下 `xfrp/xfrp-share.cache`，0600，目录 0700；
+    `UserCacheDir` 不可用时回退系统临时目录；旧版当前目录遗留文件自动迁移），
     TTL（默认 24h，CLI `--ttl` 可调，0 强制换新）内重分享得同一段分享码；GUI 同规则（删目标重加也沿用）。
     密钥始终随机生成，不按时间派生（可预测即 unsafe）。
 19. Windows GUI 需要 manifest 6.0（`xfrp.manifest` + `app_windows_amd64.syso` 已入库）：

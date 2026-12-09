@@ -41,3 +41,16 @@ func TestLoadOrCreateSecretCorruptCache(t *testing.T) {
 		t.Fatalf("corrupt cache should rebuild: %q %v", s, err)
 	}
 }
+
+func TestCacheFilePathUsesUserCacheDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", dir)
+	p := CacheFilePath()
+	want := filepath.Join(dir, "xfrp", CacheFileName)
+	if p != want {
+		t.Fatalf("CacheFilePath should honor user cache dir: got %q want %q", p, want)
+	}
+	if st, err := os.Stat(filepath.Dir(p)); err != nil || !st.IsDir() {
+		t.Fatalf("cache dir should exist: %v", err)
+	}
+}
