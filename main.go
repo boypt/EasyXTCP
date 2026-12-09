@@ -9,10 +9,12 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +45,7 @@ func main() {
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
 	target := fs.String("target", "127.0.0.1:3389", "受控端目标地址 host:port，多个用逗号分隔")
+	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
 	_ = fs.Parse(args)
 
 	dests, err := parseTargetList(*target)
@@ -75,7 +78,7 @@ func cmdShare(args []string) {
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
-	runFrpcLoop(confPath, web, nil)
+	runFrpcLoop(confPath, web, nil, *debug)
 }
 
 // targetAddr 受控端一个分享目标。
@@ -124,6 +127,7 @@ func cmdVisit(args []string) {
 	code := fs.String("code", "", "受控端给出的分享码（必填，一码含全部目的地）")
 	bind := fs.String("bind", "127.0.0.1:6000", "首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2")
 	p2pBind := fs.String("p2p-bind", "", "首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）")
+	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
 	_ = fs.Parse(args)
 	if *code == "" {
 		fatal(fmt.Errorf("缺少 --code，请贴入受控端生成的分享码"))
@@ -170,21 +174,23 @@ func cmdVisit(args []string) {
 	fmt.Println("=== 控制端配置已生成 ===")
 	fmt.Println("frpc 配置:", confPath)
 	fmt.Println("正在探测各连接打洞结果…")
-	runFrpcLoop(confPath, web, pairs)
+	runFrpcLoop(confPath, web, pairs, *debug)
 }
 
 // runFrpcLoop 启动 frpc 并轮询 webServer API 反映连接状态，Ctrl+C 退出。
 // pairs 仅控制端传：frp 没有 visitor 运行状态接口，
 // Manager 改用“visitor 配置存在 + 本地监听端口可连接 + 日志登录态”综合判定（多连接逐个）。
 // 逐个等登录后探测打洞，给出 P2P/中转二选一建议。
-func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair) {
+func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool) {
 	m := &frpc.Manager{
 		ConfPath: confPath,
 		WebAddr:  "127.0.0.1:" + strconv.Itoa(web.Port),
 		WebUser:  web.User,
 		WebPass:  web.Password,
 		Pairs:    pairs,
-		OnLog:    func(line string) { fmt.Println("[frpc]", line) },
+	}
+	if debug {
+		m.OnLog = func(line string) { fmt.Println("[frpc]", line) }
 	}
 	if err := m.Start(); err != nil {
 		fatal(err)
@@ -201,7 +207,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair) {
 			fmt.Println("[状态] 未知（webServer 暂不可达）:", err)
 			continue
 		}
-		fmt.Println("[状态]", summarize(st))
+		fmt.Println("[状态]", summarizeStatus(st))
 	}
 }
 
@@ -245,9 +251,43 @@ func isPortFree(host string, port int) bool {
 	return true
 }
 
-func summarize(raw string) string {
-	// API 原始 JSON 可能很长，CLI 只截断展示；GUI 可做结构化解析。
+// apiProxyStatus frpc /api/status 里单个 proxy 的运行态（只取必要字段）。
+type apiProxyStatus struct {
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+	Err    string `json:"err"`
+}
+
+// summarizeStatus 把状态提炼成必要信息：
+// /api/status 的 JSON 按“名称: 运行态（错误）”逐条展示；
+// 控制端三合一文本（非 JSON）原样展示（超长截断）。
+func summarizeStatus(raw string) string {
 	raw = strings.TrimSpace(raw)
+	var m map[string][]apiProxyStatus
+	if err := json.Unmarshal([]byte(raw), &m); err == nil && len(m) > 0 {
+		parts := []string{}
+		for typ, list := range m {
+			for _, p := range list {
+				name := p.Name
+				if name == "" {
+					name = typ
+				}
+				st := p.Status
+				if st == "" {
+					st = "未知"
+				}
+				if p.Err != "" {
+					st += "（" + p.Err + "）"
+				}
+				parts = append(parts, name+": "+st)
+			}
+		}
+		if len(parts) > 0 {
+			sort.Strings(parts)
+			return strings.Join(parts, "；")
+		}
+	}
 	if len(raw) > 500 {
 		return raw[:500] + "..."
 	}

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseTargetList(t *testing.T) {
 	got, err := parseTargetList("127.0.0.1:3389, 192.168.1.10:22")
@@ -19,5 +22,29 @@ func TestParseTargetList(t *testing.T) {
 		if _, err := parseTargetList(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
+	}
+}
+
+func TestSummarizeStatus(t *testing.T) {
+	// /api/status JSON 提炼为“名称: 运行态”逐条
+	raw := `{"stcp":[{"name":"stcp_aa","type":"stcp","status":"running","err":"","local_addr":"127.0.0.1:3389"}],"xtcp":[{"name":"xtcp_aa","type":"xtcp","status":"running","err":""}]}`
+	got := summarizeStatus(raw)
+	for _, want := range []string{"stcp_aa: running", "xtcp_aa: running"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in %q", want, got)
+		}
+	}
+	if strings.Contains(got, "local_addr") {
+		t.Fatalf("should drop verbose fields: %q", got)
+	}
+	// 带错误时展示错误
+	rawErr := `{"stcp":[{"name":"stcp_x","status":"error","err":"login failed"}]}`
+	if got := summarizeStatus(rawErr); !strings.Contains(got, "stcp_x: error（login failed）") {
+		t.Fatalf("should show err: %q", got)
+	}
+	// 非 JSON（控制端三合一文本）原样展示
+	plain := `STCP "a_visitor" 运行中`
+	if got := summarizeStatus(plain); got != plain {
+		t.Fatalf("plain text should pass through: %q", got)
 	}
 }

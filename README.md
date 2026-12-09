@@ -36,6 +36,10 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # 受控端（多目标用逗号分隔，每个目标独立分享码）
 ./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
+# CLI 默认只显示提炼后的状态（名称: 运行态），frpc 原始日志不刷屏；
+# 加 --debug 才显示完整日志（visit 同理）
+./xfrp share --target 127.0.0.1:3389 --debug
+
 # 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 

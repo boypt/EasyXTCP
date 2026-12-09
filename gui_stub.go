@@ -15,13 +15,18 @@ func runGui() {
 	fmt.Println("1) 受控端：指定目标地址端口，生成 STCP+XTCP + 分享码")
 	fmt.Println("2) 控制端：贴入分享码，生成本地监听 visitor（自动探测 P2P/中转二选一）")
 	choice := prompt(r, "请选择 [1/2]: ")
+	debug := prompt(r, "显示 frpc 完整日志? [y/N]: ")
+	dbgArgs := []string{}
+	if debug == "y" || debug == "Y" {
+		dbgArgs = []string{"--debug"}
+	}
 	switch choice {
 	case "1":
 		target := prompt(r, "目标地址 (默认 127.0.0.1:3389，多个用逗号分隔): ")
 		if target == "" {
 			target = "127.0.0.1:3389"
 		}
-		cmdShare([]string{"--target", target})
+		cmdShare(append([]string{"--target", target}, dbgArgs...))
 	case "2":
 		code := prompt(r, "贴入分享码: ")
 		bind := prompt(r, "本地监听 STCP (默认 127.0.0.1:6000): ")
@@ -33,7 +38,7 @@ func runGui() {
 		if p2p != "" {
 			args = append(args, "--p2p-bind", p2p)
 		}
-		cmdVisit(args)
+		cmdVisit(append(args, dbgArgs...))
 	default:
 		fmt.Println("未知选项")
 	}
