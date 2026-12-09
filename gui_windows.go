@@ -209,7 +209,7 @@ func runGui() {
 
 	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 208)))
 	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
-	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 208)))
+	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 208)))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码（一个，含全部目标，发给控制端一次贴入）").Position(ui.Dpi(20, 244)))
 	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
@@ -275,7 +275,7 @@ func runGui() {
 
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 198)))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 198)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("链接信息").Position(ui.Dpi(20, 234)))
 	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
@@ -352,6 +352,17 @@ func runGui() {
 		return b.String()
 	}
 
+	// Ctrl+A 全选（列表原生不支持，全选后“删除所选”会删掉全部选中项）。
+	selectAllOnCtrlA := func(lv *ui.ListView) {
+		lv.On().LvnKeyDown(func(p *win.NMLVKEYDOWN) {
+			if p.WVKey == co.VK_A && win.GetAsyncKeyState(co.VK_CONTROL)&0x8000 != 0 {
+				lv.SelectAllItems(true)
+			}
+		})
+	}
+	selectAllOnCtrlA(lvDests)
+	selectAllOnCtrlA(lvVisits)
+
 	lvVisits.On().LvnItemChanged(func(_ *win.NMLISTVIEW) {
 		if closed.Load() {
 			return
@@ -372,17 +383,28 @@ func runGui() {
 		}
 		sel := lvDests.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox("请先在列表中选中一个目标", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先在列表中选中目标（可多选/Ctrl+A 全选）", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		i := sel[0].Index() / 2
-		if i < 0 || i >= len(dests) {
+		drop := map[int]bool{}
+		for _, it := range sel {
+			if i := it.Index() / 2; i >= 0 && i < len(dests) {
+				drop[i] = true
+			}
+		}
+		if len(drop) == 0 {
 			return
 		}
-		dests = append(dests[:i], dests[i+1:]...)
+		kept := make([]guiShareDest, 0, len(dests))
+		for i, d := range dests {
+			if !drop[i] {
+				kept = append(kept, d)
+			}
+		}
+		dests = kept
 		rebuildShareList()
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
-		setStatus(fmt.Sprintf("已删除，剩余 %d 个，分享码已更新", len(dests)))
+		setStatus(fmt.Sprintf("已删除 %d 个，剩余 %d 个，分享码已更新", len(drop), len(dests)))
 	})
 
 	btnShareStart.On().BnClicked(func() {
@@ -545,16 +567,28 @@ func runGui() {
 		}
 		sel := lvVisits.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox("请先在列表中选中一个连接", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先在列表中选中连接（可多选/Ctrl+A 全选）", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		i := sel[0].Index() / 2
-		if i < 0 || i >= len(visits) {
+		drop := map[int]bool{}
+		for _, it := range sel {
+			if i := it.Index() / 2; i >= 0 && i < len(visits) {
+				drop[i] = true
+			}
+		}
+		if len(drop) == 0 {
 			return
 		}
-		visits = append(visits[:i], visits[i+1:]...)
+		kept := make([]guiVisitEntry, 0, len(visits))
+		for i, v := range visits {
+			if !drop[i] {
+				kept = append(kept, v)
+			}
+		}
+		visits = kept
 		rebuildVisitList()
 		txtVisitMap.SetText("")
+		setStatus(fmt.Sprintf("已删除 %d 个，剩余 %d 个", len(drop), len(visits)))
 		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(visits)))
 	})
 
