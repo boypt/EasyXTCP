@@ -142,6 +142,24 @@ func TestPairStates(t *testing.T) {
 	}
 }
 
+func TestPairStateRowText(t *testing.T) {
+	cases := []struct {
+		st   PairState
+		want string
+	}{
+		{PairState{Name: "a"}, "× 未就绪"},
+		{PairState{Name: "a", StcpReady: true, BindAddr: "x"}, "○ 等待中"},
+		{PairState{Name: "a", StcpReady: true, StcpOK: true, BindAddr: "x"}, "● 中转正常"},
+		{PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "x", XtcpBind: "y"}, "● 中转正常 ○ 打洞中"},
+		{PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "x", XtcpBind: "y", XtcpReady: true, XtcpOK: true}, "● 直连可用"},
+	}
+	for _, c := range cases {
+		if got := c.st.RowText(); got != c.want {
+			t.Fatalf("got %q want %q", got, c.want)
+		}
+	}
+}
+
 func TestProxyStates(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/status" {

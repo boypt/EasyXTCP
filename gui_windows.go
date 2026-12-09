@@ -84,6 +84,8 @@ func runGui() {
 	var role string // "" | "share" | "visit"：单 frpc 进程一次只跑一种角色
 	var dests []guiShareDest
 	var visits []guiVisitEntry
+	var lvVisits *ui.ListView
+	var visitRunning atomic.Bool
 	var txtLog *ui.Edit
 	var lblStatus *ui.Static
 	var logLines []string
@@ -116,9 +118,15 @@ func runGui() {
 	})
 
 	stopAll := func() {
+		visitRunning.Store(false)
 		mgr.Stop()
 		mgr.Pairs = nil
 		role = ""
+		if lvVisits != nil && lvVisits.Hwnd() != 0 {
+			for i := 0; i < lvVisits.ItemCount(); i++ {
+				lvVisits.Item(i).SetText(3, "—")
+			}
+		}
 		setStatus("已停止")
 	}
 
@@ -179,7 +187,7 @@ func runGui() {
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("P2P监听端口").Position(ui.Dpi(250, 56)))
 	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
 
-	lvVisits := ui.NewListView(visitPage, ui.OptsListView().
+	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
 	// 列延迟到首次添加时建，原因见 lvDests 处注释。
@@ -188,10 +196,24 @@ func runGui() {
 		if visitColsAdded {
 			return
 		}
-		lvVisits.AddCol("分享名", 200)
-		lvVisits.AddCol("STCP监听", 170)
-		lvVisits.AddCol("XTCP监听", 170)
+		lvVisits.AddCol("分享名", 170)
+		lvVisits.AddCol("STCP监听", 130)
+		lvVisits.AddCol("XTCP监听", 130)
+		lvVisits.AddCol("状态", 140)
 		visitColsAdded = true
+	}
+
+	// refreshVisitTable 按行刷控制端各连接运行态（调用方保证在 UI 线程）。
+	refreshVisitTable := func() {
+		if lvVisits.Hwnd() == 0 {
+			return
+		}
+		states := mgr.PairStates()
+		for i, st := range states {
+			if i < lvVisits.ItemCount() {
+				lvVisits.Item(i).SetText(3, st.RowText())
+			}
+		}
 	}
 
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
@@ -393,7 +415,7 @@ func runGui() {
 				key: p.d.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
-			lvVisits.AddItem(p.d.Name, p.stcpBind, p.xtcpBind)
+			lvVisits.AddItem(p.d.Name, p.stcpBind, p.xtcpBind, "待连接")
 		}
 		txtCode.SetText("")
 		// 下一组端口自动后移，可手动改。
@@ -460,7 +482,27 @@ func runGui() {
 			return
 		}
 		role = "visit"
+		visitRunning.Store(true)
 		setStatus(fmt.Sprintf("控制端运行中 %d 个连接，正在逐个探测P2P…", len(pairs)))
+		refreshVisitTable()
+		// 表格状态每 5 秒跟随刷新（UI 线程内更新，退出或停止即停）。
+		go func() {
+			t := time.NewTicker(5 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-t.C:
+					if closed.Load() || !visitRunning.Load() {
+						return
+					}
+					wnd.UiThread(func() {
+						if role == "visit" {
+							refreshVisitTable()
+						}
+					})
+				}
+			}
+		}()
 		// 后台逐个探测 XTCP 打洞：等登录后多次实拨，出结果后弹窗建议二选一。
 		go func(m *frpc.Manager, n int) {
 			if !m.WaitLogin(15 * time.Second) {
@@ -508,6 +550,9 @@ func runGui() {
 		if role == "" {
 			setStatus("未运行")
 			return
+		}
+		if role == "visit" {
+			refreshVisitTable()
 		}
 		st, err := mgr.QueryStatus()
 		if err != nil {

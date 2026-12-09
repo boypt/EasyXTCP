@@ -211,6 +211,26 @@ func (m *Manager) PairStates() []PairState {
 	return out
 }
 
+// RowText 单个连接的表格状态格：● 可连接 / ○ 等待中 / × 未就绪。
+func (s PairState) RowText() string {
+	if !s.StcpReady {
+		return "× 未就绪"
+	}
+	if s.XtcpName == "" {
+		if s.StcpOK {
+			return "● 中转正常"
+		}
+		return "○ 等待中"
+	}
+	if s.XtcpOK {
+		return "● 直连可用"
+	}
+	if s.StcpOK {
+		return "● 中转正常 ○ 打洞中"
+	}
+	return "○ 等待中"
+}
+
 // ProxyState 受控端单个 proxy 的运行态（/api/status 条目）。
 type ProxyState struct {
 	Name   string `json:"name"`
