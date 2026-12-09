@@ -3,6 +3,7 @@ package frpc
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"xfrp/internal/i18n"
 )
 
 // VisitorPair 控制端一个连接：STCP visitor（保底中转）+ 可选 XTCP visitor（P2P 优先）。
@@ -71,13 +73,13 @@ func FindBinary() (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("找不到 frpc 二进制，请把它放在本程序同目录下（%s）", names[0])
+	return "", fmt.Errorf(i18n.T("找不到 frpc 二进制，请把它放在本程序同目录下（%s）", "frpc binary not found. Put it next to this program (%s)"), names[0])
 }
 
 // Start 启动 frpc -c ConfPath。
 func (m *Manager) Start() error {
 	if m.running.Load() {
-		return fmt.Errorf("frpc 已在运行")
+		return errors.New(i18n.T("frpc 已在运行", "frpc is already running"))
 	}
 	bin := m.BinPath
 	if bin == "" {
@@ -147,7 +149,7 @@ func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 // 失败时返回 err，调用方显示为"状态未知"，不影响隧道本身。
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
-		return "", fmt.Errorf("未配置 webServer")
+		return "", errors.New(i18n.T("未配置 webServer", "webServer not configured"))
 	}
 	if len(m.Pairs) == 0 {
 		if body, err := m.get("/api/status"); err == nil {
@@ -156,27 +158,27 @@ func (m *Manager) QueryStatus() (string, error) {
 			}
 		}
 		if m.LoggedIn() {
-			return "已登录服务器，等待对端连接", nil
+			return i18n.T("已登录服务器，等待对端连接", "Logged in. Waiting for peer."), nil
 		}
-		return "", fmt.Errorf("状态未知（%s）", m.loginText())
+		return "", fmt.Errorf(i18n.T("状态未知（%s）", "Unknown status (%s)"), m.loginText())
 	}
 	// 控制端：每个连接逐个校验 visitor 配置 + 本地端口（结构化逻辑见 PairStates）。
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
 		if !st.StcpReady {
-			return "", fmt.Errorf("visitor %q 未就绪（%s）", st.Name, m.loginText())
+			return "", fmt.Errorf(i18n.T("visitor %q 未就绪（%s）", "visitor %q not ready (%s)"), st.Name, m.loginText())
 		}
 		parts = append(parts, pairStateLine("STCP", st.Name, st.BindAddr, st.StcpOK))
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
-				parts = append(parts, fmt.Sprintf("XTCP visitor %q 未就绪", st.XtcpName))
+				parts = append(parts, fmt.Sprintf(i18n.T("XTCP visitor %q 未就绪", "XTCP visitor %q not ready"), st.XtcpName))
 			} else {
 				parts = append(parts, pairStateLine("XTCP/P2P", st.XtcpName, st.XtcpBind, st.XtcpOK))
 			}
 		}
 	}
-	return strings.Join(parts, "；") + "，" + m.loginText(), nil
+	return strings.Join(parts, i18n.T("；", "; ")) + i18n.T("，", ", ") + m.loginText(), nil
 }
 
 // PairState 控制端单个连接的实时状态（供 CLI 仪表盘分行展示）。
@@ -214,29 +216,29 @@ func (m *Manager) PairStates() []PairState {
 // StcpRowText 单个连接 STCP 行的状态格。
 func (s PairState) StcpRowText() string {
 	if !s.StcpReady {
-		return "× 未就绪"
+		return i18n.T("× 未就绪", "× Not ready")
 	}
 	if s.StcpOK {
-		return "● 可连接"
+		return i18n.T("● 可连接", "● Connected")
 	}
-	return "○ 等待中"
+	return i18n.T("○ 等待中", "○ Waiting")
 }
 
 // XtcpRowText 单个连接 XTCP 行的状态格。
 func (s PairState) XtcpRowText() string {
 	if !s.XtcpReady {
-		return "× 未就绪"
+		return i18n.T("× 未就绪", "× Not ready")
 	}
 	if s.XtcpOK {
-		return "● 直连可用"
+		return i18n.T("● 直连可用", "● P2P ready")
 	}
-	return "○ 打洞中"
+	return i18n.T("○ 打洞中", "○ Punching")
 }
 
 // RowText 单个代理的状态格（受控端表格用）。
 func (p ProxyState) RowText() string {
 	if p.Status == "running" {
-		return "● 运行中"
+		return i18n.T("● 运行中", "● Running")
 	}
 	if p.Err != "" {
 		return "× " + p.Err
@@ -244,7 +246,7 @@ func (p ProxyState) RowText() string {
 	if p.Status != "" {
 		return "○ " + p.Status
 	}
-	return "○ 等待中"
+	return i18n.T("○ 等待中", "○ Waiting")
 }
 
 // ProxyState 受控端单个 proxy 的运行态（/api/status 条目）。
@@ -281,17 +283,17 @@ func (m *Manager) ProxyStates() ([]ProxyState, error) {
 // RecommendFor 按已探测的各连接状态给出二选一建议（纯展示，不再实拨）。
 func RecommendFor(states []PairState) string {
 	if len(states) == 0 {
-		return "未运行"
+		return i18n.T("未运行", "Not running")
 	}
 	lines := make([]string, 0, len(states))
 	for _, s := range states {
 		if s.XtcpBind != "" && s.XtcpOK {
-			lines = append(lines, fmt.Sprintf("%s：P2P %s 优先", s.Name, s.XtcpBind))
+			lines = append(lines, fmt.Sprintf(i18n.T("%s：P2P %s 优先", "%s: P2P via %s first"), s.Name, s.XtcpBind))
 		} else if s.BindAddr != "" {
-			lines = append(lines, fmt.Sprintf("%s：中转 %s", s.Name, s.BindAddr))
+			lines = append(lines, fmt.Sprintf(i18n.T("%s：中转 %s", "%s: relay via %s"), s.Name, s.BindAddr))
 		}
 	}
-	return strings.Join(lines, "；")
+	return strings.Join(lines, i18n.T("；", "; "))
 }
 
 // WaitReady 等待 frpc 自带的 webServer 可达（管理接口 200 即算就绪，
@@ -355,9 +357,9 @@ func (m *Manager) Recommend() string {
 // pairStateLine 单个 visitor 监听点的状态行（ok 为实拨结果）。
 func pairStateLine(tag, name, addr string, ok bool) string {
 	if ok {
-		return fmt.Sprintf("%s %q 运行中，本地 %s 可连接", tag, name, addr)
+		return fmt.Sprintf(i18n.T("%s %q 运行中，本地 %s 可连接", "%s %q running, %s reachable"), tag, name, addr)
 	}
-	return fmt.Sprintf("%s %q 已配置但本地 %s 暂不可连接", tag, name, addr)
+	return fmt.Sprintf(i18n.T("%s %q 已配置但本地 %s 暂不可连接", "%s %q configured but %s unreachable"), tag, name, addr)
 }
 
 func (m *Manager) summarizeBind(tag, name, addr string) string {
@@ -366,9 +368,9 @@ func (m *Manager) summarizeBind(tag, name, addr string) string {
 
 func (m *Manager) loginText() string {
 	if m.LoggedIn() {
-		return "已登录"
+		return i18n.T("已登录", "Logged in")
 	}
-	return "未登录"
+	return i18n.T("未登录", "Not logged in")
 }
 
 // get 调 webServer 上某 API 路径，200 才算成功。

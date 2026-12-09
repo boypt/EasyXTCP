@@ -6,11 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"strconv"
 	"strings"
+	"xfrp/internal/i18n"
 )
 
 // ShareDestInfo 分享码里一个目标：STCP/XTCP 代理名 + 共用密钥。
@@ -44,18 +46,18 @@ func Decode(code string) (ShareInfo, error) {
 	code = strings.TrimPrefix(code, "xfrp1.")
 	raw, err := base64.RawURLEncoding.DecodeString(code)
 	if err != nil {
-		return out, fmt.Errorf("分享码格式错误: %w", err)
+		return out, fmt.Errorf(i18n.T("分享码格式错误: %w", "Bad share code: %w"), err)
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return out, fmt.Errorf("分享码内容错误: %w", err)
+		return out, fmt.Errorf(i18n.T("分享码内容错误: %w", "Invalid share code content: %w"), err)
 	}
 	if out.Addr == "" || out.Port == 0 || len(out.Dests) == 0 {
-		return out, fmt.Errorf("分享码字段缺失")
+		return out, errors.New(i18n.T("分享码字段缺失", "Share code missing fields"))
 	}
 	for i, d := range out.Dests {
 		// XName 可空：NAT 不适合打洞时受控端只建 STCP。
 		if d.Name == "" || d.Key == "" {
-			return out, fmt.Errorf("分享码第 %d 个目标字段缺失", i+1)
+			return out, fmt.Errorf(i18n.T("分享码第 %d 个目标字段缺失", "Share code target %d missing fields"), i+1)
 		}
 	}
 	out.V = 3

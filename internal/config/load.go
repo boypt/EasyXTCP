@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"xfrp/internal/i18n"
 )
 
 // LoadServer 从程序运行的当前目录（回退到程序所在目录）读取 server.toml。
@@ -46,7 +48,7 @@ func parseServerToml(raw string) (ServerConf, error) {
 		case "serverAddr", "token":
 			v, err := unquote(val)
 			if err != nil {
-				return s, fmt.Errorf("server.toml: %s 解析失败: %v", key, err)
+				return s, fmt.Errorf(i18n.T("server.toml: %s 解析失败: %v", "server.toml: failed to parse %s: %v"), key, err)
 			}
 			if key == "serverAddr" {
 				s.ServerAddr = v
@@ -57,14 +59,14 @@ func parseServerToml(raw string) (ServerConf, error) {
 		case "serverPort":
 			n, err := strconv.Atoi(strings.Trim(val, `"`))
 			if err != nil {
-				return s, fmt.Errorf("server.toml: serverPort 必须是数字")
+				return s, errors.New(i18n.T("server.toml: serverPort 必须是数字", "server.toml: serverPort must be a number"))
 			}
 			s.ServerPort = n
 			seen[key] = true
 		case "tlsEnable":
 			b, err := strconv.ParseBool(val)
 			if err != nil {
-				return s, fmt.Errorf("server.toml: tlsEnable 必须是 true/false")
+				return s, errors.New(i18n.T("server.toml: tlsEnable 必须是 true/false", "server.toml: tlsEnable must be true/false"))
 			}
 			s.TLSEnable = b
 		case "natHoleStunServer", "natHoleStunServer ":
@@ -82,13 +84,13 @@ func parseServerToml(raw string) (ServerConf, error) {
 		}
 	}
 	if !seen["serverAddr"] || !seen["serverPort"] {
-		return s, fmt.Errorf("server.toml 缺少必填项 serverAddr / serverPort")
+		return s, errors.New(i18n.T("server.toml 缺少必填项 serverAddr / serverPort", "server.toml missing required serverAddr / serverPort"))
 	}
 	if s.ServerAddr == "" {
-		return s, fmt.Errorf("server.toml: serverAddr 为空，请填入 frps 地址")
+		return s, errors.New(i18n.T("server.toml: serverAddr 为空，请填入 frps 地址", "server.toml: serverAddr is empty, set the frps address"))
 	}
 	if s.ServerPort < 1 || s.ServerPort > 65535 {
-		return s, fmt.Errorf("server.toml: serverPort 应为 1-65535")
+		return s, errors.New(i18n.T("server.toml: serverPort 应为 1-65535", "server.toml: serverPort must be 1-65535"))
 	}
 	s.Name = "default"
 	return s, nil
@@ -99,5 +101,5 @@ func unquote(v string) (string, error) {
 	if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
 		return v[1 : len(v)-1], nil
 	}
-	return "", fmt.Errorf("字符串需用引号包裹：%s", v)
+	return "", fmt.Errorf(i18n.T("字符串需用引号包裹：%s", "string must be quoted: %s"), v)
 }

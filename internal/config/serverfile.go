@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"xfrp/internal/i18n"
 )
 
 // ServerTomlPaths 按优先级返回 server.toml 查找路径：运行当前目录 → 程序所在目录。
@@ -34,8 +35,9 @@ func LoadServerWithPath() (ServerConf, string, error) {
 		}
 		return s, p, nil
 	}
-	return ServerConf{}, "", fmt.Errorf("找不到 server.toml（已查找：%s），请把它放在程序运行的当前目录下，格式见 server.toml.example：%v",
-		strings.Join(ServerTomlPaths(), "、"), firstErr)
+	return ServerConf{}, "", fmt.Errorf(i18n.T("找不到 server.toml（已查找：%s），请把它放在程序运行的当前目录下，格式见 server.toml.example：%v",
+		"server.toml not found (searched: %s). Put it in the working directory, see server.toml.example: %v"),
+		strings.Join(ServerTomlPaths(), i18n.T("、", ", ")), firstErr)
 }
 
 // ParseServerToml 解析 server.toml 文本（供配置界面先校验用户输入再落盘）。
@@ -43,6 +45,21 @@ func ParseServerToml(raw string) (ServerConf, error) { return parseServerToml(ra
 
 // BlankTemplate 空白配置模板：启动时缺文件则生成，用户按注释填入即可用。
 func BlankTemplate() string {
+	if i18n.En {
+		return `# xfrp server config: fill in your frps info and save as server.toml next to xfrp.
+serverAddr = ""
+serverPort = 7000
+# Fill in if auth is required, delete otherwise
+token = ""
+# TLS switch (match your frps)
+transport.tls.enable = true
+# Uncomment as needed:
+# transport.tls.serverName = "frps.example.com"
+# transport.wireProtocol = "v2"
+# STUN server for XTCP hole punching; defaults to frp's stun.easyvoip.com:3478
+# natHoleStunServer = "stun.xxx:3478"
+`
+	}
 	return `# xfrp 服务器配置：填入你的 frps 信息后保存（文件名为 server.toml，与 xfrp 运行目录同级）。
 serverAddr = ""
 serverPort = 7000
@@ -76,7 +93,7 @@ func EnsureServerToml() (string, bool, error) {
 // FormatServer 把配置序列化为 server.toml 文本（字段 + Extra 透传行 + 可选 STUN）。
 func FormatServer(s ServerConf) string {
 	var b strings.Builder
-	b.WriteString("# xfrp 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n")
+	b.WriteString(i18n.T("# xfrp 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n", "# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"))
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
 	if s.Token != "" {
 		b.WriteString(fmt.Sprintf("token = %q\n", s.Token))

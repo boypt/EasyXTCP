@@ -3,7 +3,22 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"xfrp/internal/i18n"
 )
+
+func init() {
+	i18n.SetEnglish(false)
+}
+
+func TestSummarizeStatusEnglish(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+	raw := `{"stcp":[{"name":"stcp_a","type":"stcp","status":"running","err":""}]}`
+	if got := summarizeStatus(raw); got != "stcp_a: running" {
+		t.Fatalf("en status: %q", got)
+	}
+}
 
 func TestParseTargetList(t *testing.T) {
 	got, err := parseTargetList("127.0.0.1:3389, 192.168.1.10:22")

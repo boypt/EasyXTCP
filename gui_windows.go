@@ -16,6 +16,7 @@ import (
 	"github.com/rodrigocfd/windigo/win"
 	"xfrp/internal/config"
 	"xfrp/internal/frpc"
+	"xfrp/internal/i18n"
 	"xfrp/internal/share"
 )
 
@@ -61,9 +62,9 @@ type guiVisitEntry struct {
 // mainTitle 主窗口标题：未配置时显示占位，避免空地址拼出奇怪标题。
 func mainTitle(srv config.ServerConf, srvPath string) string {
 	if srvPath == "" {
-		return "xfrp端口远程映射（未配置服务器）"
+		return i18n.T("xfrp端口远程映射（未配置服务器）", "xfrp Port Mapper (server not configured)")
 	}
-	return fmt.Sprintf("xfrp端口远程映射 - %s:%d", srv.ServerAddr, srv.ServerPort)
+	return fmt.Sprintf(i18n.T("xfrp端口远程映射 - %s:%d", "xfrp Port Mapper - %s:%d"), srv.ServerAddr, srv.ServerPort)
 }
 
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
@@ -120,7 +121,7 @@ func runGui() {
 			_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
 		})
 	}
-	setStatus := func(s string) { lblStatus.Hwnd().SetWindowText("状态: " + s) }
+	setStatus := func(s string) { lblStatus.Hwnd().SetWindowText(i18n.T("状态: ", "Status: ") + s) }
 
 	// 关闭窗口即停转发并退出：必须显式销毁窗口，
 	// 否则注册 WmClose 后 windigo 不再走 DefWindowProc，X 会点不动。
@@ -143,7 +144,7 @@ func runGui() {
 				}
 			}
 		}
-		setStatus("已停止")
+		setStatus(i18n.T("已停止", "Stopped"))
 	}
 
 	setTitle := func() {
@@ -159,26 +160,26 @@ func runGui() {
 		}
 		shownOnce = true
 		needSetup = false
-		win.HWND(0).MessageBox("未找到 server.toml，请先配置 frps 服务器信息。", "xfrp 首次配置", co.MB_ICONINFORMATION)
+		win.HWND(0).MessageBox(i18n.T("未找到 server.toml，请先配置 frps 服务器信息。", "server.toml not found. Please configure the frps server first."), i18n.T("xfrp 首次配置", "xfrp Setup"), co.MB_ICONINFORMATION)
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
-			setStatus("服务器配置已保存到 " + srvPath)
+			setStatus(i18n.T("服务器配置已保存到 ", "Server config saved to ") + srvPath)
 		}
 	})
 
 	// ===== Tab 分页：受控端 / 控制端 =====
-	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles("受控端", "控制端"))
+	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("受控端", "Host"), i18n.T("控制端", "Client")))
 	sharePage := tabs.Item(0).Child()
 	visitPage := tabs.Item(1).Child()
 
 	// ===== 受控端页：多目标列表 =====
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标地址").Position(ui.Dpi(20, 22)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("目标地址", "Target")).Position(ui.Dpi(20, 22)))
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("目标端口").Position(ui.Dpi(270, 22)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("目标端口", "Port")).Position(ui.Dpi(270, 22)))
 	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(70)).Text("3389"))
 
-	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text("添加目标").Position(ui.Dpi(440, 18)))
+	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("添加目标", "Add")).Position(ui.Dpi(440, 18)))
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
@@ -192,10 +193,10 @@ func runGui() {
 		if destColsAdded {
 			return
 		}
-		lvDests.AddCol("目标", 200)
-		lvDests.AddCol("协议", 70)
-		lvDests.AddCol("代理名", 180)
-		lvDests.AddCol("状态", 120)
+		lvDests.AddCol(i18n.T("目标", "Target"), 200)
+		lvDests.AddCol(i18n.T("协议", "Proto"), 70)
+		lvDests.AddCol(i18n.T("代理名", "Proxy"), 180)
+		lvDests.AddCol(i18n.T("状态", "Status"), 120)
 		destColsAdded = true
 	}
 
@@ -229,25 +230,25 @@ func runGui() {
 		}
 	}
 
-	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 208)))
-	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("启动").Position(ui.Dpi(140, 208)))
-	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 208)))
+	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("删除所选", "Delete")).Position(ui.Dpi(20, 208)))
+	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("启动", "Start")).Position(ui.Dpi(140, 208)))
+	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("停止", "Stop")).Position(ui.Dpi(502, 208)))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码").Position(ui.Dpi(20, 244)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("分享码", "Share code")).Position(ui.Dpi(20, 244)))
 	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== 控制端页：多个连接（每个分享码一对本地端口）=====
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("分享码").Position(ui.Dpi(20, 22)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("分享码", "Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
-	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text("添加连接").Position(ui.Dpi(495, 18)))
+	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("添加连接", "Add")).Position(ui.Dpi(495, 18)))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("本地监听端口").Position(ui.Dpi(20, 56)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("本地监听端口", "Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)).Text("6000"))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("P2P监听端口").Position(ui.Dpi(250, 56)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("P2P监听端口", "P2P port")).Position(ui.Dpi(250, 56)))
 	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
@@ -259,10 +260,10 @@ func runGui() {
 		if visitColsAdded {
 			return
 		}
-		lvVisits.AddCol("连接", 160)
-		lvVisits.AddCol("协议", 70)
-		lvVisits.AddCol("本地监听", 200)
-		lvVisits.AddCol("状态", 140)
+		lvVisits.AddCol(i18n.T("连接", "Name"), 160)
+		lvVisits.AddCol(i18n.T("协议", "Proto"), 70)
+		lvVisits.AddCol(i18n.T("本地监听", "Listen"), 200)
+		lvVisits.AddCol(i18n.T("状态", "Status"), 140)
 		visitColsAdded = true
 	}
 
@@ -270,8 +271,8 @@ func runGui() {
 	rebuildVisitList := func() {
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(v.name, "STCP", v.stcpBind, "待连接")
-			lvVisits.AddItem(v.name, "XTCP", v.xtcpBind, "待连接")
+			lvVisits.AddItem(v.name, "STCP", v.stcpBind, i18n.T("待连接", "Pending"))
+			lvVisits.AddItem(v.name, "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"))
 		}
 	}
 
@@ -295,21 +296,21 @@ func runGui() {
 		}
 	}
 
-	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("启动").Position(ui.Dpi(140, 198)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 198)))
+	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("删除所选", "Delete")).Position(ui.Dpi(20, 198)))
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("启动", "Start")).Position(ui.Dpi(140, 198)))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("停止", "Stop")).Position(ui.Dpi(502, 198)))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("链接信息").Position(ui.Dpi(20, 234)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("链接信息", "Links")).Position(ui.Dpi(20, 234)))
 	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
 		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== 主窗口底部：配置 / 状态 / 日志 =====
-	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text("服务器配置").Position(ui.Dpi(10, 400)))
-	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text("刷新状态").Position(ui.Dpi(150, 400)))
+	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("服务器配置", "Config")).Position(ui.Dpi(10, 400)))
+	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("刷新状态", "Refresh")).Position(ui.Dpi(150, 400)))
 
-	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 436)).Size(ui.Dpi(610, 24)))
+	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text(i18n.T("就绪", "Ready")).Position(ui.Dpi(10, 436)).Size(ui.Dpi(610, 24)))
 	// 日志窗：只读多行（约 8 行高），不进 Tab 顺序；得焦点立即弹回主窗口，故无光标。
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
 		Position(ui.Dpi(10, 460)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
@@ -321,23 +322,23 @@ func runGui() {
 
 	btnAdd.On().BnClicked(func() {
 		if role == "share" {
-			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目标。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删目标。", "Host is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		host := strings.TrimSpace(txtTarget.Text())
 		if host == "" {
-			wnd.Hwnd().MessageBox("目标地址不能为空", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("目标地址不能为空", "Target address cannot be empty"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		port, err := strconv.Atoi(strings.TrimSpace(txtTargetPort.Text()))
 		if err != nil || port < 1 || port > 65535 {
-			wnd.Hwnd().MessageBox("目标端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("目标端口应为 1-65535", "Target port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		target := fmt.Sprintf("%s:%d", host, port)
 		for _, d := range dests {
 			if d.target == target {
-				wnd.Hwnd().MessageBox("该目标已在列表中", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("该目标已在列表中", "This target is already in the list"), "xfrp", co.MB_ICONWARNING)
 				return
 			}
 		}
@@ -352,25 +353,25 @@ func runGui() {
 		lvDests.AddItem(target, "STCP", stcp, "—")
 		lvDests.AddItem(target, "XTCP", xtcp, "—")
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
-		note := "新密钥，分享码已更新"
+		note := i18n.T("新密钥，分享码已更新", "New key, share code updated")
 		if reused {
-			note = "密钥沿用，分享码不变"
+			note = i18n.T("密钥沿用，分享码不变", "Key reused, share code unchanged")
 		}
-		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），%s，点“启动”生效", target, len(dests), note))
+		setStatus(fmt.Sprintf(i18n.T("已添加 %s（共 %d 个），%s，点“启动”生效", "Added %s (%d total). %s. Click Start to apply."), target, len(dests), note))
 	})
 
 	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。
 	visitMapText := func(v guiVisitEntry) string {
 		var b strings.Builder
-		b.WriteString("分享名：" + v.name + "\n")
-		b.WriteString(fmt.Sprintf("指向服务器：%s:%d\n", v.addr, v.port))
-		b.WriteString("STCP 中转监听：" + v.stcpBind + " → 对端目标\n")
+		b.WriteString(i18n.T("分享名：", "Name: ") + v.name + "\n")
+		b.WriteString(fmt.Sprintf(i18n.T("指向服务器：%s:%d\n", "Server: %s:%d\n"), v.addr, v.port))
+		b.WriteString(i18n.T("STCP 中转监听：", "STCP relay: ") + v.stcpBind + " → " + i18n.T("对端目标", "target") + "\n")
 		if v.xtcpBind != "" {
-			b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
+			b.WriteString(i18n.T("XTCP 直连监听：", "XTCP direct: ") + v.xtcpBind + i18n.T("（打洞成功后优先用）\n", " (preferred once punched)\n"))
 		} else {
-			b.WriteString("XTCP 直连监听：—（对端仅 STCP）\n")
+			b.WriteString(i18n.T("XTCP 直连监听：—（对端仅 STCP）", "XTCP direct: — (STCP only on peer)") + "\n")
 		}
-		b.WriteString("分享码：" + v.code)
+		b.WriteString(i18n.T("分享码：", "Share code: ") + v.code)
 		return b.String()
 	}
 
@@ -400,12 +401,12 @@ func runGui() {
 
 	btnDel.On().BnClicked(func() {
 		if role == "share" {
-			wnd.Hwnd().MessageBox("受控端运行中，请先停止再增删目标。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删目标。", "Host is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sel := lvDests.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox("请先在列表中选中目标（可多选/Ctrl+A 全选）", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先在列表中选中目标（可多选/Ctrl+A 全选）", "Select target(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		drop := map[int]bool{}
@@ -426,24 +427,24 @@ func runGui() {
 		dests = kept
 		rebuildShareList()
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
-		setStatus(fmt.Sprintf("已删除 %d 个，剩余 %d 个，分享码已更新", len(drop), len(dests)))
+		setStatus(fmt.Sprintf(i18n.T("已删除 %d 个，剩余 %d 个，分享码已更新", "Deleted %d, %d remaining. Share code updated."), len(drop), len(dests)))
 	})
 
 	btnShareStart.On().BnClicked(func() {
 		if srvPath == "" {
-			wnd.Hwnd().MessageBox("请先通过「服务器配置」填写 frps 服务器信息", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先通过「服务器配置」填写 frps 服务器信息", "Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再启动", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再启动", "Please stop the current session first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		if len(dests) == 0 {
-			wnd.Hwnd().MessageBox("请先添加至少一个目标", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先添加至少一个目标", "Add at least one target first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		// NAT 预检：本机不适合打洞（HardNAT）时只建 STCP。
-		setStatus("正在检测本机 NAT 类型…")
+		setStatus(i18n.T("正在检测本机 NAT 类型…", "Detecting local NAT type…"))
 		p2pOK, natNote := checkNAT(srv)
 		sd := make([]config.ShareDest, 0, len(dests))
 		for _, d := range dests {
@@ -469,7 +470,7 @@ func runGui() {
 		shareRunning.Store(true)
 		// 码随配置走：STCP-only 启动时分享码同步去掉 XTCP。
 		txtShareCode.SetText(encodeShareCode(srv, dests, p2pOK))
-		setStatus(fmt.Sprintf("受控端运行中 %d 个目标。%s", len(dests), natNote))
+		setStatus(fmt.Sprintf(i18n.T("受控端运行中 %d 个目标。%s", "Host running with %d target(s). %s"), len(dests), natNote))
 		refreshShareTable()
 		go func() {
 			t := time.NewTicker(5 * time.Second)
@@ -494,7 +495,7 @@ func runGui() {
 
 	btnAddVisit.On().BnClicked(func() {
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再增删连接。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再增删连接。", "Stop the current session before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		code := strings.TrimSpace(txtCode.Text())
@@ -506,7 +507,7 @@ func runGui() {
 		// 一码多目标：一次拆成多行，每行一对端口（顺序 +2）。
 		bindPort, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
 		if err != nil || bindPort < 1 || bindPort > 65535 {
-			wnd.Hwnd().MessageBox("本地监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("本地监听端口应为 1-65535", "Local listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		dests := info.Dests
@@ -521,11 +522,11 @@ func runGui() {
 		if needP2P {
 			p2pPort, err = strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
 			if err != nil || p2pPort < 1 || p2pPort > 65535 {
-				wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("P2P监听端口应为 1-65535", "P2P listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 				return
 			}
 			if p2pPort == bindPort {
-				wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("P2P 端口不能与本地监听端口相同", "P2P port must differ from the local listen port"), "xfrp", co.MB_ICONWARNING)
 				return
 			}
 		}
@@ -537,7 +538,7 @@ func runGui() {
 			}
 			for _, d := range dests {
 				if v.name == d.Name {
-					wnd.Hwnd().MessageBox("分享码中的 "+d.Name+" 已在列表中", "xfrp", co.MB_ICONWARNING)
+					wnd.Hwnd().MessageBox(i18n.T("分享码中的 ", "Share code ")+d.Name+i18n.T(" 已在列表中", " is already in the list"), "xfrp", co.MB_ICONWARNING)
 					return
 				}
 			}
@@ -556,7 +557,7 @@ func runGui() {
 				xb = "127.0.0.1:" + strconv.Itoa(p2pPort+2*i)
 			}
 			if used[sb] || (xb != "" && (used[xb] || sb == xb)) {
-				wnd.Hwnd().MessageBox(fmt.Sprintf("端口 %s/%s 与已有连接冲突，请换一对空闲端口", sb, xb), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(fmt.Sprintf(i18n.T("端口 %s/%s 与已有连接冲突，请换一对空闲端口", "Ports %s/%s conflict with an existing connection. Pick another pair."), sb, xb), "xfrp", co.MB_ICONWARNING)
 				return
 			}
 			used[sb] = true
@@ -571,11 +572,11 @@ func runGui() {
 				key: p.d.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
-			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, "待连接")
+			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, i18n.T("待连接", "Pending"))
 			// STCP-only 连接也占一行 XTCP 位（内容为 —），保持“一连接两行”，行号才对得上。
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
-				xShow, xState = p.xtcpBind, "待连接"
+				xShow, xState = p.xtcpBind, i18n.T("待连接", "Pending")
 			}
 			lvVisits.AddItem(p.d.Name, "XTCP", xShow, xState)
 		}
@@ -583,17 +584,17 @@ func runGui() {
 		// 下一组端口自动后移，可手动改。
 		txtBind.SetText(strconv.Itoa(bindPort + 2*len(plans)))
 		txtP2P.SetText(strconv.Itoa(p2pPort + 2*len(plans)))
-		setStatus(fmt.Sprintf("已添加 %d 个连接（共 %d 个），点“启动”生效", len(plans), len(visits)))
+		setStatus(fmt.Sprintf(i18n.T("已添加 %d 个连接（共 %d 个），点“启动”生效", "Added %d connection(s) (%d total). Click Start to apply."), len(plans), len(visits)))
 	})
 
 	btnDelVisit.On().BnClicked(func() {
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再增删连接。", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再增删连接。", "Stop the current session before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sel := lvVisits.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox("请先在列表中选中连接（可多选/Ctrl+A 全选）", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先在列表中选中连接（可多选/Ctrl+A 全选）", "Select connection(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		drop := map[int]bool{}
@@ -614,21 +615,20 @@ func runGui() {
 		visits = kept
 		rebuildVisitList()
 		txtVisitMap.SetText("")
-		setStatus(fmt.Sprintf("已删除 %d 个，剩余 %d 个", len(drop), len(visits)))
-		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(visits)))
+		setStatus(fmt.Sprintf(i18n.T("已删除 %d 个，剩余 %d 个", "Deleted %d, %d remaining"), len(drop), len(visits)))
 	})
 
 	btnConnect.On().BnClicked(func() {
 		if srvPath == "" {
-			wnd.Hwnd().MessageBox("请先通过「服务器配置」填写 frps 服务器信息", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先通过「服务器配置」填写 frps 服务器信息", "Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再启动", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再启动", "Please stop the current session first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		if len(visits) == 0 {
-			wnd.Hwnd().MessageBox("请先添加至少一个分享码", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("请先添加至少一个分享码", "Add at least one share code first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		// 一个 frpc 只能连一台 frps：多个分享码须同源。
@@ -636,7 +636,7 @@ func runGui() {
 		srv2.ServerAddr, srv2.ServerPort = visits[0].addr, visits[0].port
 		for _, v := range visits[1:] {
 			if v.addr != srv2.ServerAddr || v.port != srv2.ServerPort {
-				wnd.Hwnd().MessageBox("多个分享码须来自同一台 frps 服务器", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("多个分享码须来自同一台 frps 服务器", "All share codes must come from the same frps server"), "xfrp", co.MB_ICONWARNING)
 				return
 			}
 		}
@@ -664,7 +664,7 @@ func runGui() {
 		}
 		role = "visit"
 		visitRunning.Store(true)
-		setStatus(fmt.Sprintf("控制端运行中 %d 个连接，正在逐个探测P2P…", len(pairs)))
+		setStatus(fmt.Sprintf(i18n.T("控制端运行中 %d 个连接，正在逐个探测P2P…", "Client running with %d connection(s), probing P2P…"), len(pairs)))
 		refreshVisitTable()
 		// 表格状态每 5 秒跟随刷新（UI 线程内更新，退出或停止即停）。
 		go func() {
@@ -690,7 +690,7 @@ func runGui() {
 				if closed.Load() {
 					return
 				}
-				setStatus("frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。")
+				setStatus(i18n.T("frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。", "frpc not logged in. XTCP probing deferred; use STCP relay for now."))
 				return
 			}
 			var wg sync.WaitGroup
@@ -722,14 +722,14 @@ func runGui() {
 			setTitle()
 			// 服务器变了，唯一的分享码重编（名字密钥不变，只换 frps 地址/端口）。
 			txtShareCode.SetText(encodeShareCode(srv, dests, true))
-			setStatus("服务器配置已保存到 " + srvPath)
+			setStatus(i18n.T("服务器配置已保存到 ", "Server config saved to ") + srvPath)
 		}
 	})
 
 	// 刷新状态：表格已逐行展示各代理运行态，状态栏只留聚合计数，不再堆长文本。
 	btnStatus.On().BnClicked(func() {
 		if role == "" {
-			setStatus("未运行")
+			setStatus(i18n.T("未运行", "Not running"))
 			return
 		}
 		if role == "visit" {
@@ -752,16 +752,16 @@ func runGui() {
 				}
 			}
 			if notReady > 0 {
-				setStatus(fmt.Sprintf("控制端：%d 个连接未就绪", notReady))
+				setStatus(fmt.Sprintf(i18n.T("控制端：%d 个连接未就绪", "Client: %d connection(s) not ready"), notReady))
 				return
 			}
-			setStatus(fmt.Sprintf("控制端运行中：STCP %d/%d 可连接，XTCP %d/%d 可直连", stcpOK, len(states), xtcpOK, xtcpTotal))
+			setStatus(fmt.Sprintf(i18n.T("控制端运行中：STCP %d/%d 可连接，XTCP %d/%d 可直连", "Client running: STCP %d/%d reachable, XTCP %d/%d direct"), stcpOK, len(states), xtcpOK, xtcpTotal))
 			return
 		}
 		refreshShareTable()
 		states, err := mgr.ProxyStates()
 		if err != nil {
-			setStatus("未知: " + err.Error())
+			setStatus(i18n.T("未知: ", "Unknown: ") + err.Error())
 			return
 		}
 		running := 0
@@ -770,11 +770,11 @@ func runGui() {
 				running++
 			}
 		}
-		login := "未登录"
+		login := i18n.T("未登录", "Not logged in")
 		if mgr.LoggedIn() {
-			login = "已登录"
+			login = i18n.T("已登录", "Logged in")
 		}
-		setStatus(fmt.Sprintf("受控端运行中：%d/%d 个代理运行中（%s）", running, len(states), login))
+		setStatus(fmt.Sprintf(i18n.T("受控端运行中：%d/%d 个代理运行中（%s）", "Host running: %d/%d proxies running (%s)"), running, len(states), login))
 	})
 
 	wnd.RunAsMain()

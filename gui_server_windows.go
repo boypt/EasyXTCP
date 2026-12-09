@@ -3,10 +3,12 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
+
+	"xfrp/internal/i18n"
 
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
@@ -37,22 +39,22 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	}
 
 	f := &serverForm{}
-	f.addr = newRow("服务器地址", cur.ServerAddr, 300)
-	f.port = newRow("服务器端口", portText(cur.ServerPort), 300)
-	f.token = newRow("Token(无鉴权留空)", cur.Token, 300)
+	f.addr = newRow(i18n.T("服务器地址", "Server address"), cur.ServerAddr, 300)
+	f.port = newRow(i18n.T("服务器端口", "Server port"), portText(cur.ServerPort), 300)
+	f.token = newRow(i18n.T("Token(无鉴权留空)", "Token (optional)"), cur.Token, 300)
 
-	ui.NewStatic(parent, ui.OptsStatic().Text("连接开关").Position(ui.Dpi(10, y+4)))
+	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("连接开关", "Options")).Position(ui.Dpi(10, y+4)))
 	check := co.BST_UNCHECKED
 	if config.EffectiveTLS(cur) {
 		check = co.BST_CHECKED
 	}
-	f.tls = ui.NewCheckBox(parent, ui.OptsCheckBox().Text("启用 TLS(与 frps 保持一致)").Position(ui.Dpi(140, y)).State(check))
+	f.tls = ui.NewCheckBox(parent, ui.OptsCheckBox().Text(i18n.T("启用 TLS(与 frps 保持一致)", "Enable TLS (match frps)")).Position(ui.Dpi(140, y)).State(check))
 	y += 32
 
-	f.stun = newRow("STUN(可空)", cur.NatHoleStunServer, 300)
+	f.stun = newRow(i18n.T("STUN(可空)", "STUN (optional)"), cur.NatHoleStunServer, 300)
 
-	ui.NewStatic(parent, ui.OptsStatic().Text("透传行 transport.*").Position(ui.Dpi(10, y+2)))
-	ui.NewStatic(parent, ui.OptsStatic().Text("(一行一条)").Position(ui.Dpi(10, y+20)))
+	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("透传行 transport.*", "Extra transport lines")).Position(ui.Dpi(10, y+2)))
+	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("(一行一条)", "(one per line)")).Position(ui.Dpi(10, y+20)))
 	f.extras = ui.NewEdit(parent, ui.OptsEdit().
 		Position(ui.Dpi(140, y)).Width(ui.DpiX(300)).Height(ui.DpiY(76)).
 		Text(strings.Join(cur.Extra, "\r\n")).
@@ -75,11 +77,11 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	var s config.ServerConf
 	s.ServerAddr = strings.TrimSpace(f.addr.Text())
 	if s.ServerAddr == "" {
-		return s, fmt.Errorf("服务器地址不能为空")
+		return s, errors.New(i18n.T("服务器地址不能为空", "Server address is required"))
 	}
 	p, err := strconv.Atoi(strings.TrimSpace(f.port.Text()))
 	if err != nil || p < 1 || p > 65535 {
-		return s, fmt.Errorf("服务器端口应为 1-65535")
+		return s, errors.New(i18n.T("服务器端口应为 1-65535", "Server port must be 1-65535"))
 	}
 	s.ServerPort = p
 	s.Token = strings.TrimSpace(f.token.Text())
@@ -87,7 +89,7 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	config.ApplyTLS(&s, f.tls.IsChecked())
 	s.NatHoleStunServer = strings.TrimSpace(f.stun.Text())
 	if s.NatHoleStunServer != "" && !strings.Contains(s.NatHoleStunServer, ":") {
-		return s, fmt.Errorf("STUN 格式应为 host:port")
+		return s, errors.New(i18n.T("STUN 格式应为 host:port", "STUN format: host:port"))
 	}
 	for _, line := range strings.Split(strings.ReplaceAll(f.extras.Text(), "\r\n", "\n"), "\n") {
 		if t := strings.TrimSpace(line); t != "" {
@@ -112,11 +114,11 @@ func writeServerFile(path string, s config.ServerConf) error {
 
 // openServerConfigEditor 打开服务器配置 Modal（父窗口需已创建），保存成功返回 true。
 func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *string) bool {
-	dlg := ui.NewModal(parent, ui.OptsModal().Title("frps 服务器配置").Size(ui.Dpi(470, 400)))
+	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps 服务器配置", "frps Server Settings")).Size(ui.Dpi(470, 400)))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)
-	btnSave := ui.NewButton(dlg, ui.OptsButton().Text("保存").Position(ui.Dpi(140, y)))
-	btnCancel := ui.NewButton(dlg, ui.OptsButton().Text("取消").Position(ui.Dpi(260, y)))
+	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("保存", "Save")).Position(ui.Dpi(140, y)))
+	btnCancel := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("取消", "Cancel")).Position(ui.Dpi(260, y)))
 
 	saved := false
 	btnSave.On().BnClicked(func() {

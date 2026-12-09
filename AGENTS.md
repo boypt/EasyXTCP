@@ -85,3 +85,6 @@ make test vet        # 单测 / 静态检查
 19. Windows GUI 需要 manifest 6.0（`xfrp.manifest` + `app_windows_amd64.syso` 已入库）：
     无 manifest 时全是 comctl32 v5 经典样式，各窗口字体参差不齐；v6 依赖统一为 Visual Styles。
     改 manifest 后跑 `make manifest` 再生 syso（要网络跑 rsrc 工具）；日常构建直接吃已入库的 syso。
+20. 国际化：文案统一走 `internal/i18n.T/Tf`（中文在前，英文在后），Linux 按 `LANG`/`LC_*`、Windows 按显示语言判定；
+    英文按钮用短词（Add/Delete/Start/Stop/Config/Refresh/Save）以适配固定宽度；单测用 `init` 锁中文 + EN 用例双覆盖。
+    注意：`fmt.Errorf(i18n.T(...))` 无参会被 vet 判 non-constant format，必须用 `errors.New`；有参的可直接传。

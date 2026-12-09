@@ -7,7 +7,31 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"xfrp/internal/i18n"
 )
+
+func init() {
+	i18n.SetEnglish(false)
+}
+
+func TestEnglishStrings(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+	if got := (PairState{Name: "a", StcpReady: true, StcpOK: true, BindAddr: "x"}).StcpRowText(); got != "● Connected" {
+		t.Fatalf("en stcp: %q", got)
+	}
+	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● Running" {
+		t.Fatalf("en proxy: %q", got)
+	}
+	if got := RecommendFor(nil); got != "Not running" {
+		t.Fatalf("en recommend: %q", got)
+	}
+	m := &Manager{}
+	if got := m.loginText(); got != "Not logged in" {
+		t.Fatalf("en login: %q", got)
+	}
+}
 
 func TestLoginTracking(t *testing.T) {
 	m := &Manager{}

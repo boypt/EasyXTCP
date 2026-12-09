@@ -10,6 +10,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"xfrp/internal/i18n"
 
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
@@ -55,9 +57,9 @@ func main() {
 
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
-	target := fs.String("target", "127.0.0.1:3389", "受控端目标地址 host:port，多个用逗号分隔")
-	ttlStr := fs.String("ttl", "24h", "同目标分享密钥复用有效期（如 24h；0 强制换新）")
-	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
+	target := fs.String("target", "127.0.0.1:3389", i18n.T("受控端目标地址 host:port，多个用逗号分隔", "Host target host:port, comma-separated for multiple"))
+	ttlStr := fs.String("ttl", "24h", i18n.T("同目标分享密钥复用有效期（如 24h；0 强制换新）", "Share-key reuse TTL per target (e.g. 24h; 0 forces rotation)"))
+	debug := fs.Bool("debug", false, i18n.T("显示 frpc 完整运行日志（默认只显示提炼后的状态）", "Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
 
 	dests, err := parseTargetList(*target)
@@ -67,10 +69,10 @@ func cmdShare(args []string) {
 	srv := loadServer()
 	ttl, err := time.ParseDuration(*ttlStr)
 	if err != nil {
-		fatal(fmt.Errorf("ttl 格式无效（如 24h、30m、0）：%v", err))
+		fatal(fmt.Errorf(i18n.T("ttl 格式无效（如 24h、30m、0）：%v", "Invalid ttl (e.g. 24h, 30m, 0): %v"), err))
 	}
 	// NAT 预检：本机不适合打洞（HardNAT）时只建 STCP。
-	fmt.Println(styleDim.Render("正在检测本机 NAT 类型（nathole discover）…"))
+	fmt.Println(styleDim.Render(i18n.T("正在检测本机 NAT 类型（nathole discover）…", "Detecting local NAT type (nathole discover)…")))
 	p2pOK, natNote := checkNAT(srv)
 	fmt.Println(styleDim.Render(natNote))
 	// 同目标 TTL 内沿用密钥：重分享得同一段分享码，控制端不用换码。
@@ -96,13 +98,13 @@ func cmdShare(args []string) {
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
 		xtcpShow := xtcpName
 		if xtcpShow == "" {
-			xtcpShow = "未启用"
+			xtcpShow = i18n.T("未启用", "disabled")
 		}
 		reuseMark := ""
 		if reused {
-			reuseMark = "（密钥沿用，分享码不变）"
+			reuseMark = i18n.T("（密钥沿用，分享码不变）", " (key reused, code unchanged)")
 		}
-		fmt.Printf("--- 目标 %d: %s（STCP %s / XTCP %s）%s\n", i+1, d.String(), stcpName, xtcpShow, reuseMark)
+		fmt.Printf(i18n.T("--- 目标 %d: %s（STCP %s / XTCP %s）%s\n", "--- Target %d: %s (STCP %s / XTCP %s)%s\n"), i+1, d.String(), stcpName, xtcpShow, reuseMark)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -113,12 +115,12 @@ func cmdShare(args []string) {
 	}
 	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
 
-	fmt.Println(styleTitle.Render("=== 受控端配置已生成 ==="))
-	fmt.Println("frpc 配置:", confPath)
+	fmt.Println(styleTitle.Render(i18n.T("=== 受控端配置已生成 ===", "=== Share config ready ===")))
+	fmt.Println(i18n.T("frpc 配置:", "frpc config:"), confPath)
 	if allReused {
-		fmt.Println("全部目标均沿用未过期密钥：下面这段分享码与之前一致，控制端无需更换。")
+		fmt.Println(i18n.T("全部目标均沿用未过期密钥：下面这段分享码与之前一致，控制端无需更换。", "All targets reuse unexpired keys: this code is identical, no client update needed."))
 	} else {
-		fmt.Println("请把下面这一段分享码发给控制端（一次贴入全部目标）：")
+		fmt.Println(i18n.T("请把下面这一段分享码发给控制端（一次贴入全部目标）：", "Send this share code to the client (paste once for all targets):"))
 	}
 	fmt.Println()
 	fmt.Println(code)
@@ -145,15 +147,15 @@ func parseTargetList(s string) ([]targetAddr, error) {
 		}
 		h, p, err := net.SplitHostPort(part)
 		if err != nil {
-			return nil, fmt.Errorf("地址格式应为 host:port，如 127.0.0.1:3389（%v）", err)
+			return nil, fmt.Errorf(i18n.T("地址格式应为 host:port，如 127.0.0.1:3389（%v）", "Address format: host:port, e.g. 127.0.0.1:3389 (%v)"), err)
 		}
 		port, err := strconv.Atoi(p)
 		if err != nil || port < 1 || port > 65535 {
-			return nil, fmt.Errorf("端口无效: %s", p)
+			return nil, fmt.Errorf(i18n.T("端口无效: %s", "Invalid port: %s"), p)
 		}
 		t := targetAddr{host: strings.TrimSpace(h), port: port}
 		if t.host == "" {
-			return nil, fmt.Errorf("地址不能为空: %s", part)
+			return nil, fmt.Errorf(i18n.T("地址不能为空: %s", "Address cannot be empty: %s"), part)
 		}
 		if seen[t.String()] {
 			continue
@@ -162,20 +164,20 @@ func parseTargetList(s string) ([]targetAddr, error) {
 		out = append(out, t)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("未指定有效目标，用 --target host:port（多个用逗号分隔）")
+		return nil, errors.New(i18n.T("未指定有效目标，用 --target host:port（多个用逗号分隔）", "No valid target. Use --target host:port (comma-separated for multiple)"))
 	}
 	return out, nil
 }
 
 func cmdVisit(args []string) {
 	fs := flag.NewFlagSet("visit", flag.ExitOnError)
-	code := fs.String("code", "", "受控端给出的分享码（必填，一码含全部目标）")
-	bind := fs.String("bind", "127.0.0.1:6000", "首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2")
-	p2pBind := fs.String("p2p-bind", "", "首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）")
-	debug := fs.Bool("debug", false, "显示 frpc 完整运行日志（默认只显示提炼后的状态）")
+	code := fs.String("code", "", i18n.T("受控端给出的分享码（必填，一码含全部目标）", "Share code from the host (required, one code covers all targets)"))
+	bind := fs.String("bind", "127.0.0.1:6000", i18n.T("首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2", "First connection STCP relay listen host:port, later connections auto +2"))
+	p2pBind := fs.String("p2p-bind", "", i18n.T("首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）", "First connection XTCP direct listen host:port (default bind port+1, or another free port; later connections auto +2)"))
+	debug := fs.Bool("debug", false, i18n.T("显示 frpc 完整运行日志（默认只显示提炼后的状态）", "Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
 	if *code == "" {
-		fatal(fmt.Errorf("缺少 --code，请贴入受控端生成的分享码"))
+		fatal(errors.New(i18n.T("缺少 --code，请贴入受控端生成的分享码", "Missing --code. Paste the share code from the host")))
 	}
 	info, err := share.Decode(*code)
 	if err != nil {
@@ -214,11 +216,11 @@ func cmdVisit(args []string) {
 		}
 		visitEntries = append(visitEntries, ve)
 		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
-		fmt.Printf("--- 连接 %d: STCP %s", i+1, stcpBind)
+		fmt.Printf(i18n.T("--- 连接 %d: STCP %s", "--- Connection %d: STCP %s"), i+1, stcpBind)
 		if xBind != "" {
-			fmt.Printf("；XTCP %s", xBind)
+			fmt.Printf(i18n.T("；XTCP %s", "; XTCP %s"), xBind)
 		} else {
-			fmt.Print("（对端仅 STCP）")
+			fmt.Print(i18n.T("（对端仅 STCP）", " (STCP only on peer)"))
 		}
 		fmt.Println()
 	}
@@ -227,9 +229,9 @@ func cmdVisit(args []string) {
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	fmt.Println(styleTitle.Render("=== 控制端配置已生成 ==="))
-	fmt.Println("frpc 配置:", confPath)
-	fmt.Println(styleDim.Render("正在探测各连接打洞结果…"))
+	fmt.Println(styleTitle.Render(i18n.T("=== 控制端配置已生成 ===", "=== Client config ready ===")))
+	fmt.Println(i18n.T("frpc 配置:", "frpc config:"), confPath)
+	fmt.Println(styleDim.Render(i18n.T("正在探测各连接打洞结果…", "Probing NAT for each connection…")))
 	runFrpcLoop(confPath, web, pairs, *debug)
 }
 
@@ -251,12 +253,12 @@ func checkNAT(srv config.ServerConf) (bool, string) {
 		if len(note) > 120 {
 			note = note[:120] + "…"
 		}
-		return true, "NAT 检测未完成，仍尝试双协议（" + note + "）"
+		return true, i18n.T("NAT 检测未完成，仍尝试双协议（", "NAT check incomplete, trying dual-protocol anyway (") + note + ")"
 	}
 	if frpc.SuitableForP2P(info) {
-		return true, fmt.Sprintf("本机 NAT 类型 %s（%s），适合打洞", info.Type, info.Behavior)
+		return true, fmt.Sprintf(i18n.T("本机 NAT 类型 %s（%s），适合打洞", "Local NAT type %s (%s), good for punching"), info.Type, info.Behavior)
 	}
-	return false, fmt.Sprintf("本机 NAT 类型 %s（%s），打洞成功率低，仅启用 STCP 中转", info.Type, info.Behavior)
+	return false, fmt.Sprintf(i18n.T("本机 NAT 类型 %s（%s），打洞成功率低，仅启用 STCP 中转", "Local NAT type %s (%s), punching unlikely; STCP relay only"), info.Type, info.Behavior)
 }
 
 // runFrpcLoop 启动 frpc 并轮询 webServer API 反映连接状态，Ctrl+C 退出。
@@ -278,12 +280,12 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
-	fmt.Println(styleDim.Render("frpc 启动中…"))
+	fmt.Println(styleDim.Render(i18n.T("frpc 启动中…", "Starting frpc…")))
 	// 冷启动门：等 webServer 可达再进探测/仪表盘/轮询，否则首屏必刷一次连接错误。
 	if !m.WaitReady(15 * time.Second) {
-		fmt.Println(styleDim.Render("frpc 管理接口暂不可达，稍后自动重试。"))
+		fmt.Println(styleDim.Render(i18n.T("frpc 管理接口暂不可达，稍后自动重试。", "frpc admin API unreachable, will retry.")))
 	}
-	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
+	fmt.Println(styleDim.Render(i18n.T("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。", "frpc started. Status refreshes every 5s. Ctrl+C to quit.")))
 	if len(pairs) > 0 {
 		probeAndRecommend(m)
 	}
@@ -306,7 +308,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		time.Sleep(5 * time.Second)
 		st, err := m.QueryStatus()
 		if err != nil {
-			printStatus(inline, "未知（webServer 暂不可达）: "+err.Error())
+			printStatus(inline, i18n.T("未知（webServer 暂不可达）：", "Unknown (webServer unreachable): ")+err.Error())
 			continue
 		}
 		printStatus(inline, summarizeStatus(st))
@@ -316,7 +318,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 // probeAndRecommend 等登录后逐个实拨 XTCP 端口，按结果提示优先用 P2P 还是中转。
 func probeAndRecommend(m *frpc.Manager) {
 	if !m.WaitLogin(15 * time.Second) {
-		fmt.Println("[探测] frpc 尚未登录服务器，XTCP 探测延后到状态轮询；先用 STCP 中转地址。")
+		fmt.Println(i18n.T("[探测] frpc 尚未登录服务器，XTCP 探测延后到状态轮询；先用 STCP 中转地址。", "[Probe] frpc not logged in yet. XTCP probing deferred; use STCP relay for now."))
 		return
 	}
 	// NAT 打洞需要时间：每个连接最多约 20 秒，每 2 秒拨一次 XTCP 监听端口。
@@ -328,7 +330,7 @@ func probeAndRecommend(m *frpc.Manager) {
 			time.Sleep(2 * time.Second)
 		}
 	}
-	fmt.Println(styleProbe.Render("[探测] " + m.Recommend()))
+	fmt.Println(styleProbe.Render(i18n.T("[探测] ", "[Probe] ") + m.Recommend()))
 }
 
 // defaultP2PBind 默认取 bind 端口+1；被占用则另找空闲端口。
@@ -356,10 +358,10 @@ func isPortFree(host string, port int) bool {
 // printStatus 输出状态行：inline 时回车+清行原地刷新，否则逐行打印。
 func printStatus(inline bool, text string) {
 	if inline {
-		fmt.Printf("\r\033[K[状态] %s", text)
+		fmt.Printf("\r\033[K"+i18n.T("[状态] ", "[Status] ")+"%s", text)
 		return
 	}
-	fmt.Println("[状态]", text)
+	fmt.Println(i18n.T("[状态]", "[Status]"), text)
 }
 
 // apiProxyStatus frpc /api/status 里单个 proxy 的运行态（只取必要字段）。
@@ -386,17 +388,17 @@ func summarizeStatus(raw string) string {
 				}
 				st := p.Status
 				if st == "" {
-					st = "未知"
+					st = i18n.T("未知", "unknown")
 				}
 				if p.Err != "" {
-					st += "（" + p.Err + "）"
+					st += i18n.T("（", " (") + p.Err + i18n.T("）", ")")
 				}
 				parts = append(parts, name+": "+st)
 			}
 		}
 		if len(parts) > 0 {
 			sort.Strings(parts)
-			return strings.Join(parts, "；")
+			return strings.Join(parts, i18n.T("；", "; "))
 		}
 	}
 	if len(raw) > 500 {
@@ -410,8 +412,8 @@ func loadServer() config.ServerConf {
 	if path, created, err := config.EnsureServerToml(); err != nil {
 		fatal(err)
 	} else if created {
-		fmt.Printf("未找到 server.toml，已在 %s 生成空白模板。\n", path)
-		fmt.Println("请按注释填入 frps 地址/端口/token 后重新运行。")
+		fmt.Printf(i18n.T("未找到 server.toml，已在 %s 生成空白模板。\n", "server.toml not found, blank template created at %s.\n"), path)
+		fmt.Println(i18n.T("请按注释填入 frps 地址/端口/token 后重新运行。", "Fill in the frps address/port/token per comments, then rerun."))
 		os.Exit(1)
 	}
 	srv, err := config.LoadServer()
@@ -424,11 +426,11 @@ func loadServer() config.ServerConf {
 func splitHostPort(s string) (string, int) {
 	h, p, err := net.SplitHostPort(s)
 	if err != nil {
-		fatal(fmt.Errorf("地址格式应为 host:port，如 127.0.0.1:3389（%v）", err))
+		fatal(fmt.Errorf(i18n.T("地址格式应为 host:port，如 127.0.0.1:3389（%v）", "Address format: host:port, e.g. 127.0.0.1:3389 (%v)"), err))
 	}
 	port, err := strconv.Atoi(p)
 	if err != nil {
-		fatal(fmt.Errorf("端口无效: %s", p))
+		fatal(fmt.Errorf(i18n.T("端口无效: %s", "Invalid port: %s"), p))
 	}
 	return h, port
 }
@@ -450,6 +452,6 @@ func prompt(r *bufio.Reader, label string) string {
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "错误:", err)
+	fmt.Fprintln(os.Stderr, i18n.T("错误:", "Error:"), err)
 	os.Exit(1)
 }
