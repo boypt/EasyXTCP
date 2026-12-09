@@ -663,6 +663,7 @@ func runGui() {
 		}
 	})
 
+	// 刷新状态：表格已逐行展示各代理运行态，状态栏只留聚合计数，不再堆长文本。
 	btnStatus.On().BnClicked(func() {
 		if role == "" {
 			setStatus("未运行")
@@ -670,18 +671,47 @@ func runGui() {
 		}
 		if role == "visit" {
 			refreshVisitTable()
-		} else if role == "share" {
-			refreshShareTable()
+			states := mgr.PairStates()
+			notReady, stcpOK, xtcpOK, xtcpTotal := 0, 0, 0, 0
+			for _, st := range states {
+				if !st.StcpReady {
+					notReady++
+					continue
+				}
+				if st.StcpOK {
+					stcpOK++
+				}
+				if st.XtcpName != "" {
+					xtcpTotal++
+					if st.XtcpOK {
+						xtcpOK++
+					}
+				}
+			}
+			if notReady > 0 {
+				setStatus(fmt.Sprintf("控制端：%d 个连接未就绪", notReady))
+				return
+			}
+			setStatus(fmt.Sprintf("控制端运行中：STCP %d/%d 可连接，XTCP %d/%d 可直连", stcpOK, len(states), xtcpOK, xtcpTotal))
+			return
 		}
-		st, err := mgr.QueryStatus()
+		refreshShareTable()
+		states, err := mgr.ProxyStates()
 		if err != nil {
 			setStatus("未知: " + err.Error())
 			return
 		}
-		if len(st) > 500 {
-			st = st[:500] + "..."
+		running := 0
+		for _, p := range states {
+			if p.Status == "running" {
+				running++
+			}
 		}
-		setStatus(st)
+		login := "未登录"
+		if mgr.LoggedIn() {
+			login = "已登录"
+		}
+		setStatus(fmt.Sprintf("受控端运行中：%d/%d 个代理运行中（%s）", running, len(states), login))
 	})
 
 	wnd.RunAsMain()
