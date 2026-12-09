@@ -64,11 +64,12 @@ func cmdShare(args []string) {
 		fatal(err)
 	}
 	srv := loadServer()
+	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
 
 	sd := make([]config.ShareDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	for i, d := range dests {
-		stcpName, xtcpName := share.RandomProxyPair()
+		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
 		secret := share.RandomSecret()
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})

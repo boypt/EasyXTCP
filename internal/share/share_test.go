@@ -2,6 +2,7 @@ package share
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -34,13 +35,32 @@ func TestDecodeRejectsGarbage(t *testing.T) {
 	}
 }
 
-func TestProxyPairSharesSuffix(t *testing.T) {
-	s, x := RandomProxyPair()
-	if len(s) < 6 || len(x) < 6 {
-		t.Fatalf("pair too short: %q %q", s, x)
+func TestProxyPairForDeterministic(t *testing.T) {
+	s1, x1 := ProxyPairFor("192.168.1.5", "127.0.0.1:3389")
+	s2, x2 := ProxyPairFor("192.168.1.5", "127.0.0.1:3389")
+	if s1 != s2 || x1 != x2 {
+		t.Fatalf("same input should give same names: %q %q vs %q %q", s1, x1, s2, x2)
 	}
-	// 同后缀：去掉前缀后相等
-	if s[len("stcp_"):] != x[len("xtcp_"):] {
-		t.Fatalf("pair should share suffix: %q %q", s, x)
+	if s1[len("stcp_"):] != x1[len("xtcp_"):] {
+		t.Fatalf("pair should share suffix: %q %q", s1, x1)
+	}
+	if len(s1) != len("stcp_")+8 {
+		t.Fatalf("suffix should be 8 chars: %q", s1)
+	}
+	for _, c := range s1[len("stcp_"):] {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			t.Fatalf("suffix should be lowercase hex: %q", s1)
+		}
+	}
+	s3, _ := ProxyPairFor("192.168.1.5", "127.0.0.1:3390")
+	if s3 == s1 {
+		t.Fatal("different target should give different names")
+	}
+	s4, _ := ProxyPairFor("192.168.1.6", "127.0.0.1:3389")
+	if s4 == s1 {
+		t.Fatal("different local addr should give different names")
+	}
+	if ip := LocalAddrFor("127.0.0.1", 1); ip == "" {
+		t.Fatal("LocalAddrFor should never return empty")
 	}
 }

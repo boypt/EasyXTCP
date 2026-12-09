@@ -40,7 +40,7 @@ make test vet        # 单测 / 静态检查
    `visit --bind` → `curl` 穿隧道验证 + 看 `[状态]` 行；后台进程一律套 `timeout` 自收，
    生成的 `frpc-*.toml` 测完删除（已 gitignore）。
 8. `bin/` 下 frp 官方包仅作分发备查，不入库；`make dist` 从那里取对应平台 frpc。
-9. 双协议：受控端每目标一组 STCP+XTCP（同后缀随机名、同密钥，XTCP 即 P2P 优先、STCP 保底中转），
+9. 双协议：受控端每目标一组 STCP+XTCP（后缀取 sha256(本机出口IP|目标) 前 8 位、同密钥，同机同目标重跑同名；XTCP 即 P2P 优先、STCP 保底中转），
    分享码 V3 一码多目标（`Dests` 列表）；控制端 visitors + `--p2p-bind`（首对端口，后续顺序+2），启动后等登录再
    10×2s 实拨 XTCP 探测并给出二选一建议（多连接逐个并行）；不兼容旧版分享码；XTCP 的 STUN
    默认 `stun.easyvoip.com:3478`，`server.toml` 可配 `natHoleStunServer` 透传覆盖。

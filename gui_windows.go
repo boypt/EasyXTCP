@@ -241,7 +241,7 @@ func runGui() {
 				return
 			}
 		}
-		stcp, xtcp := share.RandomProxyPair()
+		stcp, xtcp := share.ProxyPairFor(share.LocalAddrFor(srv.ServerAddr, srv.ServerPort), target)
 		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: share.RandomSecret()})
 		ensureDestCols()
 		lvDests.AddItem(target, stcp, xtcp)

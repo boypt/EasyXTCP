@@ -2,9 +2,14 @@ package share
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
+	"os"
+	"strconv"
 	"strings"
 )
 
@@ -67,10 +72,31 @@ func randomString(n int, alphabet string) string {
 	return string(b)
 }
 
-// RandomProxyPair 生成同后缀的一组 STCP/XTCP 代理名，便于日志对照。
-func RandomProxyPair() (stcp, xtcp string) {
-	suffix := randomString(8, "abcdefghijklmnopqrstuvwxyz0123456789")
+// ProxyPairFor 按本机地址+目标生成确定性后缀（同机同目标重跑得同名），
+// 截断 8 位 16 进制（与旧随机后缀等长，便于日志对照；不同目标碰巧撞名概率可忽略）。
+func ProxyPairFor(local, target string) (stcp, xtcp string) {
+	sum := sha256.Sum256([]byte(local + "|" + target))
+	suffix := hex.EncodeToString(sum[:])[:8]
 	return "stcp_" + suffix, "xtcp_" + suffix
+}
+
+// LocalAddrFor 取访问 frps 服务器时的本机出口 IP；
+// 失败回退 hostname，再失败回退 "local"（只用于命名，不影响隧道）。
+func LocalAddrFor(serverAddr string, serverPort int) string {
+	if c, err := net.Dial("udp", net.JoinHostPort(serverAddr, strconv.Itoa(serverPort))); err == nil {
+		if addr, ok := c.LocalAddr().(*net.UDPAddr); ok && addr.IP != nil {
+			ip := addr.IP.String()
+			c.Close()
+			if ip != "" {
+				return ip
+			}
+		}
+		c.Close()
+	}
+	if h, err := os.Hostname(); err == nil && h != "" {
+		return h
+	}
+	return "local"
 }
 
 // RandomSecret 生成随机 secretKey（24 字符）。
