@@ -42,20 +42,38 @@ func FrpcTomlSTCP(s ServerConf, proxyName, secretKey, localIP string, localPort 
 	return FrpcTomlShareDual(s, proxyName, "", secretKey, localIP, localPort, w)
 }
 
+// ShareDest 受控端一个目的地：一组 STCP+XTCP 共用密钥与本地目标。
+type ShareDest struct {
+	StcpName  string
+	XtcpName  string // 可为空，为空时只生成 STCP（兼容单协议）
+	SecretKey string
+	LocalIP   string
+	LocalPort int
+}
+
+// FrpcTomlShareMulti 生成受控端多目的地配置：每个目的地一组 STCP+XTCP，共用一个 frpc 进程。
+func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
+	var b strings.Builder
+	writeCommon(&b, s, w)
+	for _, d := range dests {
+		b.WriteString("\n[[proxies]]\n")
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
+			d.StcpName, "stcp", d.SecretKey, d.LocalIP, d.LocalPort))
+		if d.XtcpName != "" {
+			b.WriteString("\n[[proxies]]\n")
+			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
+				d.XtcpName, "xtcp", d.SecretKey, d.LocalIP, d.LocalPort))
+		}
+	}
+	return b.String()
+}
+
 // FrpcTomlShareDual 生成受控端双协议配置：STCP proxy（保底中转）+ XTCP proxy（P2P 优先）。
 // xtcpName 为空时只生成 STCP（兼容 V1 分享码）。
 func FrpcTomlShareDual(s ServerConf, stcpName, xtcpName, secretKey, localIP string, localPort int, w WebUI) string {
-	var b strings.Builder
-	writeCommon(&b, s, w)
-	b.WriteString("\n[[proxies]]\n")
-	b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
-		stcpName, "stcp", secretKey, localIP, localPort))
-	if xtcpName != "" {
-		b.WriteString("\n[[proxies]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
-			xtcpName, "xtcp", secretKey, localIP, localPort))
-	}
-	return b.String()
+	return FrpcTomlShareMulti(s, []ShareDest{{
+		StcpName: stcpName, XtcpName: xtcpName, SecretKey: secretKey, LocalIP: localIP, LocalPort: localPort,
+	}}, w)
 }
 
 // FrpcTomlVisitor 生成控制端配置：STCP visitor + webServer（旧单协议，保留兼容）。

@@ -48,3 +48,9 @@ make test vet        # 单测 / 静态检查
     `EnsureServerToml`）、序列化（`FormatServer`）与有效 TLS 判定（`EffectiveTLS`/`ApplyTLS`，
     Extra 行优先）；GUI「服务器配置」按钮开 Modal 编辑器、无文件时走首次配置小窗口，
     CLI 缺文件时生成空白模板并提示填入；空 `serverAddr`/非法端口现在解析即报错。
+11. GUI（windows）约定：Tab 分页（受控端多目的地 ListView + 控制端单连接），
+    多目的地共用一个 frpc 进程（`FrpcTomlShareMulti` 一个 toml 多组 proxies，每目的地独立分享码）。
+    注册 `WmClose` 后必须显式 `DestroyWindow()`，否则 windigo 不再走 `DefWindowProc`、
+    点 X 关不掉（已踩坑）；后台探测 goroutine 碰 UI 前先查 `closed` 原子标志；
+    Tab 页控件以 `tabs.Item(i).Child()` 为 parent；ListView 用
+    `AddCol/AddItem/SelectedItems/Index` 读写行。

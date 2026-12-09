@@ -62,3 +62,22 @@ func TestTomlDualShareVisit(t *testing.T) {
 		t.Fatalf("natHoleStunServer passthrough failed:\n%s", out)
 	}
 }
+
+func TestTomlShareMulti(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
+	dests := []ShareDest{
+		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
+		{StcpName: "stcp_bb", XtcpName: "xtcp_bb", SecretKey: "k2", LocalIP: "127.0.0.1", LocalPort: 22},
+	}
+	out := FrpcTomlShareMulti(srv, dests, web)
+	if strings.Count(out, "[[proxies]]") != 4 {
+		t.Fatalf("two dests should yield 4 proxies:\n%s", out)
+	}
+	for _, want := range []string{`name = "stcp_aa"`, `name = "xtcp_aa"`, "localPort = 3389",
+		`name = "stcp_bb"`, `name = "xtcp_bb"`, "localPort = 22", `secretKey = "k1"`, `secretKey = "k2"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("multi share toml missing %q:\n%s", want, out)
+		}
+	}
+}
