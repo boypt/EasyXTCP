@@ -82,3 +82,6 @@ make test vet        # 单测 / 静态检查
 18. 分享密钥复用：`internal/share/sharecache.go` 按目标缓存随机密钥（`xfrp-share.cache`，0600，已 gitignore），
     TTL（默认 24h，CLI `--ttl` 可调，0 强制换新）内重分享得同一段分享码；GUI 同规则（删目标重加也沿用）。
     密钥始终随机生成，不按时间派生（可预测即 unsafe）。
+19. Windows GUI 需要 manifest 6.0（`xfrp.manifest` + `app_windows_amd64.syso` 已入库）：
+    无 manifest 时全是 comctl32 v5 经典样式，各窗口字体参差不齐；v6 依赖统一为 Visual Styles。
+    改 manifest 后跑 `make manifest` 再生 syso（要网络跑 rsrc 工具）；日常构建直接吃已入库的 syso。
