@@ -164,6 +164,21 @@ func TestProxyStates(t *testing.T) {
 	}
 }
 
+func TestWaitReady(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("{}"))
+	}))
+	t.Cleanup(srv.Close)
+	m := &Manager{WebAddr: strings.TrimPrefix(srv.URL, "http://")}
+	if !m.WaitReady(3 * time.Second) {
+		t.Fatal("webServer 可达时 WaitReady 应返回 true")
+	}
+	dead := &Manager{WebAddr: "127.0.0.1:1"}
+	if dead.WaitReady(300 * time.Millisecond) {
+		t.Fatal("webServer 不可达时 WaitReady 应超时返回 false")
+	}
+}
+
 func TestWaitLoginTimeout(t *testing.T) {
 	m := &Manager{}
 	if m.WaitLogin(100 * time.Millisecond) {

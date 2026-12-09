@@ -207,6 +207,11 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
+	fmt.Println(styleDim.Render("frpc 启动中…"))
+	// 冷启动门：等 webServer 可达再进探测/仪表盘/轮询，否则首屏必刷一次连接错误。
+	if !m.WaitReady(15 * time.Second) {
+		fmt.Println(styleDim.Render("frpc 管理接口暂不可达，稍后自动重试。"))
+	}
 	fmt.Println(styleDim.Render("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"))
 	if len(pairs) > 0 {
 		probeAndRecommend(m)

@@ -257,6 +257,19 @@ func RecommendFor(states []PairState) string {
 	return strings.Join(lines, "；")
 }
 
+// WaitReady 等待 frpc 自带的 webServer 可达（管理接口 200 即算就绪，
+// 与登录态无关），避免冷启动时状态查询刷出连接错误。超时返回 false。
+func (m *Manager) WaitReady(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if _, err := m.get("/api/status"); err == nil {
+			return true
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return false
+}
+
 // WaitLogin 等待 frpc 日志出现登录成功，超时返回 false。
 func (m *Manager) WaitLogin(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
