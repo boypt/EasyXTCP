@@ -147,16 +147,22 @@ func runGui() {
 	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
 
 	lvVisits := ui.NewListView(visitPage, ui.OptsListView().
-		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 130)).
+		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
 	lvVisits.AddCol("分享名", 200)
 	lvVisits.AddCol("STCP监听", 170)
 	lvVisits.AddCol("XTCP监听", 170)
 
-	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 222)))
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 222)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 222)))
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("每个分享码占一对本地端口；添加后端口自动+2，可手动改。连接后逐个探测 P2P。").Position(ui.Dpi(20, 256)))
+	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 198)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("每个分享码占一对本地端口；添加后端口自动+2。连接后逐个探测 P2P。").Position(ui.Dpi(20, 232)))
+
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("选中连接的映射（配置 ↔ 本地端口）").Position(ui.Dpi(20, 254)))
+	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
+		Position(ui.Dpi(20, 272)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
+		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
+		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== 主窗口底部：配置 / 状态 / 日志 =====
 	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text("服务器配置").Position(ui.Dpi(10, 400)))
@@ -205,6 +211,34 @@ func runGui() {
 		}
 		if i := sel[0].Index(); i >= 0 && i < len(dests) {
 			txtShareCode.SetText(dests[i].code)
+		}
+	})
+
+	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。
+	visitMapText := func(v guiVisitEntry) string {
+		var b strings.Builder
+		b.WriteString("分享名：" + v.name + "\n")
+		b.WriteString(fmt.Sprintf("指向服务器：%s:%d\n", v.addr, v.port))
+		b.WriteString("STCP 中转监听：" + v.stcpBind + " → 对端目标\n")
+		if v.xtcpBind != "" {
+			b.WriteString("XTCP 直连监听：" + v.xtcpBind + "（打洞成功后优先用）\n")
+		} else {
+			b.WriteString("XTCP 直连监听：—（旧分享码，仅 STCP）\n")
+		}
+		b.WriteString("分享码：" + v.code)
+		return b.String()
+	}
+
+	lvVisits.On().LvnItemChanged(func(_ *win.NMLISTVIEW) {
+		if closed.Load() {
+			return
+		}
+		sel := lvVisits.SelectedItems()
+		if len(sel) == 0 {
+			return
+		}
+		if i := sel[0].Index(); i >= 0 && i < len(visits) {
+			txtVisitMap.SetText(visitMapText(visits[i]))
 		}
 	})
 
@@ -333,6 +367,7 @@ func runGui() {
 		i := sel[0].Index()
 		sel[0].Delete()
 		visits = append(visits[:i], visits[i+1:]...)
+		txtVisitMap.SetText("")
 		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(visits)))
 	})
 
