@@ -169,7 +169,8 @@ func (d dashModel) View() string {
 	} else {
 		b.WriteString(dashTitle.Render("xfrp 受控端") + "\n")
 	}
-	d.tbl.SetHeight(len(d.tbl.Rows()) + 1)
+	// 表高 = 内容区 + header（标题行 + 下边框共 2 行）：SetHeight 内部会减掉 header 高度。
+	d.tbl.SetHeight(len(d.tbl.Rows()) + 2)
 	b.WriteString(d.tbl.View() + "\n")
 	if d.err != "" {
 		b.WriteString(dashBad.Render("查询失败："+d.err) + "\n")
