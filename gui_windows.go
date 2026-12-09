@@ -90,7 +90,7 @@ func runGui() {
 
 	// 日志窗只读多行：累积保留最近 300 行并钉住末尾，不接受焦点（无光标）。
 	mgr.OnLog = func(line string) {
-		logLines = append(logLines, line)
+		logLines = append(logLines, frpc.StripANSI(line))
 		if len(logLines) > 300 {
 			logLines = logLines[len(logLines)-300:]
 		}

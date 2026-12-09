@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -280,6 +281,13 @@ func (m *Manager) WaitLogin(timeout time.Duration) bool {
 		time.Sleep(200 * time.Millisecond)
 	}
 	return m.LoggedIn()
+}
+
+var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
+
+// StripANSI 去掉 frpc 日志里的 ANSI 颜色/控制序列（GUI 纯文本展示用）。
+func StripANSI(s string) string {
+	return ansiRe.ReplaceAllString(s, "")
 }
 
 // ProbeTCP 实拨 addr（如 127.0.0.1:6001），通即 true。用于 XTCP 打洞结果判定。

@@ -16,6 +16,8 @@ type WebUI struct {
 // writeCommon 写 frpc 顶部公共段：服务器 + 鉴权 + transport 透传 + webServer。
 func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
+	// 关掉 frpc 日志颜色码：Windows GUI 日志窗是纯文本 Edit，直接显示 ANSI 转义序列会乱码。
+	b.WriteString("log.disablePrintColor = true\n")
 	if s.Token != "" {
 		b.WriteString(fmt.Sprintf("auth.token = %q\n", s.Token))
 	}

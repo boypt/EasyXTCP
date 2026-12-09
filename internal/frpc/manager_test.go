@@ -164,6 +164,16 @@ func TestProxyStates(t *testing.T) {
 	}
 }
 
+func TestStripANSI(t *testing.T) {
+	in := "\x1b[1;34m2026-12-09 [I] hello\x1b[0m"
+	if got := StripANSI(in); got != "2026-12-09 [I] hello" {
+		t.Fatalf("ansi not stripped: %q", got)
+	}
+	if got := StripANSI("plain line"); got != "plain line" {
+		t.Fatalf("plain line changed: %q", got)
+	}
+}
+
 func TestWaitReady(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("{}"))
