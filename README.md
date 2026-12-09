@@ -3,8 +3,8 @@
 Go 编写的 frpc 包装工具，内置 frps 连接信息，支持两种角色一键切换。
 
 - **受控端**：界面指定目标地址和端口 → 随机生成一组 STCP+XTCP 名称/共用密钥 → 输出 `frpc-share.toml` + 一段分享码（`xfrp1.xxx`，V2；旧 V1 分享码仍可解）。
-- **控制端**：贴入分享码 → 生成本地双监听的 STCP+XTCP visitor（`frpc-visitor.toml`）→ 启动后自动探测 XTCP 打洞，
-  通则提示优先用 P2P 端口（XTCP 低延迟），不通则提示用 STCP 中转端口。
+- **控制端**：贴入**多个**分享码（每个占一对本地端口，添加后自动+2）→ 生成本地多监听的 STCP+XTCP visitors（`frpc-visitor.toml`，单 frpc 进程）→ 启动后逐个自动探测 XTCP 打洞，
+  通则提示优先用 P2P 端口（XTCP 低延迟），不通则提示用 STCP 中转端口；各分享码须来自同一台 frps。
 - 每次生成配置都会启用 frpc 自带 `webServer`，程序轮询其 API 在界面上反映连接状态：
   受控端读 `GET /api/status`（STCP/XTCP 运行态）；控制端因 frp 未提供 visitor 运行态接口（已用 deepwiki 向 fatedier/frp 源码确认），
   改为校验 `GET /api/visitor/{name}/config` + 本地监听端口实拨 + frpc 日志登录态三合一判定（STCP 与 XTCP 逐个校验）。

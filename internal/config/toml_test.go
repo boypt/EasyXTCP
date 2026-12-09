@@ -63,6 +63,27 @@ func TestTomlDualShareVisit(t *testing.T) {
 	}
 }
 
+func TestTomlVisitMulti(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7401, User: "admin", Password: "pw"}
+	entries := []VisitEntry{
+		{StcpVisitor: "stcp_aa_visitor", XtcpVisitor: "xtcp_aa_visitor", StcpServer: "stcp_aa", XtcpServer: "xtcp_aa",
+			SecretKey: "k1", BindAddr: "127.0.0.1", StcpPort: 6000, XtcpAddr: "127.0.0.1", XtcpPort: 6001},
+		{StcpVisitor: "stcp_bb_visitor", StcpServer: "stcp_bb",
+			SecretKey: "k2", BindAddr: "127.0.0.1", StcpPort: 6002},
+	}
+	out := FrpcTomlVisitMulti(srv, entries, web)
+	if strings.Count(out, "[[visitors]]") != 3 {
+		t.Fatalf("two entries (one dual + one stcp-only) should yield 3 visitors:\n%s", out)
+	}
+	for _, want := range []string{`name = "stcp_aa_visitor"`, `name = "xtcp_aa_visitor"`, "bindPort = 6000", "bindPort = 6001",
+		`name = "stcp_bb_visitor"`, "bindPort = 6002", `secretKey = "k2"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("multi visit toml missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestTomlShareMulti(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}

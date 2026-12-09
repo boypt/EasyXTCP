@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,6 +28,20 @@ type guiShareDest struct {
 	xtcp   string
 	secret string
 	code   string
+}
+
+// guiVisitEntry 控制端页一个连接：分享码解出的信息 + 分配的一对本地端口。
+type guiVisitEntry struct {
+	code        string
+	name        string // STCP proxy 名（列表显示）
+	xtcpName    string // 可为空（V1 纯 STCP）
+	key         string
+	addr        string
+	port        int
+	stcpBind    string
+	xtcpBind    string // 可为空
+	stcpVisitor string
+	xtcpVisitor string // 可为空
 }
 
 func (d *guiShareDest) shareInfo(srv config.ServerConf) share.ShareInfo {
@@ -63,6 +78,7 @@ func runGui() {
 	var closed atomic.Bool
 	var role string // "" | "share" | "visit"：单 frpc 进程一次只跑一种角色
 	var dests []guiShareDest
+	var visits []guiVisitEntry
 	var txtLog *ui.Edit
 	var lblStatus *ui.Static
 
@@ -79,8 +95,7 @@ func runGui() {
 
 	stopAll := func() {
 		mgr.Stop()
-		mgr.VisitorName, mgr.BindAddr = "", ""
-		mgr.XtcpVisitor, mgr.XtcpBind = "", ""
+		mgr.Pairs = nil
 		role = ""
 		setStatus("已停止")
 	}
@@ -120,9 +135,10 @@ func runGui() {
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
-	// ===== 控制端页：单个连接 =====
+	// ===== 控制端页：多个连接（每个分享码一对本地端口）=====
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("分享码").Position(ui.Dpi(20, 22)))
-	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(490)))
+	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
+	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text("添加连接").Position(ui.Dpi(495, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("本地监听端口").Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)).Text("6000"))
@@ -130,9 +146,17 @@ func runGui() {
 	ui.NewStatic(visitPage, ui.OptsStatic().Text("P2P监听端口").Position(ui.Dpi(250, 56)))
 	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
 
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("控制端:连接").Position(ui.Dpi(20, 90)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(160, 90)))
-	ui.NewStatic(visitPage, ui.OptsStatic().Text("连接后自动探测 P2P 打洞：通则优先用 P2P 端口，否则用 STCP 中转。").Position(ui.Dpi(20, 126)))
+	lvVisits := ui.NewListView(visitPage, ui.OptsListView().
+		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 130)).
+		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
+	lvVisits.AddCol("分享名", 200)
+	lvVisits.AddCol("STCP监听", 170)
+	lvVisits.AddCol("XTCP监听", 170)
+
+	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 222)))
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 222)))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text("停止").Position(ui.Dpi(280, 222)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text("每个分享码占一对本地端口；添加后端口自动+2，可手动改。连接后逐个探测 P2P。").Position(ui.Dpi(20, 256)))
 
 	// ===== 主窗口底部：配置 / 状态 / 日志 =====
 	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text("服务器配置").Position(ui.Dpi(10, 400)))
@@ -221,8 +245,7 @@ func runGui() {
 		}
 		mgr.ConfPath = "frpc-share.toml"
 		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7400", web.User, web.Password
-		mgr.VisitorName, mgr.BindAddr = "", ""
-		mgr.XtcpVisitor, mgr.XtcpBind = "", ""
+		mgr.Pairs = nil
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
@@ -233,9 +256,9 @@ func runGui() {
 
 	btnShareStop.On().BnClicked(func() { stopAll() })
 
-	btnConnect.On().BnClicked(func() {
+	btnAddVisit.On().BnClicked(func() {
 		if role != "" {
-			wnd.Hwnd().MessageBox("请先停止当前转发再连接", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("请先停止当前转发再增删连接。", "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		info, err := share.Decode(txtCode.Text())
@@ -243,78 +266,152 @@ func runGui() {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
 			return
 		}
+		for _, v := range visits {
+			if v.name == info.Name {
+				wnd.Hwnd().MessageBox("该分享码已在列表中", "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		}
 		bindPort, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
 		if err != nil || bindPort < 1 || bindPort > 65535 {
-			wnd.Hwnd().MessageBox("本地监听端口无效", "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox("本地监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		srv2 := srv
-		// 分享码自带 frps 地址/端口；与 server.toml 同一台时两者一致，
-		// 若不一致则信任分享码（同一套 frps）。
-		srv2.ServerAddr, srv2.ServerPort = info.Addr, info.Port
-		web := config.WebUI{Port: 7401, User: "admin", Password: share.RandomPassword()}
-		stcpVisitor := info.Name + "_visitor"
 		stcpBind := "127.0.0.1:" + strconv.Itoa(bindPort)
-		var toml, xtcpVisitor, xtcpBind string
-		if info.XName == "" {
-			// V1 分享码：仅 STCP。
-			toml = config.FrpcTomlVisitor(srv2, stcpVisitor, info.Name, info.Key, "127.0.0.1", bindPort, web)
-		} else {
-			p2pPort, err := strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
+		xtcpBind := ""
+		p2pPort := 0
+		if info.XName != "" {
+			p2pPort, err = strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
 			if err != nil || p2pPort < 1 || p2pPort > 65535 {
-				wnd.Hwnd().MessageBox("P2P监听端口无效", "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox("P2P监听端口应为 1-65535", "xfrp", co.MB_ICONWARNING)
 				return
 			}
 			if p2pPort == bindPort {
 				wnd.Hwnd().MessageBox("P2P 端口不能与本地监听端口相同", "xfrp", co.MB_ICONWARNING)
 				return
 			}
-			xtcpVisitor = info.XName + "_visitor"
 			xtcpBind = "127.0.0.1:" + strconv.Itoa(p2pPort)
-			toml = config.FrpcTomlVisitDual(srv2, stcpVisitor, xtcpVisitor, info.Name, info.XName, info.Key, "127.0.0.1", bindPort, "127.0.0.1", p2pPort, web)
 		}
-		if err := config.WriteFile("frpc-visitor.toml", toml); err != nil {
+		for _, v := range visits {
+			if v.stcpBind == stcpBind || (xtcpBind != "" && (v.stcpBind == xtcpBind || v.xtcpBind == xtcpBind || v.xtcpBind == stcpBind)) {
+				wnd.Hwnd().MessageBox("端口与已有连接冲突，请换一对空闲端口", "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		}
+		e := guiVisitEntry{code: strings.TrimSpace(txtCode.Text()), name: info.Name, xtcpName: info.XName,
+			key: info.Key, addr: info.Addr, port: info.Port,
+			stcpBind: stcpBind, xtcpBind: xtcpBind,
+			stcpVisitor: info.Name + "_visitor"}
+		if info.XName != "" {
+			e.xtcpVisitor = info.XName + "_visitor"
+		}
+		visits = append(visits, e)
+		xShow := xtcpBind
+		if xShow == "" {
+			xShow = "—"
+		}
+		lvVisits.AddItem(info.Name, stcpBind, xShow)
+		txtCode.SetText("")
+		// 下一组端口自动+2，可手动改。
+		txtBind.SetText(strconv.Itoa(bindPort + 2))
+		if p2pPort != 0 {
+			txtP2P.SetText(strconv.Itoa(p2pPort + 2))
+		}
+		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），点“连接全部”生效", info.Name, len(visits)))
+	})
+
+	btnDelVisit.On().BnClicked(func() {
+		if role != "" {
+			wnd.Hwnd().MessageBox("请先停止当前转发再增删连接。", "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		sel := lvVisits.SelectedItems()
+		if len(sel) == 0 {
+			wnd.Hwnd().MessageBox("请先在列表中选中一个连接", "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		i := sel[0].Index()
+		sel[0].Delete()
+		visits = append(visits[:i], visits[i+1:]...)
+		setStatus(fmt.Sprintf("已删除，剩余 %d 个", len(visits)))
+	})
+
+	btnConnect.On().BnClicked(func() {
+		if role != "" {
+			wnd.Hwnd().MessageBox("请先停止当前转发再连接", "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		if len(visits) == 0 {
+			wnd.Hwnd().MessageBox("请先添加至少一个分享码", "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		// 一个 frpc 只能连一台 frps：多个分享码须同源。
+		srv2 := srv
+		srv2.ServerAddr, srv2.ServerPort = visits[0].addr, visits[0].port
+		for _, v := range visits[1:] {
+			if v.addr != srv2.ServerAddr || v.port != srv2.ServerPort {
+				wnd.Hwnd().MessageBox("多个分享码须来自同一台 frps 服务器", "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		}
+		web := config.WebUI{Port: 7401, User: "admin", Password: share.RandomPassword()}
+		entries := make([]config.VisitEntry, 0, len(visits))
+		pairs := make([]frpc.VisitorPair, 0, len(visits))
+		for _, v := range visits {
+			bindHost, bindPort := splitHostPort(v.stcpBind)
+			e := config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
+				StcpServer: v.name, XtcpServer: v.xtcpName, SecretKey: v.key,
+				BindAddr: bindHost, StcpPort: bindPort}
+			if v.xtcpBind != "" {
+				xHost, xPort := splitHostPort(v.xtcpBind)
+				e.XtcpAddr, e.XtcpPort = xHost, xPort
+			}
+			entries = append(entries, e)
+			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
+		}
+		if err := config.WriteFile("frpc-visitor.toml", config.FrpcTomlVisitMulti(srv2, entries, web)); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
 		mgr.ConfPath = "frpc-visitor.toml"
 		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7401", web.User, web.Password
-		mgr.VisitorName = stcpVisitor
-		mgr.BindAddr = stcpBind
-		mgr.XtcpVisitor = xtcpVisitor
-		mgr.XtcpBind = xtcpBind
+		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
 		role = "visit"
-		if xtcpVisitor == "" {
-			setStatus(fmt.Sprintf("控制端运行中，本地 %s（仅STCP）", stcpBind))
-			return
-		}
-		setStatus(fmt.Sprintf("控制端运行中，正在探测P2P（%s）…", xtcpBind))
-		// 后台探测 XTCP 打洞：等登录后多次实拨，出结果后弹窗建议二选一。
-		go func(m *frpc.Manager) {
+		setStatus(fmt.Sprintf("控制端运行中 %d 个连接，正在逐个探测P2P…", len(pairs)))
+		// 后台逐个探测 XTCP 打洞：等登录后多次实拨，出结果后弹窗建议二选一。
+		go func(m *frpc.Manager, n int) {
 			if !m.WaitLogin(15 * time.Second) {
 				if closed.Load() {
 					return
 				}
-				setStatus("frpc 未登录，XTCP 探测延后；先用 STCP 中转 " + stcpBind)
+				setStatus("frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。")
 				return
 			}
-			for i := 0; i < 10; i++ {
-				if m.ProbeXtcp(2 * time.Second) {
-					break
-				}
-				time.Sleep(2 * time.Second)
+			var wg sync.WaitGroup
+			for i := 0; i < n; i++ {
+				wg.Add(1)
+				go func(idx int) {
+					defer wg.Done()
+					for j := 0; j < 10; j++ {
+						if m.ProbePairXtcp(idx, 2*time.Second) {
+							return
+						}
+						time.Sleep(2 * time.Second)
+					}
+				}(i)
 			}
+			wg.Wait()
 			if closed.Load() {
 				return
 			}
 			rec := m.Recommend()
 			setStatus(rec)
 			wnd.Hwnd().MessageBox(rec, "xfrp 打洞结果", co.MB_ICONINFORMATION)
-		}(mgr)
+		}(mgr, len(pairs))
 	})
 
 	btnVisitStop.On().BnClicked(func() { stopAll() })
@@ -345,8 +442,8 @@ func runGui() {
 			setStatus("未知: " + err.Error())
 			return
 		}
-		if len(st) > 200 {
-			st = st[:200] + "..."
+		if len(st) > 500 {
+			st = st[:500] + "..."
 		}
 		setStatus(st)
 	})

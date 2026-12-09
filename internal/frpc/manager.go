@@ -15,6 +15,15 @@ import (
 	"time"
 )
 
+// VisitorPair 控制端一个连接：STCP visitor（保底中转）+ 可选 XTCP visitor（P2P 优先）。
+// XtcpName/XtcpBind 为空表示 V1 分享码（纯 STCP）。
+type VisitorPair struct {
+	Name     string // STCP visitor，如 stcp_xxx_visitor
+	BindAddr string // STCP 本地监听地址，如 127.0.0.1:6000
+	XtcpName string // XTCP visitor，如 xtcp_xxx_visitor
+	XtcpBind string // XTCP 本地监听地址，如 127.0.0.1:6001
+}
+
 // Manager 管理一个 frpc 子进程：同目录二进制 + 生成的 toml + webServer 状态查询。
 type Manager struct {
 	BinPath  string
@@ -22,11 +31,9 @@ type Manager struct {
 	WebAddr  string // 如 127.0.0.1:7400
 	WebUser  string
 	WebPass  string
-	// visitor 模式下设置，用于状态查询（frp 的 /api/status 只返回 proxies）。
-	VisitorName string // STCP visitor，如 stcp_xxx_visitor（保底中转）
-	BindAddr    string // STCP 本地监听地址，如 127.0.0.1:6000
-	XtcpVisitor string // XTCP visitor，如 xtcp_xxx_visitor（P2P 优先，可为空兼容 V1）
-	XtcpBind    string // XTCP 本地监听地址，如 127.0.0.1:6001
+	// visitor 模式下设置（控制端，可多连接），用于状态查询
+	//（frp 的 /api/status 只返回 proxies）。
+	Pairs []VisitorPair
 
 	cmd      *exec.Cmd
 	OnLog    func(line string)
@@ -131,14 +138,14 @@ func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 // 受控端（proxies）：GET /api/status 有结构化运行状态；
 // 控制端（visitors）：frp 未提供 visitor 运行状态接口，改为校验
 // /api/visitor/{name}/config + 本地监听端口是否可连接。
-// 双协议时 STCP 与 XTCP 逐个校验并合并摘要；XTCP 打洞需要时间，
+// 双协议多连接均逐个校验并合并摘要；XTCP 打洞需要时间，
 // 刚启动时“暂不可连接”属正常，调用方应随后用 ProbeTCP 复测。
 // 失败时返回 err，调用方显示为"状态未知"，不影响隧道本身。
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
 		return "", fmt.Errorf("未配置 webServer")
 	}
-	if m.VisitorName == "" && m.XtcpVisitor == "" {
+	if len(m.Pairs) == 0 {
 		if body, err := m.get("/api/status"); err == nil {
 			if s := strings.TrimSpace(body); s != "" && s != "{}" && s != "null" {
 				return s, nil
@@ -149,19 +156,19 @@ func (m *Manager) QueryStatus() (string, error) {
 		}
 		return "", fmt.Errorf("状态未知（%s）", m.loginText())
 	}
-	// 控制端：逐个校验 visitor 配置 + 本地端口。
+	// 控制端：每个连接逐个校验 visitor 配置 + 本地端口。
 	parts := []string{}
-	if m.VisitorName != "" {
-		if _, err := m.get("/api/visitor/" + m.VisitorName + "/config"); err != nil {
+	for _, p := range m.Pairs {
+		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err != nil {
 			return "", fmt.Errorf("visitor 未就绪: %v（%s）", err, m.loginText())
 		}
-		parts = append(parts, m.summarizeBind("STCP", m.VisitorName, m.BindAddr))
-	}
-	if m.XtcpVisitor != "" {
-		if _, err := m.get("/api/visitor/" + m.XtcpVisitor + "/config"); err != nil {
-			parts = append(parts, fmt.Sprintf("XTCP visitor %q 未就绪", m.XtcpVisitor))
-		} else {
-			parts = append(parts, m.summarizeBind("XTCP/P2P", m.XtcpVisitor, m.XtcpBind))
+		parts = append(parts, m.summarizeBind("STCP", p.Name, p.BindAddr))
+		if p.XtcpName != "" {
+			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err != nil {
+				parts = append(parts, fmt.Sprintf("XTCP visitor %q 未就绪", p.XtcpName))
+			} else {
+				parts = append(parts, m.summarizeBind("XTCP/P2P", p.XtcpName, p.XtcpBind))
+			}
 		}
 	}
 	return strings.Join(parts, "；") + "，" + m.loginText(), nil
@@ -192,20 +199,28 @@ func ProbeTCP(addr string, timeout time.Duration) bool {
 	return true
 }
 
-// ProbeXtcp 实拨本 Manager 的 XTCP 监听端口。
-func (m *Manager) ProbeXtcp(timeout time.Duration) bool {
-	return ProbeTCP(m.XtcpBind, timeout)
+// ProbePairXtcp 实拨第 i 个连接的 XTCP 监听端口（无 XTCP 时返回 false）。
+func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
+	if i < 0 || i >= len(m.Pairs) {
+		return false
+	}
+	return ProbeTCP(m.Pairs[i].XtcpBind, timeout)
 }
 
-// Recommend 按 XTCP 探测结果给出二选一建议：通则优先 P2P 端口，否则用 STCP 中转。
+// Recommend 按各连接 XTCP 探测结果给出二选一建议：通则优先 P2P 端口，否则用 STCP 中转。
 func (m *Manager) Recommend() string {
-	if m.XtcpBind != "" && m.ProbeXtcp(2*time.Second) {
-		return fmt.Sprintf("P2P 直连可用：优先使用 %s（XTCP 低延迟），%s 仅作备用", m.XtcpBind, m.BindAddr)
+	if len(m.Pairs) == 0 {
+		return "未运行"
 	}
-	if m.BindAddr != "" {
-		return fmt.Sprintf("P2P 未打通：请使用 %s（STCP 中转）", m.BindAddr)
+	lines := make([]string, 0, len(m.Pairs))
+	for _, p := range m.Pairs {
+		if p.XtcpBind != "" && ProbeTCP(p.XtcpBind, 2*time.Second) {
+			lines = append(lines, fmt.Sprintf("%s：P2P 直连可用，优先用 %s（XTCP 低延迟），%s 仅作备用", p.Name, p.XtcpBind, p.BindAddr))
+		} else if p.BindAddr != "" {
+			lines = append(lines, fmt.Sprintf("%s：P2P 未打通，请用 %s（STCP 中转）", p.Name, p.BindAddr))
+		}
 	}
-	return "P2P 未打通"
+	return strings.Join(lines, "；")
 }
 
 func (m *Manager) summarizeBind(tag, name, addr string) string {
@@ -220,22 +235,6 @@ func (m *Manager) loginText() string {
 		return "已登录"
 	}
 	return "未登录"
-}
-
-// visitorSummary 检查本地监听端口连通性并组装摘要。
-func (m *Manager) visitorSummary() string {
-	ok := false
-	if m.BindAddr != "" {
-		c, err := net.DialTimeout("tcp", m.BindAddr, 2*time.Second)
-		if err == nil {
-			ok = true
-			_ = c.Close()
-		}
-	}
-	if ok {
-		return fmt.Sprintf("visitor %q 运行中，本地 %s 可连接，%s", m.VisitorName, m.BindAddr, m.loginText())
-	}
-	return fmt.Sprintf("visitor %q 已配置但本地 %s 暂不可连接，%s", m.VisitorName, m.BindAddr, m.loginText())
 }
 
 // get 调 webServer 上某 API 路径，200 才算成功。

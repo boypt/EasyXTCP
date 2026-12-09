@@ -81,24 +81,47 @@ func FrpcTomlVisitor(s ServerConf, visitorName, serverName, secretKey, bindAddr 
 	return FrpcTomlVisitDual(s, visitorName, "", serverName, "", secretKey, bindAddr, bindPort, "", 0, w)
 }
 
+// VisitEntry 控制端一个连接：STCP visitor（保底中转）+ 可选 XTCP visitor（P2P 优先）。
+type VisitEntry struct {
+	StcpVisitor string
+	XtcpVisitor string // 可为空，为空时只建 STCP（兼容 V1 分享码）
+	StcpServer  string
+	XtcpServer  string
+	SecretKey   string
+	BindAddr    string
+	StcpPort    int
+	XtcpAddr    string
+	XtcpPort    int
+}
+
+// FrpcTomlVisitMulti 生成控制端多连接配置：每个分享码一对 visitor，共用一个 frpc 进程。
+func FrpcTomlVisitMulti(s ServerConf, entries []VisitEntry, w WebUI) string {
+	var b strings.Builder
+	writeCommon(&b, s, w)
+	for _, e := range entries {
+		b.WriteString("\n[[visitors]]\n")
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
+			e.StcpVisitor, "stcp", e.StcpServer, e.SecretKey, e.BindAddr, e.StcpPort))
+		if e.XtcpVisitor != "" && e.XtcpServer != "" && e.XtcpPort != 0 {
+			addr := e.XtcpAddr
+			if addr == "" {
+				addr = e.BindAddr
+			}
+			b.WriteString("\n[[visitors]]\n")
+			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
+				e.XtcpVisitor, "xtcp", e.XtcpServer, e.SecretKey, addr, e.XtcpPort))
+		}
+	}
+	return b.String()
+}
+
 // FrpcTomlVisitDual 生成控制端双协议配置：STCP visitor（保底中转）+ XTCP visitor（P2P 优先）。
 // xtcp 相关为空/0 时只生成 STCP（兼容 V1 分享码）。
 func FrpcTomlVisitDual(s ServerConf, stcpVisitor, xtcpVisitor, stcpServer, xtcpServer, secretKey, bindAddr string, stcpBindPort int, xtcpBindAddr string, xtcpBindPort int, w WebUI) string {
-	var b strings.Builder
-	writeCommon(&b, s, w)
-	b.WriteString("\n[[visitors]]\n")
-	b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-		stcpVisitor, "stcp", stcpServer, secretKey, bindAddr, stcpBindPort))
-	if xtcpVisitor != "" && xtcpServer != "" && xtcpBindPort != 0 {
-		addr := xtcpBindAddr
-		if addr == "" {
-			addr = bindAddr
-		}
-		b.WriteString("\n[[visitors]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-			xtcpVisitor, "xtcp", xtcpServer, secretKey, addr, xtcpBindPort))
-	}
-	return b.String()
+	return FrpcTomlVisitMulti(s, []VisitEntry{{
+		StcpVisitor: stcpVisitor, XtcpVisitor: xtcpVisitor, StcpServer: stcpServer, XtcpServer: xtcpServer,
+		SecretKey: secretKey, BindAddr: bindAddr, StcpPort: stcpBindPort, XtcpAddr: xtcpBindAddr, XtcpPort: xtcpBindPort,
+	}}, w)
 }
 
 // WriteFile 写 frpc.toml 到工作目录。

@@ -34,19 +34,18 @@ func TestLoginTracking(t *testing.T) {
 	}
 }
 
-func TestVisitorSummaryBindCheck(t *testing.T) {
+func TestSummarizeBindCheck(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Skip("无本地监听条件")
 	}
 	defer ln.Close()
-	m := &Manager{VisitorName: "stcp_x_visitor", BindAddr: ln.Addr().String()}
+	m := &Manager{}
 	m.loggedIn.Store(true)
-	if s := m.visitorSummary(); !strings.Contains(s, "可连接") || !strings.Contains(s, "已登录") {
+	if s := m.summarizeBind("STCP", "stcp_x_visitor", ln.Addr().String()); !strings.Contains(s, "可连接") {
 		t.Fatalf("端口监听中应报可连接：%s", s)
 	}
-	m2 := &Manager{VisitorName: "stcp_x_visitor", BindAddr: "127.0.0.1:1"}
-	if s := m2.visitorSummary(); !strings.Contains(s, "暂不可连接") {
+	if s := m.summarizeBind("STCP", "stcp_x_visitor", "127.0.0.1:1"); !strings.Contains(s, "暂不可连接") {
 		t.Fatalf("端口无监听应报不可连接：%s", s)
 	}
 }
@@ -74,13 +73,25 @@ func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 		t.Skip("无本地监听条件")
 	}
 	defer ln.Close()
-	m := &Manager{BindAddr: "127.0.0.1:6000", XtcpBind: ln.Addr().String()}
-	if s := m.Recommend(); !strings.Contains(s, "优先使用") || !strings.Contains(s, ln.Addr().String()) {
+	m := &Manager{Pairs: []VisitorPair{
+		{Name: "stcp_aa_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_aa_visitor", XtcpBind: ln.Addr().String()},
+		{Name: "stcp_bb_visitor", BindAddr: "127.0.0.1:6002", XtcpName: "xtcp_bb_visitor", XtcpBind: "127.0.0.1:1"},
+	}}
+	s := m.Recommend()
+	if !strings.Contains(s, "优先用 "+ln.Addr().String()) {
 		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
 	}
-	m2 := &Manager{BindAddr: "127.0.0.1:6000", XtcpBind: "127.0.0.1:1"}
-	if s := m2.Recommend(); !strings.Contains(s, "STCP") || !strings.Contains(s, "127.0.0.1:6000") {
-		t.Fatalf("P2P 不可达应推荐 STCP：%s", s)
+	if !strings.Contains(s, "stcp_bb_visitor") || !strings.Contains(s, "127.0.0.1:6002") {
+		t.Fatalf("P2P 不可达应推荐 STCP（多连接逐个给出）：%s", s)
+	}
+	if m.ProbePairXtcp(0, 2*time.Second) {
+		t.Log("pair0 xtcp reachable as expected")
+	}
+	if m.ProbePairXtcp(1, time.Second) {
+		t.Fatal("pair1 无监听应探测失败")
+	}
+	if m.ProbePairXtcp(9, time.Second) {
+		t.Fatal("越界下标应探测失败")
 	}
 }
 

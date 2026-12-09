@@ -66,7 +66,7 @@ func cmdShare(args []string) {
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
-	runFrpcLoop(confPath, web, "", "", "", "")
+	runFrpcLoop(confPath, web, nil)
 }
 
 func cmdVisit(args []string) {
@@ -118,31 +118,28 @@ func cmdVisit(args []string) {
 	} else {
 		fmt.Println("(旧分享码，仅 STCP)")
 	}
-	runFrpcLoop(confPath, web, stcpVisitor, stcpBind, xtcpVisitor, xtcpBind)
+	runFrpcLoop(confPath, web, []frpc.VisitorPair{{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: xtcpVisitor, XtcpBind: xtcpBind}})
 }
 
 // runFrpcLoop 启动 frpc 并轮询 webServer API 反映连接状态，Ctrl+C 退出。
-// visitor 名/bind 仅控制端传：frp 没有 visitor 运行状态接口，
-// Manager 改用“visitor 配置存在 + 本地监听端口可连接 + 日志登录态”综合判定。
-// xtcpVisitor/xtcpBind 非空时，先等登录再探测 XTCP 打洞，给出 P2P/中转二选一建议。
-func runFrpcLoop(confPath string, web config.WebUI, visitorName, bindAddr, xtcpVisitor, xtcpBind string) {
+// pairs 仅控制端传：frp 没有 visitor 运行状态接口，
+// Manager 改用“visitor 配置存在 + 本地监听端口可连接 + 日志登录态”综合判定（多连接逐个）。
+// 有 XTCP 的连接先等登录再探测打洞，给出 P2P/中转二选一建议。
+func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair) {
 	m := &frpc.Manager{
-		ConfPath:    confPath,
-		WebAddr:     "127.0.0.1:" + strconv.Itoa(web.Port),
-		WebUser:     web.User,
-		WebPass:     web.Password,
-		VisitorName: visitorName,
-		BindAddr:    bindAddr,
-		XtcpVisitor: xtcpVisitor,
-		XtcpBind:    xtcpBind,
-		OnLog:       func(line string) { fmt.Println("[frpc]", line) },
+		ConfPath: confPath,
+		WebAddr:  "127.0.0.1:" + strconv.Itoa(web.Port),
+		WebUser:  web.User,
+		WebPass:  web.Password,
+		Pairs:    pairs,
+		OnLog:    func(line string) { fmt.Println("[frpc]", line) },
 	}
 	if err := m.Start(); err != nil {
 		fatal(err)
 	}
 	defer m.Stop()
 	fmt.Println("frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。")
-	if xtcpVisitor != "" {
+	if len(pairs) > 0 {
 		probeAndRecommend(m)
 	}
 	for {
@@ -156,19 +153,20 @@ func runFrpcLoop(confPath string, web config.WebUI, visitorName, bindAddr, xtcpV
 	}
 }
 
-// probeAndRecommend 等登录后多次实拨 XTCP 端口，按结果提示优先用 P2P 还是中转。
+// probeAndRecommend 等登录后逐个实拨 XTCP 端口，按结果提示优先用 P2P 还是中转。
 func probeAndRecommend(m *frpc.Manager) {
 	if !m.WaitLogin(15 * time.Second) {
 		fmt.Println("[探测] frpc 尚未登录服务器，XTCP 探测延后到状态轮询；先用 STCP 中转地址。")
 		return
 	}
-	// NAT 打洞需要时间：最多约 20 秒，每 2 秒拨一次 XTCP 监听端口。
-	for i := 0; i < 10; i++ {
-		if m.ProbeXtcp(2 * time.Second) {
-			fmt.Println("[探测]", m.Recommend())
-			return
+	// NAT 打洞需要时间：每个连接最多约 20 秒，每 2 秒拨一次 XTCP 监听端口。
+	for i := range m.Pairs {
+		for j := 0; j < 10; j++ {
+			if m.ProbePairXtcp(i, 2*time.Second) {
+				break
+			}
+			time.Sleep(2 * time.Second)
 		}
-		time.Sleep(2 * time.Second)
 	}
 	fmt.Println("[探测]", m.Recommend())
 }
