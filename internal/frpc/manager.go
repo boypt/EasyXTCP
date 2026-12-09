@@ -250,9 +250,9 @@ func RecommendFor(states []PairState) string {
 	lines := make([]string, 0, len(states))
 	for _, s := range states {
 		if s.XtcpBind != "" && s.XtcpOK {
-			lines = append(lines, fmt.Sprintf("%s：P2P 直连可用，优先用 %s（XTCP 低延迟），%s 仅作备用", s.Name, s.XtcpBind, s.BindAddr))
+			lines = append(lines, fmt.Sprintf("%s：P2P %s 优先", s.Name, s.XtcpBind))
 		} else if s.BindAddr != "" {
-			lines = append(lines, fmt.Sprintf("%s：P2P 未打通，请用 %s（STCP 中转）", s.Name, s.BindAddr))
+			lines = append(lines, fmt.Sprintf("%s：中转 %s", s.Name, s.BindAddr))
 		}
 	}
 	return strings.Join(lines, "；")

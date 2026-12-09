@@ -100,10 +100,10 @@ func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 		{Name: "stcp_bb_visitor", BindAddr: "127.0.0.1:6002", XtcpName: "xtcp_bb_visitor", XtcpBind: "127.0.0.1:1"},
 	}, "stcp_aa_visitor", "xtcp_aa_visitor", "stcp_bb_visitor")
 	s := m.Recommend()
-	if !strings.Contains(s, "优先用 "+ln.Addr().String()) {
+	if !strings.Contains(s, "P2P "+ln.Addr().String()+" 优先") {
 		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
 	}
-	if !strings.Contains(s, "stcp_bb_visitor") || !strings.Contains(s, "127.0.0.1:6002") {
+	if !strings.Contains(s, "stcp_bb_visitor：中转 127.0.0.1:6002") {
 		t.Fatalf("P2P 不可达应推荐 STCP（多连接逐个给出）：%s", s)
 	}
 	if m.ProbePairXtcp(0, 2*time.Second) {

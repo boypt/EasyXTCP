@@ -88,17 +88,22 @@ func runGui() {
 	var lblStatus *ui.Static
 	var logLines []string
 
-	// 日志窗只读多行：累积保留最近 300 行并钉住末尾，不接受焦点（无光标）。
+	// 日志窗只读多行：累积保留最近 300 行，钉住末尾，不接受焦点（无光标）。
+	// frpc 日志泵跑在工作线程，UI 更新经 UiThread 回到 UI 线程，并显式滚到底。
 	mgr.OnLog = func(line string) {
-		logLines = append(logLines, frpc.StripANSI(line))
-		if len(logLines) > 300 {
-			logLines = logLines[len(logLines)-300:]
-		}
-		if txtLog.Hwnd() == 0 {
-			return
-		}
-		txtLog.SetText(strings.Join(logLines, "\r\n"))
-		txtLog.SetSelection(1<<30, 1<<30)
+		line = frpc.StripANSI(line)
+		wnd.UiThread(func() {
+			logLines = append(logLines, line)
+			if len(logLines) > 300 {
+				logLines = logLines[len(logLines)-300:]
+			}
+			if txtLog.Hwnd() == 0 {
+				return
+			}
+			txtLog.SetText(strings.Join(logLines, "\r\n"))
+			txtLog.SetSelection(1<<30, 1<<30)
+			_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+		})
 	}
 	setStatus := func(s string) { lblStatus.Hwnd().SetWindowText("状态: " + s) }
 
@@ -204,7 +209,7 @@ func runGui() {
 	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text("服务器配置").Position(ui.Dpi(10, 400)))
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text("刷新状态").Position(ui.Dpi(150, 400)))
 
-	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 436)))
+	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text("就绪").Position(ui.Dpi(10, 436)).Size(ui.Dpi(610, 24)))
 	// 日志窗：只读多行（约 8 行高），不进 Tab 顺序；得焦点立即弹回主窗口，故无光标。
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
 		Position(ui.Dpi(10, 460)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
@@ -475,7 +480,7 @@ func runGui() {
 			}
 			rec := m.Recommend()
 			setStatus(rec)
-			wnd.Hwnd().MessageBox(rec, "xfrp 打洞结果", co.MB_ICONINFORMATION)
+			wnd.Hwnd().MessageBox(strings.ReplaceAll(rec, "；", "\n"), "xfrp 打洞结果", co.MB_ICONINFORMATION)
 		}(mgr, len(pairs))
 	})
 
