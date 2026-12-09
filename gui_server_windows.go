@@ -146,32 +146,3 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 	dlg.ShowModal()
 	return saved
 }
-
-// runServerSetup 首次启动引导：无 server.toml 时独立小窗口，先配好服务器再进主界面。
-func runServerSetup() {
-	wnd := ui.NewMain(
-		ui.OptsMain().
-			Title("xfrp 首次配置 frps 服务器").
-			Center(true).
-			Size(ui.Dpi(470, 470)),
-	)
-
-	ui.NewStatic(wnd, ui.OptsStatic().Text("未找到 server.toml，请填写 frps 服务器信息，保存后继续。").Position(ui.Dpi(10, 12)))
-	form, y := buildServerForm(wnd, config.ServerConf{TLSEnable: true}, 40)
-	btnSave := ui.NewButton(wnd, ui.OptsButton().Text("保存并继续").Position(ui.Dpi(140, y)))
-
-	btnSave.On().BnClicked(func() {
-		s, err := form.read()
-		if err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		if err := writeServerFile("server.toml", s); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
-			return
-		}
-		_ = wnd.Hwnd().DestroyWindow()
-	})
-
-	wnd.RunAsMain()
-}

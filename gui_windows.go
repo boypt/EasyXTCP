@@ -58,28 +58,34 @@ type guiVisitEntry struct {
 	xtcpVisitor string // 可为空
 }
 
+// mainTitle 主窗口标题：未配置时显示占位，避免空地址拼出奇怪标题。
+func mainTitle(srv config.ServerConf, srvPath string) string {
+	if srvPath == "" {
+		return "xfrp 包装终端（未配置服务器）"
+	}
+	return fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort)
+}
+
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
 // 受控端页可添加多个目标，共用一个 frpc 进程（一个 toml，多组 proxies）。
 // 服务器只有 server.toml 里的一台；关闭窗口即停止转发（WmClose 里 Stop + 销毁窗口，不驻留后台）。
 func runGui() {
 	runtime.LockOSThread()
 
-	srv, srvPath, err := config.LoadServerWithPath()
-	if err != nil {
-		// 无初始 server.toml：先弹首次配置引导，配好后再进主界面。
-		win.HWND(0).MessageBox("未找到 server.toml，请先配置 frps 服务器信息。", "xfrp 首次配置", co.MB_ICONINFORMATION)
-		runServerSetup()
-		var err2 error
-		srv, srvPath, err2 = config.LoadServerWithPath()
-		if err2 != nil {
-			win.HWND(0).MessageBox(err2.Error(), "xfrp 启动失败", co.MB_ICONERROR)
-			return
-		}
+	// 先建主窗口（创建路径唯一，避免多 Main 窗口导致的渲染差异）；
+	// 无初始 server.toml 时，主窗口首次显示后自动弹出配置框引导填写。
+	var srv config.ServerConf
+	var srvPath string
+	needSetup := false
+	if s, p, err := config.LoadServerWithPath(); err != nil {
+		needSetup = true
+	} else {
+		srv, srvPath = s, p
 	}
 
 	wnd := ui.NewMain(
 		ui.OptsMain().
-			Title(fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort)).
+			Title(mainTitle(srv, srvPath)).
 			Center(true).
 			Size(ui.Dpi(640, 640)),
 	)
@@ -141,8 +147,24 @@ func runGui() {
 	}
 
 	setTitle := func() {
-		wnd.Hwnd().SetWindowText(fmt.Sprintf("xfrp 包装终端 - %s:%d", srv.ServerAddr, srv.ServerPort))
+		wnd.Hwnd().SetWindowText(mainTitle(srv, srvPath))
 	}
+
+	// 首次显示时自动弹出服务器配置框（无初始 server.toml 时）。
+	// 主窗口 HWND 此时已有效，Modal 可以正常挂靠；独立引导窗口已删除。
+	shownOnce := false
+	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
+		if shownOnce || !p.IsBeingShown() || !needSetup {
+			return
+		}
+		shownOnce = true
+		needSetup = false
+		win.HWND(0).MessageBox("未找到 server.toml，请先配置 frps 服务器信息。", "xfrp 首次配置", co.MB_ICONINFORMATION)
+		if openServerConfigEditor(wnd, &srv, &srvPath) {
+			setTitle()
+			setStatus("服务器配置已保存到 " + srvPath)
+		}
+	})
 
 	// ===== Tab 分页：受控端 / 控制端 =====
 	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles("受控端", "控制端"))
@@ -408,6 +430,10 @@ func runGui() {
 	})
 
 	btnShareStart.On().BnClicked(func() {
+		if srvPath == "" {
+			wnd.Hwnd().MessageBox("请先通过「服务器配置」填写 frps 服务器信息", "xfrp", co.MB_ICONWARNING)
+			return
+		}
 		if role != "" {
 			wnd.Hwnd().MessageBox("请先停止当前转发再启动", "xfrp", co.MB_ICONWARNING)
 			return
@@ -593,6 +619,10 @@ func runGui() {
 	})
 
 	btnConnect.On().BnClicked(func() {
+		if srvPath == "" {
+			wnd.Hwnd().MessageBox("请先通过「服务器配置」填写 frps 服务器信息", "xfrp", co.MB_ICONWARNING)
+			return
+		}
 		if role != "" {
 			wnd.Hwnd().MessageBox("请先停止当前转发再连接", "xfrp", co.MB_ICONWARNING)
 			return
