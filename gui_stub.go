@@ -25,7 +25,7 @@ func runGui() {
 	var mode string
 	if err := huh.NewForm(huh.NewGroup(
 		huh.NewSelect[string]().
-			Title("xfrp 包装终端").
+			Title("xfrp端口远程映射").
 			Description("选择工作模式").
 			Options(
 				huh.NewOption("受控端：分享本地目标", "share"),
@@ -148,7 +148,7 @@ func validateOptionalHostPort(s string) error {
 // runGuiPlain 无 TTY 回退：行读取菜单（管道/脚本可用）。
 func runGuiPlain() {
 	r := bufio.NewReader(os.Stdin)
-	fmt.Println("=== xfrp 包装终端 ===")
+	fmt.Println("=== xfrp端口远程映射 ===")
 	fmt.Println("1) 受控端：指定目标地址端口，生成 STCP+XTCP + 分享码")
 	fmt.Println("2) 控制端：贴入分享码，生成本地监听 visitor（自动探测 P2P/中转二选一）")
 	choice := prompt(r, "请选择 [1/2]: ")
