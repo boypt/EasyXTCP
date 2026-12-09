@@ -230,7 +230,7 @@ func runGui() {
 	}
 
 	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 208)))
-	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
+	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("启动").Position(ui.Dpi(140, 208)))
 	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text("停止").Position(ui.Dpi(502, 208)))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text("分享码").Position(ui.Dpi(20, 244)))
