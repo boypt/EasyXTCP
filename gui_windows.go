@@ -121,9 +121,20 @@ func runGui() {
 	lvDests := ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
-	lvDests.AddCol("目标", 180)
-	lvDests.AddCol("STCP", 190)
-	lvDests.AddCol("XTCP", 190)
+	// 注意：列必须在控件 HWND 建好后加（即用户能点到按钮时），
+	// 否则零句柄 SendMessage 返回 (0,nil)，AddCol 静默丢失，
+	// 之后第一个 AddItem 必 panic（windigo 失败即 panic），进程直接消失。
+	// 不要在 RunAsMain 之前调 AddCol/AddItem。
+	destColsAdded := false
+	ensureDestCols := func() {
+		if destColsAdded {
+			return
+		}
+		lvDests.AddCol("目标", 180)
+		lvDests.AddCol("STCP", 190)
+		lvDests.AddCol("XTCP", 190)
+		destColsAdded = true
+	}
 
 	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 208)))
 	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text("生成并启动").Position(ui.Dpi(140, 208)))
@@ -149,9 +160,17 @@ func runGui() {
 	lvVisits := ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
-	lvVisits.AddCol("分享名", 200)
-	lvVisits.AddCol("STCP监听", 170)
-	lvVisits.AddCol("XTCP监听", 170)
+	// 列延迟到首次添加时建，原因见 lvDests 处注释。
+	visitColsAdded := false
+	ensureVisitCols := func() {
+		if visitColsAdded {
+			return
+		}
+		lvVisits.AddCol("分享名", 200)
+		lvVisits.AddCol("STCP监听", 170)
+		lvVisits.AddCol("XTCP监听", 170)
+		visitColsAdded = true
+	}
 
 	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text("删除所选").Position(ui.Dpi(20, 198)))
 	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text("连接全部").Position(ui.Dpi(140, 198)))
@@ -197,6 +216,7 @@ func runGui() {
 		d := guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: share.RandomSecret()}
 		d.code = d.shareInfo(srv).Encode()
 		dests = append(dests, d)
+		ensureDestCols()
 		lvDests.AddItem(target, stcp, xtcp)
 		setStatus(fmt.Sprintf("已添加 %s（共 %d 个），点“生成并启动”生效", target, len(dests)))
 	})
@@ -340,6 +360,7 @@ func runGui() {
 			e.xtcpVisitor = info.XName + "_visitor"
 		}
 		visits = append(visits, e)
+		ensureVisitCols()
 		xShow := xtcpBind
 		if xShow == "" {
 			xShow = "—"

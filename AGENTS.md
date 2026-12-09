@@ -61,3 +61,7 @@ make test vet        # 单测 / 静态检查
     空句柄上静默丢失（已踩坑：编辑器不显示当前值）。
 13. 关 Modal 必须经 `SendMessage(WM_CLOSE)` 走默认处理（含恢复父窗口启用）；
     直接 `DestroyWindow()` 会跳过恢复，父窗口永久禁用、形如卡死（已踩坑：编辑器按取消主窗口冻结）。
+14. ListView 的 `AddCol`/`AddItem` 失败即 panic；控件 HWND 懒创建，`RunAsMain` 之前调 `AddCol`，
+    零句柄 `SendMessage` 返回 `(0,nil)` 不报错、列静默丢失，运行时第一个 `AddItem` 必 panic、
+    进程直接消失（已踩坑：控制端贴码添加即崩）。列延迟到首次添加时建（点击只可能发生在创建后）。
+    排查 Windows 崩溃可用带控制台构建（去掉 `-H=windowsgui`）看 panic 堆栈。
