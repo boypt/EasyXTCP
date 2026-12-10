@@ -442,9 +442,6 @@ other = "状态未知（%s）"
 ["Unknown: "]
 other = "未知: "
 
-["User"]
-other = "用户"
-
 ["XTCP direct: "]
 other = "XTCP 直连监听："
 

@@ -460,11 +460,10 @@ func runGui() {
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
-		Column(i18n.T("User"), ui.DpiX(100)).
-		Column(i18n.T("Target"), ui.DpiX(140)).
+		Column(i18n.T("Listen"), ui.DpiX(140)).
+		Column(i18n.T("Target"), ui.DpiX(160)).
 		Column(i18n.T("Proto"), ui.DpiX(50)).
-		Column(i18n.T("Listen"), ui.DpiX(130)).
-		Column(i18n.T("Status"), ui.DpiX(150)).
+		Column(i18n.T("Status"), ui.DpiX(220)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
@@ -531,10 +530,10 @@ func runGui() {
 		defer lvVisits.SetRedraw(true)
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("Pending")).SetIcon16(iconStcp)
-			lvVisits.AddItem(userShow(v.user), v.display(), "XTCP", v.xtcpBind, i18n.T("Pending")).SetIcon16(iconXtcp)
+			lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).SetIcon16(iconStcp)
+			lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).SetIcon16(iconXtcp)
 		}
-		fitLastCol(lvVisits, 4)
+		fitLastCol(lvVisits, 3)
 	}
 
 	// refreshVisitTable refreshes each Client protocol's runtime state row by row (caller guarantees the UI thread).
@@ -545,14 +544,14 @@ func runGui() {
 		states := mgr.PairStates()
 		for i, st := range states {
 			if 2*i < lvVisits.ItemCount() {
-				lvVisits.Item(2*i).SetText(4, st.StcpRowText())
+				lvVisits.Item(2*i).SetText(3, st.StcpRowText())
 			}
 			if 2*i+1 < lvVisits.ItemCount() {
 				xState := "—"
 				if st.XtcpName != "" {
 					xState = st.XtcpRowText()
 				}
-				lvVisits.Item(2*i+1).SetText(4, xState)
+				lvVisits.Item(2*i+1).SetText(3, xState)
 			}
 		}
 	}
@@ -1035,15 +1034,15 @@ func runGui() {
 			if hotVisit {
 				continue
 			}
-			lvVisits.AddItem(userShow(info.User), p.d.Display(), "STCP", p.stcpBind, i18n.T("Pending")).SetIcon16(iconStcp)
+			lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).SetIcon16(iconStcp)
 			// STCP-only connections also take an XTCP row (content is —), keeping "two rows per connection" so row indices line up.
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("Pending")
 			}
-			lvVisits.AddItem(userShow(info.User), p.d.Display(), "XTCP", xShow, xState).SetIcon16(iconXtcp)
+			lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).SetIcon16(iconXtcp)
 		}
-		fitLastCol(lvVisits, 4)
+		fitLastCol(lvVisits, 3)
 		txtCode.SetText("")
 		syncServerLink()
 		if hotVisit {
