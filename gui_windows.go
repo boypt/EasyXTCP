@@ -307,6 +307,47 @@ func runGui() {
 	// imagelist is created on first SetIcon16 and reused via the ListView's icon cache; rebuilds re-apply.
 	iconStcp := ui.IcoExt("dll")
 	iconXtcp := ui.IcoExt("exe")
+	// D2: row status tint (foreground only). Matched by leading symbol so it is
+	// locale-independent (● green, × red); the pre-start Pending placeholder goes
+	// gray via the current locale string captured once (language is fixed at startup).
+	// Selected rows keep system highlight colors. Whole-row ITEMPREPAINT; the C1
+	// icons are drawn by the default handler and unaffected.
+	pendingTxt := i18n.T("Pending")
+	rowTint := func(lv *ui.ListView, statusCol int) func(*win.NMLVCUSTOMDRAW) co.CDRF {
+		return func(p *win.NMLVCUSTOMDRAW) co.CDRF {
+			if p.Nmcd.DwDrawStage == co.CDDS_PREPAINT {
+				return co.CDRF_NOTIFYITEMDRAW
+			}
+			if p.Nmcd.DwDrawStage != co.CDDS_ITEMPREPAINT {
+				return co.CDRF_DODEFAULT
+			}
+			if p.Nmcd.UItemState&co.CDIS_SELECTED != 0 {
+				return co.CDRF_DODEFAULT
+			}
+			idx := int(p.Nmcd.DwItemSpec)
+			if idx < 0 || idx >= lv.ItemCount() {
+				return co.CDRF_DODEFAULT
+			}
+			var st string
+			func() {
+				defer func() { _ = recover() }() // never crash paint
+				st = lv.Item(idx).Text(statusCol)
+			}()
+			switch {
+			case strings.HasPrefix(st, "\u25cf"):
+				p.ClrText = win.RGB(0, 128, 0)
+			case strings.HasPrefix(st, "\u00d7"):
+				p.ClrText = win.RGB(192, 0, 0)
+			case st == pendingTxt:
+				p.ClrText = win.GetSysColor(co.COLOR_GRAYTEXT)
+			default:
+				p.ClrText = win.GetSysColor(co.COLOR_WINDOWTEXT)
+			}
+			return co.CDRF_NEWFONT
+		}
+	}
+	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
+	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 	// rebuildShareList rebuilds the Host table from the targets (two rows per target: STCP/XTCP).
 	rebuildShareList := func() {
 		if lvDests.Hwnd() == 0 {
