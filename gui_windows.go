@@ -459,8 +459,8 @@ func runGui() {
 	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
-	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
-	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(190, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
+	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 54)).Width(ui.DpiX(60)).Text("6000"))
+	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(160, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
 	attachPortSpinner(upBind, txtBind)
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
