@@ -16,15 +16,13 @@ import (
 	"xfrp/internal/config"
 )
 
-// transparentStatics 让 parent 下的文字标签透明：跟父窗口原生底色融合，
-// 不再出现 DefWindowProc 默认的白底块。标签文字须静止不变
-// （常变文字用不透明刷，见主窗口状态栏，否则重绘拖影）。
-// handler 在消息时才跑，RunAsMain/ShowModal 之前注册即可。
-func transparentStatics(parent ui.Parent) {
+// staticBg 让 parent 下的文字标签用指定底色（须与父窗口底色一致）。
+// 不用 DefWindowProc 默认白底，避免灰底上的白块；必须不透明绘制——
+// 父窗口带 WS_CLIPCHILDREN，擦除会裁掉子控件区，透明标签切 Tab 必拖影（已踩坑）。
+func staticBg(parent ui.Parent, brush win.HBRUSH) {
 	parent.On().WmCtlColorStatic(func(p ui.WmCtlColor) win.HBRUSH {
 		_, _ = p.Hdc().SetBkMode(co.BKMODE_TRANSPARENT)
-		h, _ := win.GetStockObject(co.STOCK_NULL_BRUSH)
-		return win.HBRUSH(h)
+		return brush
 	})
 }
 
@@ -128,7 +126,7 @@ func writeServerFile(path string, s config.ServerConf) error {
 // openServerConfigEditor 打开服务器配置 Modal（父窗口需已创建），保存成功返回 true。
 func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *string) bool {
 	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps 服务器配置", "frps Server Settings")).Size(ui.Dpi(470, 400)))
-	transparentStatics(dlg)
+	staticBg(dlg, win.HBRUSH(co.COLOR_BTNFACE+1))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)
 	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("保存", "Save")).Position(ui.Dpi(140, y)))
