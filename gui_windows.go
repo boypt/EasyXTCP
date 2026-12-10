@@ -351,10 +351,10 @@ func runGui() {
 	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("服务器配置", "Config")).Position(ui.Dpi(10, 400)))
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("刷新状态", "Refresh")).Position(ui.Dpi(150, 400)))
 
-	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text(i18n.T("就绪", "Ready")).Position(ui.Dpi(10, 436)).Size(ui.Dpi(610, 24)))
+	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text(i18n.T("就绪", "Ready")).Position(ui.Dpi(10, 580)).Size(ui.Dpi(610, 24)))
 	// 日志窗：只读多行（约 8 行高），不进 Tab 顺序；得焦点立即弹回主窗口，故无光标。
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
-		Position(ui.Dpi(10, 460)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
+		Position(ui.Dpi(10, 436)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 	txtLog.On().EnSetFocus(func() {
