@@ -215,5 +215,7 @@
 | D3 进度条 | Phase D3 | Client 页底部常驻条（仅探测时显示，refcount 防重叠） |
 | D4 等宽字体 | Phase D4 | 首秀回调里 `CreateFont+WM_SETFONT`，`WmClose` 释放 |
 | D5a/b/c | Phase D5a/b/c 三提交 | 双缓冲、抑重绘（defer）、SysLink（固定尺寸 + 擦除重绘防重影） |
+| Toggle 化 Start/Stop | toggle 提交 | 每页单个切换键（Start 位，默认按钮样式）；Stop 远端槽位空出 |
+| Toggle 挂 Logo | logo 提交 | 复用 syso 内应用图标（ID 2），`BCM_SETIMAGELIST` 左置；imagelist 自建自毁，共享 HICON 不释放 |
 
 **待 Windows 实机确认**（100% + 150% DPI，Win7 一次）：B2 贴底/闪烁、C4/D1/D3 布局、D2 配色、C2 菜单/D1 命令/D4 中文回退的截图；任一项回归按提交 revert。
