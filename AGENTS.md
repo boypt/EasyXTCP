@@ -59,6 +59,9 @@ make test vet        # 单测 / 静态检查
     调用方回滚列表）；「停止」= 杀进程（语义不变），关窗同样杀进程。
     `PUT /api/config` 禁用：实测无校验，坏内容照收 200 并清空运行配置+落盘，
     会掀翻正在跑的隧道；只用“先写文件（0600）再 reload”这一条路。
+    `/api/store/*` 细粒度接口（需 `store.path` 开启）已验证可用（增删改查/热生效/重启恢复/0600 落盘），
+    但暂不采用：字段放错层级会被静默丢弃（照收 200），且与文件双源头互斥（同名以 store 为准，
+    混用会被 shadow）；reload 已满足“不断隧道热更新”，切过去零收益。
     会话快照（服务端/NAT 结论/web 凭证）启动时冻结，运行中 `server.toml` 修改只影响下次启动；
     控制端热添加限同源分享码。生成 toml 固定 `loginFailExit = false`（服务端掉线只重试不退出）。
     注册 `WmClose` 后必须显式 `DestroyWindow()`，否则 windigo 不再走 `DefWindowProc`、
