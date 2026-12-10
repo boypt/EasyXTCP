@@ -262,9 +262,6 @@ func runGui() {
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("本地监听端口", "Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)).Text("6000"))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("P2P监听端口", "P2P port")).Position(ui.Dpi(250, 56)))
-	txtP2P := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(340, 54)).Width(ui.DpiX(80)).Text("6001"))
-
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
@@ -545,32 +542,14 @@ func runGui() {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		// 一码多目标：一次拆成多行，每行一对端口（顺序 +2）。
-		bindPort, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
-		if err != nil || bindPort < 1 || bindPort > 65535 {
+		// 一码多目标：一次拆成多行，每行按需占端口（STCP 必占，XTCP 有则占），
+		// 从输入框的起始端口自增分配，占过的跳过，输入框同步推进到下一个。
+		next, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
+		if err != nil || next < 1 || next > 65535 {
 			wnd.Hwnd().MessageBox(i18n.T("本地监听端口应为 1-65535", "Local listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		dests := info.Dests
-		needP2P := false
-		for _, d := range dests {
-			if d.XName != "" {
-				needP2P = true
-				break
-			}
-		}
-		p2pPort := 0
-		if needP2P {
-			p2pPort, err = strconv.Atoi(strings.TrimSpace(txtP2P.Text()))
-			if err != nil || p2pPort < 1 || p2pPort > 65535 {
-				wnd.Hwnd().MessageBox(i18n.T("P2P监听端口应为 1-65535", "P2P listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
-				return
-			}
-			if p2pPort == bindPort {
-				wnd.Hwnd().MessageBox(i18n.T("P2P 端口不能与本地监听端口相同", "P2P port must differ from the local listen port"), "xfrp", co.MB_ICONWARNING)
-				return
-			}
-		}
 		used := map[string]bool{}
 		for _, v := range visits {
 			used[v.stcpBind] = true
@@ -584,28 +563,40 @@ func runGui() {
 				}
 			}
 		}
-		// 先校验全部端口，再逐行添加（避免加一半失败）。
+		// 先算好全部端口，再逐行添加（避免加一半失败）。
 		type planned struct {
 			d        share.ShareDestInfo
 			stcpBind string
 			xtcpBind string
 		}
+		alloc := func() string {
+			for next <= 65535 {
+				sb := "127.0.0.1:" + strconv.Itoa(next)
+				next++
+				if !used[sb] {
+					used[sb] = true
+					return sb
+				}
+			}
+			return ""
+		}
 		plans := make([]planned, 0, len(dests))
-		for i, d := range dests {
-			sb := "127.0.0.1:" + strconv.Itoa(bindPort+2*i)
+		full := true
+		for _, d := range dests {
+			sb := alloc()
 			xb := ""
 			if d.XName != "" {
-				xb = "127.0.0.1:" + strconv.Itoa(p2pPort+2*i)
+				xb = alloc()
 			}
-			if used[sb] || (xb != "" && (used[xb] || sb == xb)) {
-				wnd.Hwnd().MessageBox(fmt.Sprintf(i18n.T("端口 %s/%s 与已有连接冲突，请换一对空闲端口", "Ports %s/%s conflict with an existing connection. Pick another pair."), sb, xb), "xfrp", co.MB_ICONWARNING)
-				return
-			}
-			used[sb] = true
-			if xb != "" {
-				used[xb] = true
+			if sb == "" || (d.XName != "" && xb == "") {
+				full = false
+				break
 			}
 			plans = append(plans, planned{d: d, stcpBind: sb, xtcpBind: xb})
+		}
+		if !full {
+			wnd.Hwnd().MessageBox(i18n.T("起始端口之后无空闲端口可用", "No free ports available from the start port"), "xfrp", co.MB_ICONWARNING)
+			return
 		}
 		ensureVisitCols()
 		for _, p := range plans {
@@ -622,9 +613,8 @@ func runGui() {
 			lvVisits.AddItem(p.d.Name, "XTCP", xShow, xState)
 		}
 		txtCode.SetText("")
-		// 下一组端口自动后移，可手动改。
-		txtBind.SetText(strconv.Itoa(bindPort + 2*len(plans)))
-		txtP2P.SetText(strconv.Itoa(p2pPort + 2*len(plans)))
+		// 输入框推进到下一个端口，下次添加接着自增，可手动改。
+		txtBind.SetText(strconv.Itoa(next))
 		setStatus(fmt.Sprintf(i18n.T("已添加 %d 个连接（共 %d 个），点“启动”生效", "Added %d connection(s) (%d total). Click Start to apply."), len(plans), len(visits)))
 	})
 
