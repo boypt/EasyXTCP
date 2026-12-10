@@ -26,6 +26,19 @@ func staticBg(parent ui.Parent, brush win.HBRUSH) {
 	})
 }
 
+// grayPage 把 Tab 子页刷成灰：页容器由 windigo 内部创建（改不了类刷），
+// 用擦除消息刷成 COLOR_BTNFACE，跟主窗口统一；标签刷同步换灰（staticBg）。
+// handler 在消息时才跑，RunAsMain 之前注册即可。
+func grayPage(page *ui.Control) {
+	page.On().WmEraseBkgnd(func(p ui.WmEraseBkgnd) int {
+		if rc, err := page.Hwnd().GetClientRect(); err == nil {
+			_, _ = p.Hdc().FillRect(&rc, win.HBRUSH(co.COLOR_BTNFACE+1))
+		}
+		return 1 // 已擦除，不再走默认白色擦除
+	})
+	staticBg(page, win.HBRUSH(co.COLOR_BTNFACE+1))
+}
+
 // serverForm 服务器配置表单控件组（Modal 编辑器与首次启动引导共用）。
 type serverForm struct {
 	addr   *ui.Edit

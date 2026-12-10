@@ -265,9 +265,9 @@ func runGui() {
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
-	// 两页的文字标签底色与子页一致（COLOR_WINDOW 不透明）：无白块，切 Tab 不拖影。
-	staticBg(sharePage, win.HBRUSH(co.COLOR_WINDOW+1))
-	staticBg(visitPage, win.HBRUSH(co.COLOR_WINDOW+1))
+	// 两页刷成灰跟主窗口统一（经典对话框底色），标签刷同步换灰：无白块，切 Tab 不拖影。
+	grayPage(sharePage)
+	grayPage(visitPage)
 	// 列在窗口首次显示时建（HWND 已有效），添加按钮处的 ensure 调用保留作兜底。
 	visitColsAdded := false
 	ensureVisitCols := func() {

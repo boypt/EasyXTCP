@@ -110,5 +110,6 @@ make test vet        # 单测 / 静态检查
 22. 文字标签底色：不要显式设色，也不做透明。Static 无人处理 `WM_CTLCOLORSTATIC` 时
     DefWindowProc 给白底，在灰底主窗口上就是白块；但父窗口带 `WS_CLIPCHILDREN`，
     擦除会裁掉子控件区，透明标签切 Tab 必拖影（已踩坑：两页文字重叠）。
-    正确做法是 `staticBg` 返回与父窗口一致的**不透明**刷（Tab 子页 `COLOR_WINDOW`，
-    主窗口/弹窗 `COLOR_BTNFACE`），无白块也不拖影。
+    正确做法是 `staticBg` 返回与父窗口一致的**不透明**刷（主窗口/弹窗 `COLOR_BTNFACE`），
+    无白块也不拖影。Tab 子页容器由 windigo 内部创建（改不了类刷，默认纯白），
+    要统一全灰经典风就用 `grayPage`（擦除消息刷灰 + 标签刷同步换灰）。
