@@ -168,6 +168,7 @@ func runGui() {
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
+	var btnShareToggle, btnVisitToggle *ui.Button
 	var linkSrv *ui.SysLink
 	var linkAddr string // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
@@ -287,6 +288,12 @@ func runGui() {
 		mgr.Stop()
 		mgr.Pairs = nil
 		role = ""
+		if btnShareToggle.Hwnd() != 0 {
+			btnShareToggle.SetText(i18n.T("&Start"))
+		}
+		if btnVisitToggle.Hwnd() != 0 {
+			btnVisitToggle.SetText(i18n.T("&Start"))
+		}
 		for _, lv := range []struct {
 			lv        *ui.ListView
 			statusCol int
@@ -460,8 +467,8 @@ func runGui() {
 
 	// Start/Stop stay as prominent push buttons at the old row (Start is the default
 	// button); only Add/Delete live on the toolbar. Wired below next to startShare.
-	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
-	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 208)))
+	// Single Start/Stop toggle (Stop occupied the far right before; that slot stays empty).
+	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -635,8 +642,7 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 198)))
+	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
@@ -1006,6 +1012,7 @@ func runGui() {
 		shareRunning.Store(true)
 		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
 		txtShareCode.SetText(encodeShareCode(srv, dests, p2pOK))
+		btnShareToggle.SetText(i18n.T("St&op"))
 		setLevel(1)
 		setStatus(i18n.Tf("Host running with %d target(s). %s", len(dests), natNote))
 		refreshShareTable()
@@ -1331,6 +1338,7 @@ func runGui() {
 		}
 		role = "visit"
 		visitRunning.Store(true)
+		btnVisitToggle.SetText(i18n.T("St&op"))
 		setLevel(1)
 		setStatus(i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs)))
 		refreshVisitTable()
@@ -1362,10 +1370,22 @@ func runGui() {
 	sharePage.On().WmCommand(102, co.CMD_MENU, delShare)
 	visitPage.On().WmCommand(201, co.CMD_MENU, addVisit)
 	visitPage.On().WmCommand(202, co.CMD_MENU, delVisit)
-	btnShareStart.On().BnClicked(startShare)
-	btnShareStop.On().BnClicked(stopAll)
-	btnConnect.On().BnClicked(startVisit)
-	btnVisitStop.On().BnClicked(stopAll)
+	toggleShare := func() {
+		if role == "share" {
+			stopAll()
+		} else {
+			startShare() // guards visit-running / missing server / empty targets itself
+		}
+	}
+	toggleVisit := func() {
+		if role == "visit" {
+			stopAll()
+		} else {
+			startVisit()
+		}
+	}
+	btnShareToggle.On().BnClicked(toggleShare)
+	btnVisitToggle.On().BnClicked(toggleVisit)
 
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
