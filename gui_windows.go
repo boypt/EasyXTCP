@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,6 +114,18 @@ func ensureMainVisible(hWnd win.HWND) {
 // The Host page can add multiple targets sharing one frpc process (one toml, multiple proxy groups).
 // There is only the single server in server.toml; closing the window stops forwarding (Stop + destroy the window in WmClose, no background persistence).
 func runGui() {
+	// Crash guard: windowsgui binaries have no console, so a startup panic would
+	// vanish without a trace (no window, no lingering process). Surface it instead.
+	// Background goroutines (probes, 5s tickers) are not covered; they fail via setStatus paths.
+	defer func() {
+		if r := recover(); r != nil {
+			msg := fmt.Sprintf("xfrp crashed during startup:\n%v\n\n%s", r, debug.Stack())
+			if len(msg) > 4000 {
+				msg = msg[:4000] + "\n...(truncated)"
+			}
+			win.HWND(0).MessageBox(msg, "xfrp", co.MB_ICONERROR)
+		}
+	}()
 	runtime.LockOSThread()
 
 	// Create the main window first (single creation path, avoiding rendering differences caused by multiple Main windows);
