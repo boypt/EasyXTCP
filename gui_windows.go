@@ -337,10 +337,10 @@ func runGui() {
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
-		Column(i18n.T("Target"), ui.DpiX(200)).
-		Column(i18n.T("Proto"), ui.DpiX(70)).
+		Column(i18n.T("Target"), ui.DpiX(160)).
+		Column(i18n.T("Proto"), ui.DpiX(50)).
 		Column(i18n.T("Proxy"), ui.DpiX(180)).
-		Column(i18n.T("Status"), ui.DpiX(120)).
+		Column(i18n.T("Status"), ui.DpiX(180)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Columns are declared via opts (built in WM_CREATE, HWND valid by then);
 	// AddItem must still only run after RunAsMain (HWND valid at runtime).
