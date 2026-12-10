@@ -54,6 +54,7 @@ func newDashModel(m *frpc.Manager) dashModel {
 	if ctrl {
 		cols = []table.Column{
 			{Title: i18n.T("Target"), Width: 22},
+			{Title: i18n.T("Listen"), Width: 22},
 			{Title: i18n.T("STCP relay"), Width: 32},
 			{Title: i18n.T("XTCP direct"), Width: 32},
 		}
@@ -126,7 +127,7 @@ func (d *dashModel) refresh() {
 			if s.XtcpName != "" {
 				xtcp = dashCell(s.XtcpReady, s.XtcpBind, s.XtcpErr)
 			}
-			rows = append(rows, table.Row{d.showName(s.Name), dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
+			rows = append(rows, table.Row{d.showName(s.Name), s.BindAddr, dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("Not logged in")
