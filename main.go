@@ -193,7 +193,7 @@ func cmdVisit(args []string) {
 		p2pHost, p2pPort = splitHostPort(free)
 	}
 	srv := loadServer()
-	// The share code carries its own frps address/port; if it differs from the built-in one, trust the share code (same frps instance).
+	// The share code carries its own frps address/port; if it differs from server.toml, trust the share code (same frps instance).
 	srv.ServerAddr = info.Addr
 	srv.ServerPort = info.Port
 

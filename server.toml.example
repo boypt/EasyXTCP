@@ -1,4 +1,4 @@
-# xfrp built-in frps info: copy to server.toml next to the xfrp working directory.
+# xfrp frps connection info: copy to server.toml next to the xfrp working directory.
 serverAddr = "frps.example.com"
 serverPort = 7000
 # Only needed with auth; delete otherwise

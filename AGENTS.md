@@ -1,6 +1,7 @@
 # AGENTS.md — xfrp developer notes
 
-An frpc wrapper: ships with a built-in frps, one-click switching between controlled/client roles.
+An frpc wrapper: the frps it talks to comes from the user-configured `server.toml`.
+One-click switching between controlled/client roles.
 Windows native GUI (windigo), Linux CLI/interactive menu.
 
 English is the primary language for this repo (source code, README.md, this file);

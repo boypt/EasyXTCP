@@ -1,6 +1,6 @@
 # xfrp — frpc 包装终端
 
-Go 编写的 frpc 包装工具，内置 frps 连接信息，支持两种角色一键切换。
+Go 编写的 frpc 包装工具，连哪台 frps 由你写在 `server.toml` 里配置，支持两种角色一键切换。
 
 English version: [README.md](README.md).
 
