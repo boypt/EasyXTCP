@@ -226,6 +226,27 @@ func runGui() {
 	// 否则零句柄 SendMessage 返回 (0,nil)，AddCol 静默丢失，
 	// 之后第一个 AddItem 必 panic（windigo 失败即 panic），进程直接消失。
 	// 不要在 RunAsMain 之前调 AddCol/AddItem。
+	// fitLastCol 最后一列拉宽到填满列表客户区，吃掉尾部空白列。
+	// 行数变化致垂直滚动条显隐时客户区宽度会变，每次增删行后调一次；
+	// 客户区不够宽时不动，避免把列压没。
+	fitLastCol := func(lv *ui.ListView, last int) {
+		if lv.Hwnd() == 0 || lv.ColCount() <= last {
+			return
+		}
+		rc, err := lv.Hwnd().GetClientRect()
+		if err != nil {
+			return
+		}
+		w := int(rc.Right)
+		for i := 0; i < last; i++ {
+			w -= lv.Col(i).Width()
+		}
+		if w < 60 {
+			return
+		}
+		lv.Col(last).SetWidth(w)
+	}
+
 	destColsAdded := false
 	ensureDestCols := func() {
 		if destColsAdded || lvDests.Hwnd() == 0 {
@@ -236,6 +257,7 @@ func runGui() {
 		lvDests.AddCol(i18n.T("代理名", "Proxy"), 180)
 		lvDests.AddCol(i18n.T("状态", "Status"), 120)
 		destColsAdded = true
+		fitLastCol(lvDests, 3)
 	}
 
 	// rebuildShareList 按目标重建受控端表（一目标两行：STCP/XTCP）。
@@ -245,6 +267,7 @@ func runGui() {
 			lvDests.AddItem(d.target, "STCP", d.stcp, "—")
 			lvDests.AddItem(d.target, "XTCP", d.xtcp, "—")
 		}
+		fitLastCol(lvDests, 3)
 	}
 
 	// refreshShareTable 按行刷受控端各代理运行态（调用方保证在 UI 线程）。
@@ -304,6 +327,7 @@ func runGui() {
 		lvVisits.AddCol(i18n.T("本地监听", "Listen"), 170)
 		lvVisits.AddCol(i18n.T("状态", "Status"), 100)
 		visitColsAdded = true
+		fitLastCol(lvVisits, 4)
 	}
 
 	// 首次显示时初始化两表表头（此时各控件 HWND 已有效，空表也有列头），
@@ -340,6 +364,7 @@ func runGui() {
 			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("待连接", "Pending"))
 			lvVisits.AddItem(userShow(v.user), v.display(), "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"))
 		}
+		fitLastCol(lvVisits, 4)
 	}
 
 	// refreshVisitTable 按行刷控制端各协议运行态（调用方保证在 UI 线程）。
@@ -545,6 +570,7 @@ func runGui() {
 		ensureDestCols()
 		lvDests.AddItem(target, "STCP", stcp, "—")
 		lvDests.AddItem(target, "XTCP", xtcp, "—")
+		fitLastCol(lvDests, 3)
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		setStatus(fmt.Sprintf(i18n.T("已添加 %s（共 %d 个），%s，点“启动”生效", "Added %s (%d total). %s. Click Start to apply."), target, len(dests), note))
 	})
@@ -788,6 +814,7 @@ func runGui() {
 			}
 			lvVisits.AddItem(userShow(info.User), p.d.Display(), "XTCP", xShow, xState)
 		}
+		fitLastCol(lvVisits, 4)
 		txtCode.SetText("")
 		if hotVisit {
 			// 运行中热添加：重写 toml + reload，失败回滚列表。
