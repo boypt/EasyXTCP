@@ -149,6 +149,7 @@ func runGui() {
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
+	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
 	var sbar *ui.StatusBar
 	var logLines []string
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
@@ -226,6 +227,10 @@ func runGui() {
 	wnd.On().WmClose(func() {
 		closed.Store(true)
 		mgr.Stop()
+		if hLogFont != 0 {
+			_ = hLogFont.DeleteObject()
+			hLogFont = 0
+		}
 		_ = wnd.Hwnd().DestroyWindow()
 	})
 
@@ -483,6 +488,13 @@ func runGui() {
 			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
 			tbVisit.AddButton(203, tbText(i18n.T("&Start")), -1)
 			tbVisit.AddButton(204, tbText(i18n.T("St&op")), -1)
+			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
+			// hard fallback needed - a CreateFont error simply keeps the default font).
+			// Height -12px ~= 9pt at 96dpi via DpiY scaling; FIXED_PITCH|MODERN requests monospace.
+			if hf, err := win.CreateFont(-ui.DpiY(12), 0, 0, 0, int(co.FW_NORMAL), false, false, false, co.CHARSET_DEFAULT, co.OUT_PRECIS_DEFAULT, co.CLIP_PRECIS_DEFAULT, co.QUALITY_DEFAULT, co.PITCH_FIXED, co.FF_MODERN, "Consolas"); err == nil {
+				hLogFont = hf
+				_, _ = txtLog.Hwnd().SendMessage(co.WM_SETFONT, win.WPARAM(hLogFont), 1)
+			}
 			vx, vy := ui.Dpi(20, 196)
 			_ = tbVisit.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(vx), Y: int32(vy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
