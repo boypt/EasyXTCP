@@ -107,3 +107,6 @@ make test vet        # 单测 / 静态检查
     i686 已弃——windigo 上游 32 位传参 bug 太多（POINT 打包截断，`Center(true)` 在 386 下必飞窗，
     已另提上游 PR `rodrigocfd/windigo#61`）；amd64 直接吃已入库的 `app_windows_amd64.syso`，
     无需单独 manifest。主窗口另有 `ensureMainVisible` 钳位兜底（`gui_windows.go`），多屏异常布局也落回主屏。
+22. 文字标签底色：不要显式设色。Static 无人处理 `WM_CTLCOLORSTATIC` 时 DefWindowProc 给白底，
+    在灰底主窗口上就是白块——Tab 子页/弹窗的静止标签走透明（`transparentStatics`，NULL 刷），
+    常变文字（状态栏）用与父窗口一致的不透明刷（主窗口 `COLOR_BTNFACE`），免拖影。

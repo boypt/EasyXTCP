@@ -265,6 +265,9 @@ func runGui() {
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
+	// 两页的文字标签透明：跟 Tab 原生底色融合，不再出现白底块（标签文字静止不变，无拖影）。
+	transparentStatics(sharePage)
+	transparentStatics(visitPage)
 	// 列在窗口首次显示时建（HWND 已有效），添加按钮处的 ensure 调用保留作兜底。
 	visitColsAdded := false
 	ensureVisitCols := func() {
@@ -349,6 +352,11 @@ func runGui() {
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("刷新状态", "Refresh")).Position(ui.Dpi(150, 400)))
 
 	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text(i18n.T("就绪", "Ready")).Position(ui.Dpi(10, 580)).Size(ui.Dpi(610, 24)))
+	// 状态栏文字常变：底色与主窗口一致的不透明刷（COLOR_BTNFACE），无白块也不拖影。
+	wnd.On().WmCtlColorStatic(func(p ui.WmCtlColor) win.HBRUSH {
+		_, _ = p.Hdc().SetBkMode(co.BKMODE_TRANSPARENT)
+		return win.HBRUSH(co.COLOR_BTNFACE + 1)
+	})
 	// 日志窗：只读多行（约 8 行高），不进 Tab 顺序；得焦点立即弹回主窗口，故无光标。
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
 		Position(ui.Dpi(10, 436)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
