@@ -571,6 +571,11 @@ func runGui() {
 			}
 			vx, vy := ui.Dpi(20, 196)
 			_ = tbVisit.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(vx), Y: int32(vy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+			// The toolbar strip keeps full parent width and would otherwise cover the
+			// toggles (only their bottom sliver stayed clickable). Raise both toggles
+			// above it: HWND(0) is HWND_TOP; no NOZORDER so the order actually changes.
+			_ = btnShareToggle.Hwnd().SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOMOVE|co.SWP_NOACTIVATE)
+			_ = btnVisitToggle.Hwnd().SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOMOVE|co.SWP_NOACTIVATE)
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
