@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"xfrp/internal/i18n"
@@ -159,10 +160,9 @@ func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 
 // QueryStatus 调 frpc 自带的 webServer API，返回人类可读的状态摘要。
 // 受控端（proxies）：GET /api/status 有结构化运行状态；
-// 控制端（visitors）：frp 未提供 visitor 运行状态接口，改为校验
-// /api/visitor/{name}/config + 本地监听端口是否可连接。
-// 双协议多连接均逐个校验并合并摘要；XTCP 打洞需要时间，
-// 刚启动时“暂不可连接”属正常，调用方应随后用 ProbeTCP 复测。
+// 控制端（visitors）：frp 未提供 visitor 运行状态接口，只校验
+// /api/visitor/{name}/config 是否存在（只摆 API 事实，不做死活判断）。
+// XTCP 打洞探测走后台 Recommend，结果只进状态栏文字。
 // 失败时返回 err，调用方显示为"状态未知"，不影响隧道本身。
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
@@ -179,19 +179,19 @@ func (m *Manager) QueryStatus() (string, error) {
 		}
 		return "", fmt.Errorf(i18n.T("状态未知（%s）", "Unknown status (%s)"), m.loginText())
 	}
-	// 控制端：每个连接逐个校验 visitor 配置 + 本地端口（结构化逻辑见 PairStates）。
+	// 控制端：每个连接只校验 visitor 配置是否存在（只摆 API 事实，不做死活判断）。
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
 		if !st.StcpReady {
 			return "", fmt.Errorf(i18n.T("visitor %q 未就绪（%s）", "visitor %q not ready (%s)"), st.Name, m.loginText())
 		}
-		parts = append(parts, pairStateLine("STCP", st.Name, st.BindAddr, st.StcpOK))
+		parts = append(parts, fmt.Sprintf(i18n.T("STCP %q 已配置，本地 %s", "STCP %q configured, local %s"), st.Name, st.BindAddr))
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
 				parts = append(parts, fmt.Sprintf(i18n.T("XTCP visitor %q 未就绪", "XTCP visitor %q not ready"), st.XtcpName))
 			} else {
-				parts = append(parts, pairStateLine("XTCP/P2P", st.XtcpName, st.XtcpBind, st.XtcpOK))
+				parts = append(parts, fmt.Sprintf(i18n.T("XTCP/P2P %q 已配置，本地 %s", "XTCP/P2P %q configured, local %s"), st.XtcpName, st.XtcpBind))
 			}
 		}
 	}
@@ -199,57 +199,52 @@ func (m *Manager) QueryStatus() (string, error) {
 }
 
 // PairState 控制端单个连接的实时状态（供 CLI 仪表盘分行展示）。
+// 表格展示只用 Ready（API 事实：visitor 配置是否存在）；
+// StcpOK/XtcpOK 仅后台探测（Recommend）填充，给状态栏建议文本用，展示层禁用。
 type PairState struct {
 	Name      string
 	BindAddr  string
 	StcpReady bool // visitor 配置存在
-	StcpOK    bool // 本地端口实拨通
+	StcpOK    bool // 后台实拨可用（展示层不用）
 	XtcpName  string
 	XtcpBind  string
 	XtcpReady bool
-	XtcpOK    bool
+	XtcpOK    bool // 后台实拨可用（展示层不用）
 }
 
-// PairStates 逐个连接校验：visitor 配置存在 + 本地端口实拨。
+// PairStates 逐个连接校验 visitor 配置是否存在（只读 API，不实拨，无阻塞）。
+// 表格/仪表盘行展示只用 Ready；XTCP 打洞探测走后台 Recommend，结果只进状态栏文字。
 func (m *Manager) PairStates() []PairState {
-	out := make([]PairState, 0, len(m.Pairs))
-	for _, p := range m.Pairs {
-		st := PairState{Name: p.Name, BindAddr: p.BindAddr, XtcpName: p.XtcpName, XtcpBind: p.XtcpBind}
+	out := make([]PairState, len(m.Pairs))
+	for i, p := range m.Pairs {
+		out[i] = PairState{Name: p.Name, BindAddr: p.BindAddr, XtcpName: p.XtcpName, XtcpBind: p.XtcpBind}
 		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err == nil {
-			st.StcpReady = true
-			st.StcpOK = ProbeTCP(p.BindAddr, 2*time.Second)
+			out[i].StcpReady = true
 		}
 		if p.XtcpName != "" {
 			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err == nil {
-				st.XtcpReady = true
-				st.XtcpOK = ProbeTCP(p.XtcpBind, 2*time.Second)
+				out[i].XtcpReady = true
 			}
 		}
-		out = append(out, st)
 	}
 	return out
 }
 
-// StcpRowText 单个连接 STCP 行的状态格。
+// StcpRowText 单个连接 STCP 行的状态格：只摆 API 事实（配置是否存在），不做死活判断。
 func (s PairState) StcpRowText() string {
 	if !s.StcpReady {
 		return i18n.T("× 未就绪", "× Not ready")
 	}
-	if s.StcpOK {
-		return i18n.T("● 可连接", "● Connected")
-	}
-	return i18n.T("○ 等待中", "○ Waiting")
+	return i18n.T("● 已配置", "● Configured")
 }
 
-// XtcpRowText 单个连接 XTCP 行的状态格。
+// XtcpRowText 单个连接 XTCP 行的状态格：只摆 API 事实（配置是否存在），不做死活判断。
+// 打洞探测走后台，结果只进状态栏文字。
 func (s PairState) XtcpRowText() string {
 	if !s.XtcpReady {
 		return i18n.T("× 未就绪", "× Not ready")
 	}
-	if s.XtcpOK {
-		return i18n.T("● 直连可用", "● P2P ready")
-	}
-	return i18n.T("○ 打洞中", "○ Punching")
+	return i18n.T("● 已配置", "● Configured")
 }
 
 // RowText 单个代理的状态格（受控端表格用）。
@@ -345,17 +340,49 @@ func StripANSI(s string) string {
 	return ansiRe.ReplaceAllString(s, "")
 }
 
-// ProbeTCP 实拨 addr（如 127.0.0.1:6001），通即 true。用于 XTCP 打洞结果判定。
-func ProbeTCP(addr string, timeout time.Duration) bool {
+// ProbeResult 隧道实拨结论：光 Dial 通不算数（frpc 本地监听一起就接得上），
+// 必须接通后保持才算隧道可用。
+type ProbeResult int
+
+const (
+	ProbeUnready ProbeResult = iota // 监听都没起（未配置/未登录/进程挂）
+	ProbeDead                       // 接通后秒关：隧道不通（对端不存在/密钥错/对端离线）
+	ProbeAlive                      // 接通并保持：隧道可用
+)
+
+// ProbeTunnel 实拨 addr（如 127.0.0.1:6001）：先 Dial，通了再读——
+// 秒关（EOF/重置）判隧道不通，一直保持（有数据或读超时）判可用。
+func ProbeTunnel(addr string, timeout time.Duration) ProbeResult {
 	if addr == "" {
-		return false
+		return ProbeUnready
 	}
 	c, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
+		return ProbeUnready
+	}
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(timeout))
+	var one [1]byte
+	n, err := c.Read(one[:])
+	if n > 0 || isTimeout(err) {
+		return ProbeAlive
+	}
+	return ProbeDead
+}
+
+func isTimeout(err error) bool {
+	if err == nil {
 		return false
 	}
-	_ = c.Close()
-	return true
+	if ne, ok := err.(net.Error); ok {
+		return ne.Timeout()
+	}
+	return false
+}
+
+// ProbeTCP 实拨 addr，隧道可用才 true。Alive 语义的布尔包装，供打洞循环等调用方。
+func ProbeTCP(addr string, timeout time.Duration) bool {
+	return ProbeTunnel(addr, timeout) == ProbeAlive
 }
 
 // ProbePairXtcp 实拨第 i 个连接的 XTCP 监听端口（无 XTCP 时返回 false）。
@@ -366,21 +393,29 @@ func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 	return ProbeTCP(m.Pairs[i].XtcpBind, timeout)
 }
 
-// Recommend 按各连接 XTCP 探测结果给出二选一建议：通则优先 P2P 端口，否则用 STCP 中转。
+// probeTimeout 单次隧道实拨的拨号+读取时限。死隧道秒关（实测约 10ms），
+// 活隧道会等满此时限；后台探测并发跑，单次建议最多阻塞这么久。
+const probeTimeout = 500 * time.Millisecond
+
+// Recommend 后台调用：逐个实拨 XTCP 并发探测，给出二选一建议文本。
+// 结果只进状态栏文字，不进表格。
 func (m *Manager) Recommend() string {
-	return RecommendFor(m.PairStates())
-}
-
-// pairStateLine 单个 visitor 监听点的状态行（ok 为实拨结果）。
-func pairStateLine(tag, name, addr string, ok bool) string {
-	if ok {
-		return fmt.Sprintf(i18n.T("%s %q 运行中，本地 %s 可连接", "%s %q running, %s reachable"), tag, name, addr)
+	states := m.PairStates()
+	var wg sync.WaitGroup
+	for i := range states {
+		if !states[i].XtcpReady {
+			continue
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if ProbeTunnel(states[i].XtcpBind, probeTimeout) == ProbeAlive {
+				states[i].XtcpOK = true
+			}
+		}(i)
 	}
-	return fmt.Sprintf(i18n.T("%s %q 已配置但本地 %s 暂不可连接", "%s %q configured but %s unreachable"), tag, name, addr)
-}
-
-func (m *Manager) summarizeBind(tag, name, addr string) string {
-	return pairStateLine(tag, name, addr, ProbeTCP(addr, 2*time.Second))
+	wg.Wait()
+	return RecommendFor(states)
 }
 
 func (m *Manager) loginText() string {

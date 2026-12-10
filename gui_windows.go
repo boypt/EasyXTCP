@@ -143,25 +143,36 @@ func runGui() {
 	var txtLog *ui.Edit
 	var lblStatus *ui.Static
 	var logLines []string
+	// 日志窗上限：最近 300 行（按行从旧往新丢），内存有界。
 
-	// 日志窗只读多行：累积保留最近 300 行，钉住末尾，不接受焦点（无光标）。
+	// appendLog 往日志窗追加一行（调用方保证在 UI 线程，已在 UiThread 内）。
+	appendLog := func(line string) {
+		logLines = append(logLines, line)
+		if len(logLines) > 300 {
+			logLines = logLines[len(logLines)-300:]
+		}
+		if txtLog.Hwnd() == 0 {
+			return
+		}
+		txtLog.SetText(strings.Join(logLines, "\r\n"))
+		txtLog.SetSelection(1<<30, 1<<30)
+		_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+	}
+
+	// 日志窗只读多行：累积保留最近 300 行（总量再卡 32KB），钉住末尾，
+	// 不接受焦点（无光标）。
 	// frpc 日志泵跑在工作线程，UI 更新经 UiThread 回到 UI 线程，并显式滚到底。
 	mgr.OnLog = func(line string) {
 		line = frpc.StripANSI(line)
+		wnd.UiThread(func() { appendLog(line) })
+	}
+	// setStatus 写状态栏并同步记一笔到日志窗（翻阅可追溯）；统一经 UiThread 回 UI 线程。
+	setStatus := func(s string) {
 		wnd.UiThread(func() {
-			logLines = append(logLines, line)
-			if len(logLines) > 300 {
-				logLines = logLines[len(logLines)-300:]
-			}
-			if txtLog.Hwnd() == 0 {
-				return
-			}
-			txtLog.SetText(strings.Join(logLines, "\r\n"))
-			txtLog.SetSelection(1<<30, 1<<30)
-			_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+			lblStatus.Hwnd().SetWindowText(i18n.T("状态: ", "Status: ") + s)
+			appendLog(i18n.T("[状态] ", "[Status] ") + s)
 		})
 	}
-	setStatus := func(s string) { lblStatus.Hwnd().SetWindowText(i18n.T("状态: ", "Status: ") + s) }
 
 	// 关闭窗口即停转发并退出：必须显式销毁窗口，
 	// 否则注册 WmClose 后 windigo 不再走 DefWindowProc，X 会点不动。
@@ -942,19 +953,17 @@ func runGui() {
 		if role == "visit" {
 			refreshVisitTable()
 			states := mgr.PairStates()
-			notReady, stcpOK, xtcpOK, xtcpTotal := 0, 0, 0, 0
+			notReady, stcpCfg, xtcpCfg, xtcpTotal := 0, 0, 0, 0
 			for _, st := range states {
 				if !st.StcpReady {
 					notReady++
 					continue
 				}
-				if st.StcpOK {
-					stcpOK++
-				}
+				stcpCfg++
 				if st.XtcpName != "" {
 					xtcpTotal++
-					if st.XtcpOK {
-						xtcpOK++
+					if st.XtcpReady {
+						xtcpCfg++
 					}
 				}
 			}
@@ -962,7 +971,7 @@ func runGui() {
 				setStatus(fmt.Sprintf(i18n.T("控制端：%d 个连接未就绪", "Client: %d connection(s) not ready"), notReady))
 				return
 			}
-			setStatus(fmt.Sprintf(i18n.T("控制端运行中：STCP %d/%d 可连接，XTCP %d/%d 可直连", "Client running: STCP %d/%d reachable, XTCP %d/%d direct"), stcpOK, len(states), xtcpOK, xtcpTotal))
+			setStatus(fmt.Sprintf(i18n.T("控制端运行中：STCP %d/%d 已配置，XTCP %d/%d 已配置", "Client running: STCP %d/%d configured, XTCP %d/%d configured"), stcpCfg, len(states), xtcpCfg, xtcpTotal))
 			return
 		}
 		refreshShareTable()

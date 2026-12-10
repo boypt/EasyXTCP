@@ -18,7 +18,7 @@ func init() {
 func TestEnglishStrings(t *testing.T) {
 	i18n.SetEnglish(true)
 	defer i18n.SetEnglish(false)
-	if got := (PairState{Name: "a", StcpReady: true, StcpOK: true, BindAddr: "x"}).StcpRowText(); got != "● Connected" {
+	if got := (PairState{Name: "a", StcpReady: true, BindAddr: "x"}).StcpRowText(); got != "● Configured" {
 		t.Fatalf("en stcp: %q", got)
 	}
 	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● Running" {
@@ -60,22 +60,6 @@ func TestLoginTracking(t *testing.T) {
 	}
 }
 
-func TestSummarizeBindCheck(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip("无本地监听条件")
-	}
-	defer ln.Close()
-	m := &Manager{}
-	m.loggedIn.Store(true)
-	if s := m.summarizeBind("STCP", "stcp_x_visitor", ln.Addr().String()); !strings.Contains(s, "可连接") {
-		t.Fatalf("端口监听中应报可连接：%s", s)
-	}
-	if s := m.summarizeBind("STCP", "stcp_x_visitor", "127.0.0.1:1"); !strings.Contains(s, "暂不可连接") {
-		t.Fatalf("端口无监听应报不可连接：%s", s)
-	}
-}
-
 func TestProbeTCP(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -90,6 +74,56 @@ func TestProbeTCP(t *testing.T) {
 	}
 	if ProbeTCP("", time.Second) {
 		t.Fatal("空地址应探测失败")
+	}
+}
+
+func TestProbeTunnelDead(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("无本地监听条件")
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close() // 接通秒关：模拟隧道不通（对端不存在）
+		}
+	}()
+	if got := ProbeTunnel(ln.Addr().String(), 2*time.Second); got != ProbeDead {
+		t.Fatalf("秒关的端口应判隧道不通，got %v", got)
+	}
+	if ProbeTCP(ln.Addr().String(), 2*time.Second) {
+		t.Fatal("秒关的端口 ProbeTCP 应为 false")
+	}
+}
+
+func TestProbeTunnelAliveWithData(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("无本地监听条件")
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("banner"))
+			c.Close()
+		}
+	}()
+	if got := ProbeTunnel(ln.Addr().String(), 2*time.Second); got != ProbeAlive {
+		t.Fatalf("有数据的端口应判可用，got %v", got)
+	}
+	if got := ProbeTunnel("", time.Second); got != ProbeUnready {
+		t.Fatalf("空地址应判未就绪，got %v", got)
+	}
+	if got := ProbeTunnel("127.0.0.1:1", time.Second); got != ProbeUnready {
+		t.Fatalf("无监听应判未就绪，got %v", got)
 	}
 }
 
@@ -142,24 +176,20 @@ func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 }
 
 func TestPairStates(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip("无本地监听条件")
-	}
-	defer ln.Close()
+	// 只校验 API 配置存在与否，不实拨（表格展示只用 Ready）。
 	m := testManagerWithWeb(t, []VisitorPair{
-		{Name: "stcp_aa_visitor", BindAddr: ln.Addr().String(), XtcpName: "xtcp_aa_visitor", XtcpBind: "127.0.0.1:1"},
-		{Name: "stcp_missing_visitor", BindAddr: "127.0.0.1:1"},
+		{Name: "stcp_aa_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_aa_visitor", XtcpBind: "127.0.0.1:6001"},
+		{Name: "stcp_missing_visitor", BindAddr: "127.0.0.1:6002"},
 	}, "stcp_aa_visitor", "xtcp_aa_visitor")
 	states := m.PairStates()
 	if len(states) != 2 {
 		t.Fatalf("expected 2 states: %+v", states)
 	}
-	if !states[0].StcpReady || !states[0].StcpOK {
-		t.Fatalf("pair0 stcp should be ready+ok: %+v", states[0])
+	if !states[0].StcpReady || !states[0].XtcpReady {
+		t.Fatalf("pair0 should be ready: %+v", states[0])
 	}
-	if !states[0].XtcpReady || states[0].XtcpOK {
-		t.Fatalf("pair0 xtcp config ok but port dead: %+v", states[0])
+	if states[0].StcpOK || states[0].XtcpOK {
+		t.Fatalf("PairStates must not probe (OK stays false): %+v", states[0])
 	}
 	if states[1].StcpReady {
 		t.Fatalf("missing visitor should not be ready: %+v", states[1])
@@ -167,20 +197,20 @@ func TestPairStates(t *testing.T) {
 }
 
 func TestPairStateRowText(t *testing.T) {
-	full := PairState{Name: "a", BindAddr: "x", StcpReady: true, StcpOK: true,
-		XtcpName: "xn", XtcpBind: "y", XtcpReady: true, XtcpOK: true}
-	if got := full.StcpRowText(); got != "● 可连接" {
+	full := PairState{Name: "a", BindAddr: "x", StcpReady: true,
+		XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
+	if got := full.StcpRowText(); got != "● 已配置" {
 		t.Fatalf("stcp: %q", got)
 	}
-	if got := full.XtcpRowText(); got != "● 直连可用" {
+	if got := full.XtcpRowText(); got != "● 已配置" {
 		t.Fatalf("xtcp: %q", got)
 	}
 	if got := (PairState{}).StcpRowText(); got != "× 未就绪" {
 		t.Fatalf("not ready: %q", got)
 	}
-	half := PairState{Name: "a", StcpReady: true, StcpOK: true, XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
-	if got := half.XtcpRowText(); got != "○ 打洞中" {
-		t.Fatalf("punching: %q", got)
+	half := PairState{Name: "a", StcpReady: true, XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
+	if got := half.XtcpRowText(); got != "● 已配置" {
+		t.Fatalf("xtcp configured: %q", got)
 	}
 	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● 运行中" {
 		t.Fatalf("proxy running: %q", got)

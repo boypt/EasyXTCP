@@ -98,15 +98,12 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
-// dashCell 监听点状态格：● 可连接 / ○ 等待中 / × 未就绪。
-func dashCell(ready, ok bool, addr string) string {
+// dashCell 监听点状态格：● 已配置 / × 未就绪（只摆 API 事实，不做死活判断）。
+func dashCell(ready bool, addr string) string {
 	if !ready {
 		return i18n.T("× 未就绪", "× Not ready")
 	}
-	if ok {
-		return "● " + addr
-	}
-	return i18n.T("○ ", "○ ") + addr + i18n.T(" 等待中", " waiting")
+	return "● " + addr
 }
 
 func (d *dashModel) refresh() {
@@ -116,19 +113,17 @@ func (d *dashModel) refresh() {
 		for _, s := range states {
 			xtcp := "—"
 			if s.XtcpName != "" {
-				xtcp = dashCell(s.XtcpReady, s.XtcpOK, s.XtcpBind)
+				xtcp = dashCell(s.XtcpReady, s.XtcpBind)
 			}
-			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.StcpOK, s.BindAddr), xtcp})
+			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.BindAddr), xtcp})
 		}
 		d.tbl.SetRows(rows)
-		d.note = frpc.RecommendFor(states)
-		d.noteOK = true
-		for _, s := range states {
-			if s.XtcpBind != "" && !s.XtcpOK {
-				d.noteOK = false
-				break
-			}
+		login := i18n.T("未登录", "Not logged in")
+		if d.m.LoggedIn() {
+			login = i18n.T("已登录", "Logged in")
 		}
+		d.note = fmt.Sprintf(i18n.T("共 %d 个连接，%s", "%d connection(s), %s"), len(states), login)
+		d.noteOK = true
 		d.err = ""
 		return
 	}

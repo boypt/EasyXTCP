@@ -80,8 +80,9 @@ make test vet        # 单测 / 静态检查
     注意 windigo 同一消息只执行最后注册的 handler（`stop here`），`WmShowWindow` 全程序只注册一次，
     首次显示块（含表头初始化+Win7 钳位+无配置弹窗）统一放在列定义之后。
     排查 Windows 崩溃可用带控制台构建（去掉 `-H=windowsgui`）看 panic 堆栈。
-15. 日志窗：只读多行 Edit（去 `WS_TABSTOP` + `EnSetFocus` 弹回主窗口，故无光标），`OnLog` 累积
-    最近 300 行 `\r\n` 连接并 `SetSelection(大值,大值)` 钉住末尾；frpc 子进程 Windows 下
+15. 日志窗：只读多行 Edit（去 `WS_TABSTOP` + `EnSetFocus` 弹回主窗口，故无光标），`appendLog` 累积
+    最近 300 行（按行从旧往新丢，内存有界），`\r\n` 连接并 `SetSelection(大值,大值)` 钉住末尾；
+    状态栏每次变更同步记一笔 `[状态]` 进日志窗（翻阅可追溯）；frpc 子进程 Windows 下
     `SysProcAttr{HideWindow:true}` 后台跑（`internal/frpc/hidewindow_*.go`，Linux 为空实现）。
     frpc 日志颜色码：生成配置里写 `log.disablePrintColor = true` 从源头关闭（已实测 0.72 有效），
     GUI 侧 `frpc.StripANSI` 再滤一遍防杂牌二进制。
