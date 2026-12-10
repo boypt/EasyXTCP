@@ -227,9 +227,22 @@ func cmdVisit(args []string) {
 	p2pHost, p2pPort := bindHost, bindPort+1
 	if *p2pBind != "" {
 		p2pHost, p2pPort = splitHostPort(*p2pBind)
-	} else if !isPortFree(bindHost, bindPort+1) {
-		free := defaultP2PBind(bindHost, bindPort)
-		p2pHost, p2pPort = splitHostPort(free)
+	}
+	// Auto-increment allocation (same idea as the GUI): take the first free
+	// port at or after each cursor, so occupied binds are skipped instead of
+	// failing later at frpc startup. Cursors advance past each assigned block,
+	// preserving the +1 STCP/XTCP pairing and +2 per-connection rhythm.
+	usedBinds := map[string]bool{}
+	takeFreePort := func(host string, start int) (string, int) {
+		for p := start; p <= 65535; p++ {
+			key := net.JoinHostPort(host, strconv.Itoa(p))
+			if !usedBinds[key] && isPortFree(host, p) {
+				usedBinds[key] = true
+				return key, p
+			}
+		}
+		fatal(errors.New(i18n.T("No free ports available from the start port")))
+		return "", 0 // unreachable
 	}
 	srv := loadServer()
 	// The share code carries its own frps address/port; if it differs from server.toml, trust the share code (same frps instance).
@@ -239,19 +252,23 @@ func cmdVisit(args []string) {
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
 	visitEntries := make([]config.VisitEntry, 0, len(entries))
 	pairs := make([]frpc.VisitorPair, 0, len(entries))
+	stcpCursor, xtcpCursor := bindPort, p2pPort
 	for i, e := range entries {
-		stcpPort := bindPort + 2*i
-		stcpBind := net.JoinHostPort(bindHost, strconv.Itoa(stcpPort))
+		stcpBind, stcpPort := takeFreePort(bindHost, stcpCursor)
 		stcpVisitor := e.Name + "_visitor"
 		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, SecretKey: e.Key,
 			BindAddr: bindHost, StcpPort: stcpPort}
-		xBind := ""
+		xBind, xPort := "", 0
 		if e.XName != "" {
-			xPort := p2pPort + 2*i
-			xBind = net.JoinHostPort(p2pHost, strconv.Itoa(xPort))
+			xBind, xPort = takeFreePort(p2pHost, xtcpCursor)
 			ve.XtcpVisitor = e.XName + "_visitor"
 			ve.XtcpServer = e.XName
 			ve.XtcpAddr, ve.XtcpPort = p2pHost, xPort
+			xtcpCursor = xPort + 1
+		}
+		stcpCursor = stcpPort + 1
+		if xPort+1 > stcpCursor {
+			stcpCursor = xPort + 1
 		}
 		visitEntries = append(visitEntries, ve)
 		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
@@ -382,19 +399,6 @@ func probeAndRecommend(m *frpc.Manager) {
 		}
 	}
 	fmt.Println(styleProbe.Render(i18n.T("[Probe] ") + m.Recommend()))
-}
-
-// defaultP2PBind defaults to bind port+1; if that is taken, find another free port.
-func defaultP2PBind(host string, port int) string {
-	if isPortFree(host, port+1) {
-		return net.JoinHostPort(host, strconv.Itoa(port+1))
-	}
-	l, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
-	if err != nil {
-		return net.JoinHostPort(host, strconv.Itoa(port+1))
-	}
-	defer l.Close()
-	return l.Addr().String()
 }
 
 func isPortFree(host string, port int) bool {
