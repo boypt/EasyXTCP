@@ -478,6 +478,27 @@ func runGui() {
 	}
 	sharePage.On().WmCtlColorStatic(tintStatic)
 	visitPage.On().WmCtlColorStatic(tintStatic)
+	// Tab switches otherwise accumulate ghosts: transparent groupbox interiors are
+	// never erased (parent FillRect skips child rects), so hidden-page pixels persist
+	// under the newly shown page. Force a full erase+repaint of both pages on every
+	// switch; each transparent child erases via WmCtlColorStatic's opaque brush.
+	tabs.On().TcnSelChange(func() {
+		for _, pg := range []*ui.Control{sharePage, visitPage} {
+			if pg.Hwnd() == 0 {
+				continue
+			}
+			var invalidateTree func(h win.HWND)
+			invalidateTree = func(h win.HWND) {
+				for _, ch := range h.EnumChildWindows() {
+					_ = ch.InvalidateRect(nil, true)
+					invalidateTree(ch)
+				}
+			}
+			_ = pg.Hwnd().InvalidateRect(nil, true)
+			invalidateTree(pg.Hwnd())
+			_ = pg.Hwnd().UpdateWindow()
+		}
+	})
 	setLevel := func(v int32) {
 		if statusLevel.Swap(v) == v {
 			return
