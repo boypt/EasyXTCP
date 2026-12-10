@@ -181,30 +181,6 @@ func runGui() {
 		wnd.Hwnd().SetWindowText(mainTitle(srv, srvPath))
 	}
 
-	// 首次显示时自动弹出服务器配置框（无初始 server.toml 时）。
-	// 主窗口 HWND 此时已有效，Modal 可以正常挂靠；独立引导窗口已删除。
-	shownOnce := false
-	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
-		if !p.IsBeingShown() {
-			return
-		}
-		if !shownOnce {
-			shownOnce = true
-			// Win7 兜底：Center 的居中经 Monitor 取显示器工作区，个别机器取不到时
-			// 会算出负坐标，窗口飞出屏幕（左上角只露一角）；先钳回主屏再弹配置框。
-			ensureMainVisible(wnd.Hwnd())
-		}
-		if !needSetup {
-			return
-		}
-		needSetup = false
-		win.HWND(0).MessageBox(i18n.T("未找到 server.toml，请先配置 frps 服务器信息。", "server.toml not found. Please configure the frps server first."), i18n.T("xfrp 首次配置", "xfrp Setup"), co.MB_ICONINFORMATION)
-		if openServerConfigEditor(wnd, &srv, &srvPath) {
-			setTitle()
-			setStatus(i18n.T("服务器配置已保存到 ", "Server config saved to ") + srvPath)
-		}
-	})
-
 	// ===== Tab 分页：受控端 / 控制端 =====
 	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("受控端", "Host"), i18n.T("控制端", "Client")))
 	sharePage := tabs.Item(0).Child()
@@ -228,7 +204,7 @@ func runGui() {
 	// 不要在 RunAsMain 之前调 AddCol/AddItem。
 	destColsAdded := false
 	ensureDestCols := func() {
-		if destColsAdded {
+		if destColsAdded || lvDests.Hwnd() == 0 {
 			return
 		}
 		lvDests.AddCol(i18n.T("目标", "Target"), 200)
@@ -292,10 +268,10 @@ func runGui() {
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
-	// 列延迟到首次添加时建，原因见 lvDests 处注释。
+	// 列在窗口首次显示时建（HWND 已有效），添加按钮处的 ensure 调用保留作兜底。
 	visitColsAdded := false
 	ensureVisitCols := func() {
-		if visitColsAdded {
+		if visitColsAdded || lvVisits.Hwnd() == 0 {
 			return
 		}
 		lvVisits.AddCol(i18n.T("连接", "Name"), 160)
@@ -304,6 +280,33 @@ func runGui() {
 		lvVisits.AddCol(i18n.T("状态", "Status"), 140)
 		visitColsAdded = true
 	}
+
+	// 首次显示时初始化两表表头（此时各控件 HWND 已有效，空表也有列头），
+	// 并自动弹出服务器配置框（无初始 server.toml 时）。
+	// 注意 windigo 同一消息只执行最后注册的 handler，此 WmShowWindow 只注册一次。
+	shownOnce := false
+	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
+		if !p.IsBeingShown() {
+			return
+		}
+		if !shownOnce {
+			shownOnce = true
+			ensureDestCols()
+			ensureVisitCols()
+			// Win7 兜底：Center 的居中经 Monitor 取显示器工作区，个别机器取不到时
+			// 会算出负坐标，窗口飞出屏幕（左上角只露一角）；先钳回主屏再弹配置框。
+			ensureMainVisible(wnd.Hwnd())
+		}
+		if !needSetup {
+			return
+		}
+		needSetup = false
+		win.HWND(0).MessageBox(i18n.T("未找到 server.toml，请先配置 frps 服务器信息。", "server.toml not found. Please configure the frps server first."), i18n.T("xfrp 首次配置", "xfrp Setup"), co.MB_ICONINFORMATION)
+		if openServerConfigEditor(wnd, &srv, &srvPath) {
+			setTitle()
+			setStatus(i18n.T("服务器配置已保存到 ", "Server config saved to ") + srvPath)
+		}
+	})
 
 	// rebuildVisitList 按连接重建控制端表（一连接两行：STCP/XTCP）。
 	rebuildVisitList := func() {
