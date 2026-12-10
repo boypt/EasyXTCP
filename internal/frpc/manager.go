@@ -40,6 +40,10 @@ type Manager struct {
 	// Set in visitor mode (controlling side, multiple connections allowed), used for status queries
 	// (frp's /api/status only returns proxies).
 	Pairs []VisitorPair
+	// TargetOf maps runtime proxy/visitor names to the peer target display
+	// (host:port); status tables show targets instead of generated names.
+	// Missing entries fall back to the name itself, so nil is fine.
+	TargetOf map[string]string
 
 	cmd   *exec.Cmd
 	OnLog func(line string)

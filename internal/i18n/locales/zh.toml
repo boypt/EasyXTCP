@@ -241,9 +241,6 @@ other = "NAT 检测未完成，仍尝试双协议（"
 ["NAT type not recognized (output: %s)"]
 other = "未识别出 NAT 类型（输出：%s）"
 
-["Name"]
-other = "名称"
-
 ["New key, share code updated"]
 other = "新密钥，分享码已更新"
 

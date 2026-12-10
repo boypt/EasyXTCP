@@ -81,6 +81,7 @@ func cmdShare(args []string) {
 
 	sd := make([]config.ShareDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
+	targetOf := make(map[string]string, 2*len(dests))
 	allReused := true
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
@@ -96,6 +97,10 @@ func cmdShare(args []string) {
 		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret, Target: d.String()})
+		targetOf[stcpName] = d.String()
+		if xtcpName != "" {
+			targetOf[xtcpName] = d.String()
+		}
 		xtcpShow := xtcpName
 		if xtcpShow == "" {
 			xtcpShow = i18n.T("disabled")
@@ -125,7 +130,7 @@ func cmdShare(args []string) {
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
-	runFrpcLoop(confPath, web, nil, *debug)
+	runFrpcLoop(confPath, web, nil, *debug, targetOf)
 }
 
 // targetAddr is one share target on the host side.
@@ -224,6 +229,14 @@ func cmdVisit(args []string) {
 		}
 		fmt.Println()
 	}
+	targetOfVisit := make(map[string]string, 2*len(visitEntries))
+	for i, ve := range visitEntries {
+		disp := entries[i].Display()
+		targetOfVisit[ve.StcpVisitor] = disp
+		if ve.XtcpVisitor != "" {
+			targetOfVisit[ve.XtcpVisitor] = disp
+		}
+	}
 	toml := config.FrpcTomlVisitMulti(srv, visitEntries, web)
 	confPath := "frpc-visitor.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
@@ -232,7 +245,7 @@ func cmdVisit(args []string) {
 	fmt.Println(styleTitle.Render(i18n.T("=== Client config ready ===")))
 	fmt.Println(i18n.T("frpc config:"), confPath)
 	fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
-	runFrpcLoop(confPath, web, pairs, *debug)
+	runFrpcLoop(confPath, web, pairs, *debug, targetOfVisit)
 }
 
 // checkNAT uses frpc's nathole discover to judge whether the local machine is suitable for punching.
@@ -262,12 +275,14 @@ func checkNAT(srv config.ServerConf) (bool, string) {
 }
 
 // runFrpcLoop starts frpc and polls the webServer API to reflect connection status; Ctrl+C exits.
+// targets maps runtime proxy/visitor names to peer target displays for status tables.
 // pairs is passed only on the client side: frp has no visitor runtime status API,
 // so Manager instead judges by "visitor config exists + local listen port connectable + login state from logs" (one by one for multiple connections).
 // After each login it probes punching and gives a P2P/relay pick-one recommendation.
-func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool) {
+func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool, targets map[string]string) {
 	m := &frpc.Manager{
 		ConfPath: confPath,
+		TargetOf: targets,
 		WebAddr:  "127.0.0.1:" + strconv.Itoa(web.Port),
 		WebUser:  web.User,
 		WebPass:  web.Password,

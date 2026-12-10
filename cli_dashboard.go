@@ -59,7 +59,7 @@ func newDashModel(m *frpc.Manager) dashModel {
 		}
 	} else {
 		cols = []table.Column{
-			{Title: i18n.T("Name"), Width: 24},
+			{Title: i18n.T("Target"), Width: 24},
 			{Title: i18n.T("Type"), Width: 8},
 			{Title: i18n.T("Status"), Width: 40},
 		}
@@ -97,6 +97,15 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
+// showName prefers the peer target display for a runtime proxy/visitor name,
+// falling back to the name itself when the map has no entry (nil map safe).
+func (d dashModel) showName(n string) string {
+	if t, ok := d.m.TargetOf[n]; ok && t != "" {
+		return t
+	}
+	return n
+}
+
 // dashCell is a listen-point status cell: ● configured / × error / × not ready (config + log errors, no actual dialing).
 func dashCell(ready bool, addr, err string) string {
 	if !ready {
@@ -117,7 +126,7 @@ func (d *dashModel) refresh() {
 			if s.XtcpName != "" {
 				xtcp = dashCell(s.XtcpReady, s.XtcpBind, s.XtcpErr)
 			}
-			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
+			rows = append(rows, table.Row{d.showName(s.Name), dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("Not logged in")
@@ -149,7 +158,7 @@ func (d *dashModel) refresh() {
 		if p.Err != "" {
 			st += "（" + p.Err + "）"
 		}
-		rows = append(rows, table.Row{p.Name, p.Type, st})
+		rows = append(rows, table.Row{d.showName(p.Name), p.Type, st})
 	}
 	d.tbl.SetRows(rows)
 	login := i18n.T("Not logged in")
