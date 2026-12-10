@@ -301,9 +301,6 @@ other = "每 5 秒刷新 · q 退出"
 ["STCP %q configured, local %s"]
 other = "STCP %q 已配置，本地 %s"
 
-["STCP relay"]
-other = "STCP 中转"
-
 ["STCP relay: "]
 other = "STCP 中转监听："
 
@@ -447,9 +444,6 @@ other = "未知: "
 
 ["User"]
 other = "用户"
-
-["XTCP direct"]
-other = "XTCP 直连"
 
 ["XTCP direct: "]
 other = "XTCP 直连监听："

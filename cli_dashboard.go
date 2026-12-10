@@ -54,9 +54,9 @@ func newDashModel(m *frpc.Manager) dashModel {
 	if ctrl {
 		cols = []table.Column{
 			{Title: i18n.T("Target"), Width: 22},
+			{Title: i18n.T("Proto"), Width: 8},
 			{Title: i18n.T("Listen"), Width: 22},
-			{Title: i18n.T("STCP relay"), Width: 32},
-			{Title: i18n.T("XTCP direct"), Width: 32},
+			{Title: i18n.T("Status"), Width: 32},
 		}
 	} else {
 		cols = []table.Column{
@@ -107,27 +107,31 @@ func (d dashModel) showName(n string) string {
 	return n
 }
 
-// dashCell is a listen-point status cell: ● configured / × error / × not ready (config + log errors, no actual dialing).
-func dashCell(ready bool, addr, err string) string {
+// stateCell is a per-protocol status cell: configured / error / not ready.
+// The listen address lives in its own column, so unlike the old dashCell this
+// carries no address (config + log errors, no actual dialing).
+func stateCell(ready bool, err string) string {
 	if !ready {
-		return i18n.T("× Not ready")
+		return i18n.T("\u00d7 Not ready")
 	}
 	if err != "" {
-		return i18n.T("× ") + err
+		return "\u00d7 " + err
 	}
-	return "● " + addr
+	return i18n.T("\u25cf Configured")
 }
 
 func (d *dashModel) refresh() {
 	if d.ctrl {
 		states := d.m.PairStates()
-		rows := make([]table.Row, 0, len(states))
+		rows := make([]table.Row, 0, 2*len(states))
 		for _, s := range states {
-			xtcp := "—"
+			target := d.showName(s.Name)
+			rows = append(rows, table.Row{target, "STCP", s.BindAddr, stateCell(s.StcpReady, s.StcpErr)})
+			xBind, xState := "\u2014", "\u2014"
 			if s.XtcpName != "" {
-				xtcp = dashCell(s.XtcpReady, s.XtcpBind, s.XtcpErr)
+				xBind, xState = s.XtcpBind, stateCell(s.XtcpReady, s.XtcpErr)
 			}
-			rows = append(rows, table.Row{d.showName(s.Name), s.BindAddr, dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
+			rows = append(rows, table.Row{target, "XTCP", xBind, xState})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("Not logged in")
