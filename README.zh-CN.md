@@ -48,7 +48,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 ## 使用
 
 ```bash
-# 受控端（多目标用逗号分隔，共用一段分享码）
+# 受控端（多目标用逗号分隔，共用一段分享码；`host` 是 `share` 的别名）
 ./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # 同目标 24 小时内重分享会沿用密钥、分享码不变（控制端不用换码）；
@@ -66,7 +66,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # 终端下默认进入 Bubble Tea 仪表盘：按目标分行（名称/类型/状态，或 STCP/XTCP 监听），
 # 每 5 秒原地刷新，q 退出；--debug 或管道重定向时退回逐行 [状态] 输出
 
-# 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
+# 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口；`client` 是 `visit` 的别名）
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 
 # 交互式（Linux 无参数）
