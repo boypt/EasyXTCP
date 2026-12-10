@@ -654,3 +654,6 @@ other = "停止(&O)"
 
 ["Server: "]
 other = "服务器："
+
+["Delete all"]
+other = "删除全部"

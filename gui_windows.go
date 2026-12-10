@@ -1157,6 +1157,22 @@ func runGui() {
 		syncServerLink()
 		setStatus(i18n.Tf("Deleted %d, %d remaining", len(drop), len(visits)))
 	}
+	// Delete all = select all + delete selected: reuses the hot-reload/rollback
+	// paths of delShare/delVisit verbatim (menu grays the item on empty lists).
+	delAllShare := func() {
+		if len(dests) == 0 {
+			return
+		}
+		lvDests.SelectAllItems(true)
+		delShare()
+	}
+	delAllVisit := func() {
+		if len(visits) == 0 {
+			return
+		}
+		lvVisits.SelectAllItems(true)
+		delVisit()
+	}
 	// ===== ListView right-click menus (C2) =====
 	// Built fresh per click with win.CreatePopupMenu + TPM_RETURNCMD, so no WM_COMMAND
 	// routing or control-ID allocation is needed (windigo's showContextMenu path would
@@ -1215,13 +1231,16 @@ func runGui() {
 		switch popup([]popupItem{
 			{1, i18n.T("Copy share code"), strings.TrimSpace(txtShareCode.Text()) != ""},
 			{2, i18n.T("Delete selected"), hasSel},
-			{3, i18n.T("Select all"), lvDests.ItemCount() > 0},
+			{3, i18n.T("Delete all"), len(dests) > 0},
+			{4, i18n.T("Select all"), lvDests.ItemCount() > 0},
 		}) {
 		case 1:
 			copyText(txtShareCode.Text(), i18n.T("Share code"))
 		case 2:
 			delShare()
 		case 3:
+			delAllShare()
+		case 4:
 			lvDests.SelectAllItems(true)
 		}
 	})
@@ -1237,13 +1256,16 @@ func runGui() {
 		switch popup([]popupItem{
 			{1, i18n.T("Copy connection info"), strings.TrimSpace(txtVisitMap.Text()) != ""},
 			{2, i18n.T("Delete selected"), hasSel},
-			{3, i18n.T("Select all"), lvVisits.ItemCount() > 0},
+			{3, i18n.T("Delete all"), len(visits) > 0},
+			{4, i18n.T("Select all"), lvVisits.ItemCount() > 0},
 		}) {
 		case 1:
 			copyText(txtVisitMap.Text(), i18n.T("Connection info"))
 		case 2:
 			delVisit()
 		case 3:
+			delAllVisit()
+		case 4:
 			lvVisits.SelectAllItems(true)
 		}
 	})
