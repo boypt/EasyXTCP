@@ -277,12 +277,19 @@ func runGui() {
 		lv.Col(last).SetWidth(w)
 	}
 
+	// Protocol icons (shell icons, zero resource cost): STCP/XTCP rows get distinct 16px icons.
+	// imagelist is created on first SetIcon16 and reused via the ListView's icon cache; rebuilds re-apply.
+	iconStcp := ui.IcoExt("dll")
+	iconXtcp := ui.IcoExt("exe")
 	// rebuildShareList rebuilds the Host table from the targets (two rows per target: STCP/XTCP).
 	rebuildShareList := func() {
+		if lvDests.Hwnd() == 0 {
+			return
+		}
 		lvDests.DeleteAllItems()
 		for _, d := range dests {
-			lvDests.AddItem(d.target, "STCP", d.stcp, "—")
-			lvDests.AddItem(d.target, "XTCP", d.xtcp, "—")
+			lvDests.AddItem(d.target, "STCP", d.stcp, "—").SetIcon16(iconStcp)
+			lvDests.AddItem(d.target, "XTCP", d.xtcp, "—").SetIcon16(iconXtcp)
 		}
 		fitLastCol(lvDests, 3)
 	}
@@ -391,10 +398,13 @@ func runGui() {
 
 	// rebuildVisitList rebuilds the Client table from the connections (two rows per connection: STCP/XTCP).
 	rebuildVisitList := func() {
+		if lvVisits.Hwnd() == 0 {
+			return
+		}
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("Pending"))
-			lvVisits.AddItem(userShow(v.user), v.display(), "XTCP", v.xtcpBind, i18n.T("Pending"))
+			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("Pending")).SetIcon16(iconStcp)
+			lvVisits.AddItem(userShow(v.user), v.display(), "XTCP", v.xtcpBind, i18n.T("Pending")).SetIcon16(iconXtcp)
 		}
 		fitLastCol(lvVisits, 4)
 	}
@@ -608,8 +618,8 @@ func runGui() {
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
-		lvDests.AddItem(target, "STCP", stcp, "—")
-		lvDests.AddItem(target, "XTCP", xtcp, "—")
+		lvDests.AddItem(target, "STCP", stcp, "—").SetIcon16(iconStcp)
+		lvDests.AddItem(target, "XTCP", xtcp, "—").SetIcon16(iconXtcp)
 		fitLastCol(lvDests, 3)
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
@@ -854,13 +864,13 @@ func runGui() {
 			if hotVisit {
 				continue
 			}
-			lvVisits.AddItem(userShow(info.User), p.d.Display(), "STCP", p.stcpBind, i18n.T("Pending"))
+			lvVisits.AddItem(userShow(info.User), p.d.Display(), "STCP", p.stcpBind, i18n.T("Pending")).SetIcon16(iconStcp)
 			// STCP-only connections also take an XTCP row (content is —), keeping "two rows per connection" so row indices line up.
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("Pending")
 			}
-			lvVisits.AddItem(userShow(info.User), p.d.Display(), "XTCP", xShow, xState)
+			lvVisits.AddItem(userShow(info.User), p.d.Display(), "XTCP", xShow, xState).SetIcon16(iconXtcp)
 		}
 		fitLastCol(lvVisits, 4)
 		txtCode.SetText("")
