@@ -360,6 +360,8 @@ func runGui() {
 		if lvDests.Hwnd() == 0 {
 			return
 		}
+		lvDests.SetRedraw(false)
+		defer lvDests.SetRedraw(true)
 		lvDests.DeleteAllItems()
 		for _, d := range dests {
 			lvDests.AddItem(d.target, "STCP", d.stcp, "—").SetIcon16(iconStcp)
@@ -517,6 +519,8 @@ func runGui() {
 		if lvVisits.Hwnd() == 0 {
 			return
 		}
+		lvVisits.SetRedraw(false)
+		defer lvVisits.SetRedraw(true)
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
 			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("Pending")).SetIcon16(iconStcp)
