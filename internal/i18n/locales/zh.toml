@@ -652,3 +652,12 @@ other = "服务器配置(&F)"
 
 ["St&op"]
 other = "停止(&O)"
+
+["Connection"]
+other = "连接"
+
+["Connections"]
+other = "连接列表"
+
+["Targets"]
+other = "目标列表"
