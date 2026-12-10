@@ -137,6 +137,7 @@ func runGui() {
 	mgr := &frpc.Manager{}
 	var closed atomic.Bool
 	var statusLevel atomic.Int32 // 0=default, 1=running(green), 2=error(red): tab-label tint only, background untouched
+	var probeBarCount atomic.Int32 // active XTCP probers; bar shows while > 0
 	var role string // "" | "share" | "visit": one frpc process runs only one role at a time
 	var dests []guiShareDest
 	var visits []guiVisitEntry
@@ -147,6 +148,7 @@ func runGui() {
 	var txtLog *ui.Edit
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
+	var pbProbe *ui.ProgressBar
 	var sbar *ui.StatusBar
 	var logLines []string
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
@@ -552,6 +554,11 @@ func runGui() {
 	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Links")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(100)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
+	// D3: XTCP probing progress (marquee while probers run, hidden otherwise).
+	// Created without WS_VISIBLE; shown/hidden from probeVisitPairs via UiThread.
+	pbProbe = ui.NewProgressBar(visitPage, ui.OptsProgressBar().
+		Position(ui.Dpi(20, 338)).Size(ui.DpiX(570), ui.DpiY(14)).
+		WndStyle(co.WS_CHILD))
 	txtVisitMap = ui.NewEdit(visitPage, ui.OptsEdit().
 		Position(ui.Dpi(20, 270)).Width(ui.DpiX(570)).Height(ui.DpiY(58)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
@@ -645,6 +652,9 @@ func runGui() {
 
 	// probeVisitPairs probes XTCP hole punching one by one in the background (n entries from base); conclusions only go to the status bar + table.
 	probeVisitPairs := func(base, n int) {
+		if n <= 0 {
+			return
+		}
 		if !mgr.WaitLogin(15 * time.Second) {
 			if closed.Load() {
 				return
@@ -652,6 +662,26 @@ func runGui() {
 			setStatus(i18n.T("frpc not logged in. XTCP probing deferred; use STCP relay for now."))
 			return
 		}
+		// D3: show the marquee bar while at least one prober runs (refcounted:
+		// a hot-add probe may overlap the connect-time probe). All UI touches via UiThread.
+		if probeBarCount.Add(1) == 1 {
+			wnd.UiThread(func() {
+				if pbProbe.Hwnd() != 0 {
+					pbProbe.SetMarquee(true)
+					pbProbe.Hwnd().ShowWindow(co.SW_SHOW)
+				}
+			})
+		}
+		defer func() {
+			if probeBarCount.Add(-1) == 0 {
+				wnd.UiThread(func() {
+					if pbProbe.Hwnd() != 0 {
+						pbProbe.SetMarquee(false)
+						pbProbe.Hwnd().ShowWindow(co.SW_HIDE)
+					}
+				})
+			}
+		}()
 		var wg sync.WaitGroup
 		for i := base; i < base+n; i++ {
 			wg.Add(1)
