@@ -467,9 +467,9 @@ func runGui() {
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		Column(i18n.T("User"), ui.DpiX(100)).
 		Column(i18n.T("Name"), ui.DpiX(140)).
-		Column(i18n.T("Proto"), ui.DpiX(60)).
-		Column(i18n.T("Listen"), ui.DpiX(170)).
-		Column(i18n.T("Status"), ui.DpiX(100)).
+		Column(i18n.T("Proto"), ui.DpiX(50)).
+		Column(i18n.T("Listen"), ui.DpiX(130)).
+		Column(i18n.T("Status"), ui.DpiX(150)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
