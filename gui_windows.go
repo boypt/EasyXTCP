@@ -188,10 +188,13 @@ func runGui() {
 		mgr.Stop()
 		mgr.Pairs = nil
 		role = ""
-		for _, lv := range []*ui.ListView{lvDests, lvVisits} {
-			if lv != nil && lv.Hwnd() != 0 {
-				for i := 0; i < lv.ItemCount(); i++ {
-					lv.Item(i).SetText(3, "—")
+		for _, lv := range []struct {
+			lv        *ui.ListView
+			statusCol int
+		}{{lvDests, 3}, {lvVisits, 4}} {
+			if lv.lv != nil && lv.lv.Hwnd() != 0 {
+				for i := 0; i < lv.lv.ItemCount(); i++ {
+					lv.lv.Item(i).SetText(lv.statusCol, "—")
 				}
 			}
 		}
@@ -295,11 +298,11 @@ func runGui() {
 		if visitColsAdded || lvVisits.Hwnd() == 0 {
 			return
 		}
+		lvVisits.AddCol(i18n.T("用户", "User"), 100)
 		lvVisits.AddCol(i18n.T("连接", "Name"), 140)
 		lvVisits.AddCol(i18n.T("协议", "Proto"), 60)
 		lvVisits.AddCol(i18n.T("本地监听", "Listen"), 170)
 		lvVisits.AddCol(i18n.T("状态", "Status"), 100)
-		lvVisits.AddCol(i18n.T("用户", "User"), 100)
 		visitColsAdded = true
 	}
 
@@ -334,8 +337,8 @@ func runGui() {
 	rebuildVisitList := func() {
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(v.display(), "STCP", v.stcpBind, i18n.T("待连接", "Pending"), userShow(v.user))
-			lvVisits.AddItem(v.display(), "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"), userShow(v.user))
+			lvVisits.AddItem(userShow(v.user), v.display(), "STCP", v.stcpBind, i18n.T("待连接", "Pending"))
+			lvVisits.AddItem(userShow(v.user), v.display(), "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"))
 		}
 	}
 
@@ -347,14 +350,14 @@ func runGui() {
 		states := mgr.PairStates()
 		for i, st := range states {
 			if 2*i < lvVisits.ItemCount() {
-				lvVisits.Item(2*i).SetText(3, st.StcpRowText())
+				lvVisits.Item(2*i).SetText(4, st.StcpRowText())
 			}
 			if 2*i+1 < lvVisits.ItemCount() {
 				xState := "—"
 				if st.XtcpName != "" {
 					xState = st.XtcpRowText()
 				}
-				lvVisits.Item(2*i+1).SetText(3, xState)
+				lvVisits.Item(2*i+1).SetText(4, xState)
 			}
 		}
 	}
@@ -777,13 +780,13 @@ func runGui() {
 			if hotVisit {
 				continue
 			}
-			lvVisits.AddItem(p.d.Display(), "STCP", p.stcpBind, i18n.T("待连接", "Pending"), userShow(info.User))
+			lvVisits.AddItem(userShow(info.User), p.d.Display(), "STCP", p.stcpBind, i18n.T("待连接", "Pending"))
 			// STCP-only 连接也占一行 XTCP 位（内容为 —），保持“一连接两行”，行号才对得上。
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("待连接", "Pending")
 			}
-			lvVisits.AddItem(p.d.Display(), "XTCP", xShow, xState, userShow(info.User))
+			lvVisits.AddItem(userShow(info.User), p.d.Display(), "XTCP", xShow, xState)
 		}
 		txtCode.SetText("")
 		if hotVisit {
