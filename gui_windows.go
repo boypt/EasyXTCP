@@ -327,11 +327,11 @@ func runGui() {
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Target address")).Position(ui.Dpi(20, 22)))
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(260, 22)))
-	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(300, 20)).Width(ui.DpiX(50)).Text("3389"))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(258, 22)))
+	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(294, 20)).Width(ui.DpiX(60)).Text("3389"))
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
-	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(350, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
 	attachPortSpinner(upTargetPort, txtTargetPort)
 	// Add + Start share the input row (add feeds the table, toggle runs it).
 	// Wired below. Positioned clear of the full-width toolbar strip below.
