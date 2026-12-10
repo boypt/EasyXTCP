@@ -75,6 +75,9 @@ make test vet        # 单测 / 静态检查
     `SysProcAttr{HideWindow:true}` 后台跑（`internal/frpc/hidewindow_*.go`，Linux 为空实现）。
     frpc 日志颜色码：生成配置里写 `log.disablePrintColor = true` 从源头关闭（已实测 0.72 有效），
     GUI 侧 `frpc.StripANSI` 再滤一遍防杂牌二进制。
+    frpc 的 http 中间件对每次 API 访问打两行（`http request/response [/api/...]`），我们每 5 秒
+    轮询一次会刷屏：`Manager.pump` 默认滤掉 `[/api/` 访问行（`isSelfPollNoise`），
+    CLI `--debug` 经 `ShowAPILog` 透出排障；登录态提取在过滤之前，不受影响。
 16. Linux 交互菜单用 charmbracelet/huh（`gui_stub.go`，`//go:build !windows`）：Select 选模式→
     Input/Confirm 分步填表（Validate 即时校验，`ErrUserAborted` 静默退出）；无 TTY 时回退
     `runGuiPlain` 行读取（管道/脚本可用）；显示用 lipgloss 点缀标题与探测行（非 TTY 自动纯文本）。

@@ -272,6 +272,8 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		WebUser:  web.User,
 		WebPass:  web.Password,
 		Pairs:    pairs,
+		// debug 才透出 webServer 自轮询的访问日志，默认过滤刷屏的 200 行。
+		ShowAPILog: debug,
 	}
 	if debug {
 		m.OnLog = func(line string) { fmt.Println("[frpc]", line) }

@@ -40,10 +40,14 @@ type Manager struct {
 	//（frp 的 /api/status 只返回 proxies）。
 	Pairs []VisitorPair
 
-	cmd      *exec.Cmd
-	OnLog    func(line string)
-	running  atomic.Bool
-	loggedIn atomic.Bool
+	cmd   *exec.Cmd
+	OnLog func(line string)
+	// ShowAPILog 是否透出 webServer 自轮询的访问日志（http request/response [/api/...]）。
+	// 默认 false：这些行全是我们每 5 秒的状态轮询制造的，刷屏且无信息量；
+	// CLI --debug 置 true 以便排障。
+	ShowAPILog bool
+	running    atomic.Bool
+	loggedIn   atomic.Bool
 }
 
 // FindBinary 按优先级找 frpc：
@@ -119,10 +123,23 @@ func (m *Manager) pump(r io.Reader) {
 			strings.Contains(line, "login to server failed") {
 			m.loggedIn.Store(false)
 		}
+		if !m.ShowAPILog && isSelfPollNoise(line) {
+			continue
+		}
 		if m.OnLog != nil {
 			m.OnLog(line)
 		}
 	}
+}
+
+// isSelfPollNoise 是否我们自己状态轮询制造的 webServer 访问日志。
+// frpc 的 http 中间件对每次 API 访问打两行（http request/response [/api/...]），
+// 而我们每 5 秒轮询 /api/status 及各 visitor config，日志窗会被 200 行淹没。
+// webServer 只对本机开放且只有我们在调，[/api/] 行全是自产噪音；
+// 其它行（含 [W] 错误）一律保留。
+func isSelfPollNoise(line string) bool {
+	return strings.Contains(line, "http request: [/api/") ||
+		strings.Contains(line, "http response [/api/")
 }
 
 // Stop 终止 frpc。

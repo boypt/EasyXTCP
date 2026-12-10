@@ -212,6 +212,36 @@ func TestProxyStates(t *testing.T) {
 	}
 }
 
+func TestPumpFiltersSelfPollNoise(t *testing.T) {
+	raw := "\x1b[1;34m2026-12-10 16:47:29.156 [I] [http/middleware.go:35] http request: [/api/status]\x1b[0m\n" +
+		"2026-12-10 16:47:29.159 [I] [http/middleware.go:38] http response [/api/status]: code [200]\n" +
+		"2026-12-10 16:47:29.165 [I] [http/middleware.go:35] http request: [/api/visitor/foo/config]\n" +
+		"2026-12-10 16:47:29.165 [W] [http/handler.go:44] http response [/api/visitor/foo/config]: error: visitor \"foo\" not found\n" +
+		"2026-12-10 16:47:17.514 [I] [client/service.go:292] admin server listen on 127.0.0.1:17601\n"
+	var got []string
+	m := &Manager{OnLog: func(line string) { got = append(got, line) }}
+	m.pump(strings.NewReader(raw))
+	if len(got) != 1 || !strings.Contains(got[0], "admin server listen") {
+		t.Fatalf("should keep only non-API lines: %#v", got)
+	}
+	if m.LoggedIn() {
+		t.Fatalf("noise lines must not affect login tracking")
+	}
+	// ShowAPILog=true 时全透出（CLI --debug 排障用）。
+	got = nil
+	m.ShowAPILog = true
+	m.pump(strings.NewReader(raw))
+	if len(got) != 5 {
+		t.Fatalf("ShowAPILog should pass everything: %#v", got)
+	}
+	// 登录态提取不受过滤影响。
+	m2 := &Manager{}
+	m2.pump(strings.NewReader("2026-12-10 [I] login to server success\n"))
+	if !m2.LoggedIn() {
+		t.Fatalf("login success should be tracked")
+	}
+}
+
 func TestStripANSI(t *testing.T) {
 	in := "\x1b[1;34m2026-12-09 [I] hello\x1b[0m"
 	if got := StripANSI(in); got != "2026-12-09 [I] hello" {
