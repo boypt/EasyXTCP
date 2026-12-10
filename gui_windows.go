@@ -242,6 +242,32 @@ func runGui() {
 	// no Alt underline; keeping & would render literally). Alt+letter access to page
 	// actions is lost with D1; Tab/arrows + Enter still work (toolbar has WS_TABSTOP).
 	tbText := func(s string) string { return strings.ReplaceAll(s, "&", "") }
+	// attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
+	// (which locale-formats the buddy, e.g. "3,389"). The Edit keeps raw digits and
+	// stays authoritative; spinner clicks and arrow keys adjust it through here.
+	// Call after both controls exist; event registration needs no HWND.
+	attachPortSpinner := func(up *ui.UpDown, buddy *ui.Edit) {
+		up.On().UdnDeltaPos(func(p *win.NMUPDOWN) int {
+			cur, err := strconv.Atoi(digitsOnly(buddy.Text()))
+			if err != nil {
+				if p.IDelta >= 0 {
+					cur = 1
+				} else {
+					cur = 65535
+				}
+			} else {
+				cur += int(p.IDelta)
+			}
+			if cur < 1 {
+				cur = 1
+			}
+			if cur > 65535 {
+				cur = 65535
+			}
+			buddy.SetText(strconv.Itoa(cur))
+			return 1 // buddy set by hand; prevent default handling
+		})
+	}
 
 	// Closing the window stops forwarding and exits: the window must be destroyed explicitly,
 	// otherwise after registering WmClose windigo no longer routes DefWindowProc, and clicking X does nothing.
@@ -296,7 +322,9 @@ func runGui() {
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(270, 22)))
 	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(50)).Text("3389"))
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
-	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389))
+	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
+	attachPortSpinner(upTargetPort, txtTargetPort)
 
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -448,7 +476,8 @@ func runGui() {
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
-	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(190, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000))
+	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(190, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
+	attachPortSpinner(upBind, txtBind)
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
@@ -803,17 +832,8 @@ func runGui() {
 			wnd.Hwnd().MessageBox(i18n.T("Target address cannot be empty"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		port, ok := 0, false
-		if upTargetPort.Hwnd() != 0 {
-			port, ok = upTargetPort.Value()
-		}
-		if !ok {
-			// Fall back to the buddy text (typed input or pre-RunAsMain state).
-			var err error
-			port, err = strconv.Atoi(digitsOnly(txtTargetPort.Text()))
-			ok = err == nil
-		}
-		if !ok || port < 1 || port > 65535 {
+		port, err := strconv.Atoi(digitsOnly(txtTargetPort.Text()))
+		if err != nil || port < 1 || port > 65535 {
 			wnd.Hwnd().MessageBox(i18n.T("Target port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
@@ -1028,16 +1048,8 @@ func runGui() {
 		}
 		// One code, multiple targets: split into multiple rows at once, each taking ports as needed (STCP always, XTCP when present),
 		// allocated incrementally from the start port in the input box, skipping the ones already taken, and the input box advances to the next one.
-		next, ok := 0, false
-		if upBind.Hwnd() != 0 {
-			next, ok = upBind.Value()
-		}
-		if !ok {
-			var err error
-			next, err = strconv.Atoi(digitsOnly(txtBind.Text()))
-			ok = err == nil
-		}
-		if !ok || next < 1 || next > 65535 {
+		next, err := strconv.Atoi(digitsOnly(txtBind.Text()))
+		if err != nil || next < 1 || next > 65535 {
 			wnd.Hwnd().MessageBox(i18n.T("Local listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}

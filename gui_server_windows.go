@@ -113,17 +113,9 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	if s.ServerAddr == "" {
 		return s, errors.New(i18n.T("Server address is required"))
 	}
-	p, ok := 0, false
-	if f.portUp != nil && f.portUp.Hwnd() != 0 {
-		p, ok = f.portUp.Value()
-	}
-	if !ok {
-		// Fall back to the buddy text (typed input or pre-ShowModal state).
-		var err error
-		p, err = strconv.Atoi(digitsOnly(f.port.Text()))
-		ok = err == nil
-	}
-	if !ok || p < 1 || p > 65535 {
+	// The Edit text is authoritative (manual stepping keeps it raw digits).
+	p, err := strconv.Atoi(digitsOnly(f.port.Text()))
+	if err != nil || p < 1 || p > 65535 {
 		return s, errors.New(i18n.T("Server port must be 1-65535"))
 	}
 	s.ServerPort = p
