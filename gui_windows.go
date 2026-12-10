@@ -240,10 +240,6 @@ func runGui() {
 		setStatus(i18n.Tf("%s copied to clipboard", what))
 	}
 
-	// tbText strips the & mnemonic marker for toolbar buttons (ToolbarWindow32 shows
-	// no Alt underline; keeping & would render literally). Alt+letter access to page
-	// actions is lost with D1; Tab/arrows + Enter still work (toolbar has WS_TABSTOP).
-	tbText := func(s string) string { return strings.ReplaceAll(s, "&", "") }
 	// attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
 	// (which locale-formats the buddy, e.g. "3,389"). The Edit keeps raw digits and
 	// stays authoritative; spinner clicks and arrow keys adjust it through here.
@@ -448,28 +444,6 @@ func runGui() {
 		}
 	}
 
-	// D1: page actions on a flat text toolbar (replaces the scattered buttons).
-	// ToolbarWindow32 takes no position at creation; buttons are added and the bar is
-	// parked at the old row on first show (HWND rule, see WmShowWindow).
-	tbShare := ui.NewToolbar(sharePage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
-	var tbVisit *ui.Toolbar // assigned in the Client section below; filled on first show
-	tbShareTips := []string{tbText(i18n.T("&Delete"))}
-	tbShare.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
-		if i := int(p.IItem); i >= 0 && i < len(tbShareTips) {
-			var enc wstr.BufEncoder
-			s := enc.Slice(tbShareTips[i])
-			dst := p.PszText()
-			n := len(s)
-			if n > len(dst) {
-				n = len(dst)
-			}
-			copy(dst[:n], s[:n])
-			if n == len(dst) {
-				dst[n-1] = 0
-			}
-		}
-	})
-
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -557,12 +531,6 @@ func runGui() {
 		}
 		if !shownOnce {
 			shownOnce = true
-			// D1: toolbar buttons need a live HWND (TB_ADDBUTTONS); ToolbarWindow32 takes no
-			// position at creation, so park each bar at its old button row (-1 = I_IMAGENONE, text only).
-			tbShare.AddButton(102, tbText(i18n.T("&Delete")), -1)
-			sx, sy := ui.Dpi(20, 206)
-			_ = tbShare.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
-			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
 			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
 			// hard fallback needed - a CreateFont error simply keeps the default font).
 			// Height -12px ~= 9pt at 96dpi via DpiY scaling; FIXED_PITCH|MODERN requests monospace.
@@ -570,8 +538,6 @@ func runGui() {
 				hLogFont = hf
 				_, _ = txtLog.Hwnd().SendMessage(co.WM_SETFONT, win.WPARAM(hLogFont), 1)
 			}
-			vx, vy := ui.Dpi(20, 196)
-			_ = tbVisit.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(vx), Y: int32(vy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
@@ -622,23 +588,6 @@ func runGui() {
 		}
 	}
 
-	tbVisit = ui.NewToolbar(visitPage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
-	tbVisitTips := []string{tbText(i18n.T("&Delete"))}
-	tbVisit.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
-		if i := int(p.IItem); i >= 0 && i < len(tbVisitTips) {
-			var enc wstr.BufEncoder
-			s := enc.Slice(tbVisitTips[i])
-			dst := p.PszText()
-			n := len(s)
-			if n > len(dst) {
-				n = len(dst)
-			}
-			copy(dst[:n], s[:n])
-			if n == len(dst) {
-				dst[n-1] = 0
-			}
-		}
-	})
 	// D2 registrations must come after lvVisits exists (nil before its NewListView above).
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
@@ -1366,8 +1315,6 @@ func runGui() {
 
 	// D1 routing: toolbar clicks arrive as WM_COMMAND with HIWORD 0 (co.CMD_MENU).
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
-	sharePage.On().WmCommand(102, co.CMD_MENU, delShare)
-	visitPage.On().WmCommand(202, co.CMD_MENU, delVisit)
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
 	toggleShare := func() {
