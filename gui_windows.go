@@ -374,8 +374,6 @@ func runGui() {
 			return co.CDRF_NEWFONT
 		}
 	}
-	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
-	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 	// rebuildShareList rebuilds the Host table from the targets (two rows per target: STCP/XTCP).
 	rebuildShareList := func() {
 		if lvDests.Hwnd() == 0 {
@@ -587,6 +585,9 @@ func runGui() {
 			}
 		}
 	})
+	// D2 registrations must come after lvVisits exists (nil before its NewListView above).
+	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
+	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
 	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Links")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(100)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
