@@ -3,6 +3,7 @@
 //
 //	xfrp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)
 //	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: one code for multiple connections, ports +2 in order, probe one by one and pick one
+//	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
 // With no arguments it enters the interactive menu (the main way to use it on Linux).
 package main
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -40,19 +42,51 @@ var (
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "share":
+		case "share", "host":
 			cmdShare(os.Args[2:])
 			return
-		case "visit":
+		case "visit", "client":
 			cmdVisit(os.Args[2:])
 			return
 		case "gui":
 			runGui()
 			return
+		case "-h", "--help", "help":
+			if len(os.Args) > 2 {
+				switch os.Args[2] {
+				case "share", "host":
+					cmdShare([]string{"-h"})
+					return
+				case "visit", "client":
+					cmdVisit([]string{"-h"})
+					return
+				}
+			}
+			writeUsage(os.Stdout)
+			return
+		default:
+			fmt.Fprintf(os.Stderr, i18n.T("unknown subcommand: %s")+"\n\n", os.Args[1])
+			writeUsage(os.Stderr)
+			os.Exit(2)
 		}
 	}
 	// Windows double-click with no arguments: enter the GUI; Linux with no arguments: interactive CLI.
 	runGui()
+}
+
+// writeUsage prints the command-line synopsis (used by -h/--help/help and
+// unknown-subcommand errors; per-subcommand flags are documented by each
+// subcommand's own -h).
+func writeUsage(w io.Writer) {
+	fmt.Fprintln(w, i18n.T(`xfrp - share local service ports over STCP/XTCP tunnels.
+
+Usage:
+  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
+  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   client side (alias: client)
+  xfrp gui                            open the GUI (Windows) or interactive menu (Linux)
+  xfrp help [share|visit|gui]         this text
+
+With no arguments, opens the GUI on Windows and the interactive menu on Linux.`))
 }
 
 func cmdShare(args []string) {

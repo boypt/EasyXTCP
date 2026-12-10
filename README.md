@@ -49,7 +49,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 ## Usage
 
 ```bash
-# Host (comma-separated targets share one code)
+# Host (comma-separated targets share one code; `host` is an alias of `share`)
 ./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # Re-sharing the same target within 24h reuses the key, so the code is unchanged (clients keep working);
@@ -67,7 +67,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # On a terminal the Bubble Tea dashboard takes over: one row per target (name/type/status, or STCP/XTCP listens),
 # refreshing in place every 5s, q to quit; --debug or piped output falls back to line-by-line [Status] output
 
-# Client (--p2p-bind optional; defaults to bind port+1, or another free port if taken)
+# Client (--p2p-bind optional; defaults to bind port+1, or another free port if taken; `client` is an alias of `visit`)
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 
 # Interactive (Linux, no arguments)

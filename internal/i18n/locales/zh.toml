@@ -654,3 +654,6 @@ other = "删除全部"
 
 ["Link Info"]
 other = "链接信息"
+
+["xfrp - share local service ports over STCP/XTCP tunnels.\n\nUsage:\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   client side (alias: client)\n  xfrp gui                            open the GUI (Windows) or interactive menu (Linux)\n  xfrp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and the interactive menu on Linux."]
+other = "xfrp —— 通过 STCP/XTCP 隧道分享本地服务端口。\n\n用法：\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   受控端（别名：host）\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   控制端（别名：client）\n  xfrp gui                            打开图形界面（Windows）或交互菜单（Linux）\n  xfrp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面在 Linux 进入交互菜单。"
