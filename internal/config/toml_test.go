@@ -11,7 +11,7 @@ func TestTomlGeneration(t *testing.T) {
 	share := FrpcTomlShareMulti(srv, []ShareDest{
 		{StcpName: "stcp_x", XtcpName: "xtcp_x", SecretKey: "key123", LocalIP: "127.0.0.1", LocalPort: 3389},
 	}, web)
-	for _, want := range []string{`type = "stcp"`, `type = "xtcp"`, `name = "stcp_x"`, "localPort = 3389", "port = 7400", `auth.token = "tok"`, `log.disablePrintColor = true`} {
+	for _, want := range []string{`type = "stcp"`, `type = "xtcp"`, `name = "stcp_x"`, "localPort = 3389", "port = 7400", `auth.token = "tok"`, `log.disablePrintColor = true`, `loginFailExit = false`} {
 		if !strings.Contains(share, want) {
 			t.Fatalf("share toml missing %q:\n%s", want, share)
 		}

@@ -242,6 +242,33 @@ func TestPumpFiltersSelfPollNoise(t *testing.T) {
 	}
 }
 
+func TestReload(t *testing.T) {
+	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/reload" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(""))
+	}))
+	t.Cleanup(okSrv.Close)
+	m := &Manager{WebAddr: strings.TrimPrefix(okSrv.URL, "http://")}
+	if err := m.Reload(); err != nil {
+		t.Fatalf("reload should succeed: %v", err)
+	}
+	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(`{"Code":400,"Msg":"invalid argument"}`))
+	}))
+	t.Cleanup(badSrv.Close)
+	m2 := &Manager{WebAddr: strings.TrimPrefix(badSrv.URL, "http://")}
+	if err := m2.Reload(); err == nil || !strings.Contains(err.Error(), "invalid argument") {
+		t.Fatalf("reload should surface server message: %v", err)
+	}
+	m3 := &Manager{WebAddr: "127.0.0.1:1"}
+	if err := m3.Reload(); err == nil {
+		t.Fatalf("reload on dead server should fail")
+	}
+}
+
 func TestStripANSI(t *testing.T) {
 	in := "\x1b[1;34m2026-12-09 [I] hello\x1b[0m"
 	if got := StripANSI(in); got != "2026-12-09 [I] hello" {

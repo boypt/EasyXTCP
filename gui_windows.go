@@ -358,9 +358,106 @@ func runGui() {
 		_, _ = wnd.Hwnd().SetFocus()
 	})
 
+	// ===== 热加载支撑：frpc 进程常驻 GUI 生命周期，改配置只重写 toml + /api/reload =====
+	// activeWeb 本次进程的 webServer 凭证：reload 不碰监听配置，
+	// 运行中重写 toml 必须原样沿用，否则管理接口失联。
+	var activeWeb config.WebUI
+	// shareSrv/shareP2POK 本次受控端会话快照：热添加沿用（免重复 NAT 预检，
+	// 分享码与隧道一致）；server.toml 运行中修改只影响下次启动。
+	var shareSrv config.ServerConf
+	var shareP2POK = true
+	// visitSrv 本次控制端会话快照：热添加只允许同源分享码，换服必须先停。
+	var visitSrv config.ServerConf
+
+	// writeShareToml 按当前目标列表重写受控端 toml（服务端与 web 凭证沿用会话快照）。
+	writeShareToml := func() error {
+		sd := make([]config.ShareDest, 0, len(dests))
+		for _, d := range dests {
+			xname := d.xtcp
+			if !shareP2POK {
+				xname = ""
+			}
+			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: d.secret, LocalIP: d.lip, LocalPort: d.lport})
+		}
+		return config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(shareSrv, sd, activeWeb))
+	}
+
+	// buildVisitData 按当前连接列表组装 toml 条目与运行态 pairs。
+	buildVisitData := func() ([]config.VisitEntry, []frpc.VisitorPair) {
+		entries := make([]config.VisitEntry, 0, len(visits))
+		pairs := make([]frpc.VisitorPair, 0, len(visits))
+		for _, v := range visits {
+			bindHost, bindPort := splitHostPort(v.stcpBind)
+			xHost, xPort := splitHostPort(v.xtcpBind)
+			entries = append(entries, config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
+				StcpServer: v.name, XtcpServer: v.xtcpName, SecretKey: v.key,
+				BindAddr: bindHost, StcpPort: bindPort, XtcpAddr: xHost, XtcpPort: xPort})
+			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
+		}
+		return entries, pairs
+	}
+
+	// writeVisitFile 按当前连接列表重写控制端 toml（服务端由调用方传入快照）。
+	writeVisitFile := func(s config.ServerConf) error {
+		entries, _ := buildVisitData()
+		return config.WriteFile("frpc-visitor.toml", config.FrpcTomlVisitMulti(s, entries, activeWeb))
+	}
+
+	// applyConfig 热应用当前 toml：进程活着就 reload，死了就拉起；
+	// 都失败才返回 err（调用方回滚列表）。
+	applyConfig := func() error {
+		if mgr.Running() {
+			if err := mgr.Reload(); err != nil {
+				if mgr.Running() {
+					return err
+				}
+				// 掉线间隙进程死了，转拉起。
+			} else {
+				return nil
+			}
+		}
+		if err := mgr.Start(); err != nil {
+			if mgr.Running() {
+				return nil
+			}
+			return err
+		}
+		return nil
+	}
+
+	// probeVisitPairs 后台逐个探测 XTCP 打洞（base 起 n 个），结论只进状态栏+表格。
+	probeVisitPairs := func(base, n int) {
+		if !mgr.WaitLogin(15 * time.Second) {
+			if closed.Load() {
+				return
+			}
+			setStatus(i18n.T("frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。", "frpc not logged in. XTCP probing deferred; use STCP relay for now."))
+			return
+		}
+		var wg sync.WaitGroup
+		for i := base; i < base+n; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				for j := 0; j < 10; j++ {
+					if mgr.ProbePairXtcp(idx, 2*time.Second) {
+						return
+					}
+					time.Sleep(2 * time.Second)
+				}
+			}(i)
+		}
+		wg.Wait()
+		if closed.Load() {
+			return
+		}
+		setStatus(mgr.Recommend())
+	}
+
 	btnAdd.On().BnClicked(func() {
-		if role == "share" {
-			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删目标。", "Host is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
+		hotShare := role == "share"
+		if role == "visit" {
+			wnd.Hwnd().MessageBox(i18n.T("控制端运行中，请先停止再增删目标。", "Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		host := strings.TrimSpace(txtTarget.Text())
@@ -387,14 +484,35 @@ func runGui() {
 			return
 		}
 		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp, secret: secret})
-		ensureDestCols()
-		lvDests.AddItem(target, "STCP", stcp, "—")
-		lvDests.AddItem(target, "XTCP", xtcp, "—")
-		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		note := i18n.T("新密钥，分享码已更新", "New key, share code updated")
 		if reused {
 			note = i18n.T("密钥沿用，分享码不变", "Key reused, share code unchanged")
 		}
+		if hotShare {
+			// 运行中热添加：重写 toml + reload，失败回滚列表。
+			if err := writeShareToml(); err != nil {
+				dests = dests[:len(dests)-1]
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			if err := applyConfig(); err != nil {
+				dests = dests[:len(dests)-1]
+				rebuildShareList()
+				_ = writeShareToml()
+				txtShareCode.SetText(encodeShareCode(shareSrv, dests, shareP2POK))
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			rebuildShareList()
+			refreshShareTable()
+			txtShareCode.SetText(encodeShareCode(shareSrv, dests, shareP2POK))
+			setStatus(fmt.Sprintf(i18n.T("已添加 %s（共 %d 个），%s，已热加载生效", "Added %s (%d total). %s. Hot-reloaded."), target, len(dests), note))
+			return
+		}
+		ensureDestCols()
+		lvDests.AddItem(target, "STCP", stcp, "—")
+		lvDests.AddItem(target, "XTCP", xtcp, "—")
+		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		setStatus(fmt.Sprintf(i18n.T("已添加 %s（共 %d 个），%s，点“启动”生效", "Added %s (%d total). %s. Click Start to apply."), target, len(dests), note))
 	})
 
@@ -438,8 +556,9 @@ func runGui() {
 	})
 
 	btnDel.On().BnClicked(func() {
-		if role == "share" {
-			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删目标。", "Host is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
+		hotShare := role == "share"
+		if role == "visit" {
+			wnd.Hwnd().MessageBox(i18n.T("控制端运行中，请先停止再增删目标。", "Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sel := lvDests.SelectedItems()
@@ -462,9 +581,27 @@ func runGui() {
 				kept = append(kept, d)
 			}
 		}
+		oldDests := dests
 		dests = kept
+		codeSrv, codeP2P := srv, true
+		if hotShare {
+			codeSrv, codeP2P = shareSrv, shareP2POK
+			if err := writeShareToml(); err != nil {
+				dests = oldDests
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			if err := applyConfig(); err != nil {
+				dests = oldDests
+				rebuildShareList()
+				_ = writeShareToml()
+				txtShareCode.SetText(encodeShareCode(shareSrv, dests, shareP2POK))
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+		}
 		rebuildShareList()
-		txtShareCode.SetText(encodeShareCode(srv, dests, true))
+		txtShareCode.SetText(encodeShareCode(codeSrv, dests, codeP2P))
 		setStatus(fmt.Sprintf(i18n.T("已删除 %d 个，剩余 %d 个，分享码已更新", "Deleted %d, %d remaining. Share code updated."), len(drop), len(dests)))
 	})
 
@@ -484,21 +621,16 @@ func runGui() {
 		// NAT 预检：本机不适合打洞（HardNAT）时只建 STCP。
 		setStatus(i18n.T("正在检测本机 NAT 类型…", "Detecting local NAT type…"))
 		p2pOK, natNote := checkNAT(srv)
-		sd := make([]config.ShareDest, 0, len(dests))
-		for _, d := range dests {
-			xname := d.xtcp
-			if !p2pOK {
-				xname = ""
-			}
-			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: d.secret, LocalIP: d.lip, LocalPort: d.lport})
-		}
-		web := config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
-		if err := config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(srv, sd, web)); err != nil {
+		// 会话快照：运行中热添加沿用，server.toml 运行中修改不影响本次隧道。
+		shareSrv = srv
+		shareP2POK = p2pOK
+		activeWeb = config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
+		if err := writeShareToml(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
 		mgr.ConfPath = "frpc-share.toml"
-		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7400", web.User, web.Password
+		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7400", activeWeb.User, activeWeb.Password
 		mgr.Pairs = nil
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
@@ -532,14 +664,19 @@ func runGui() {
 	btnShareStop.On().BnClicked(func() { stopAll() })
 
 	btnAddVisit.On().BnClicked(func() {
-		if role != "" {
-			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再增删连接。", "Stop the current session before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
+		hotVisit := role == "visit"
+		if role == "share" {
+			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删连接。", "Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		code := strings.TrimSpace(txtCode.Text())
 		info, err := share.Decode(code)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		if hotVisit && (info.Addr != visitSrv.ServerAddr || info.Port != visitSrv.ServerPort) {
+			wnd.Hwnd().MessageBox(i18n.T("该分享码与运行中的 frps 不是同一台，请先停止当前转发", "This share code points to a different frps than the running session. Stop it first."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		// 一码多目标：一次拆成多行，每行按需占端口（STCP 必占，XTCP 有则占），
@@ -599,11 +736,15 @@ func runGui() {
 			return
 		}
 		ensureVisitCols()
+		base := len(visits)
 		for _, p := range plans {
 			visits = append(visits, guiVisitEntry{code: code, name: p.d.Name, xtcpName: p.d.XName,
 				key: p.d.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
+			if hotVisit {
+				continue
+			}
 			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, i18n.T("待连接", "Pending"))
 			// STCP-only 连接也占一行 XTCP 位（内容为 —），保持“一连接两行”，行号才对得上。
 			xShow, xState := "—", "—"
@@ -613,14 +754,39 @@ func runGui() {
 			lvVisits.AddItem(p.d.Name, "XTCP", xShow, xState)
 		}
 		txtCode.SetText("")
+		if hotVisit {
+			// 运行中热添加：重写 toml + reload，失败回滚列表。
+			if err := writeVisitFile(visitSrv); err != nil {
+				visits = visits[:base]
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			if err := applyConfig(); err != nil {
+				visits = visits[:base]
+				rebuildVisitList()
+				_ = writeVisitFile(visitSrv)
+				txtVisitMap.SetText("")
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			_, pairs := buildVisitData()
+			mgr.Pairs = pairs
+			rebuildVisitList()
+			refreshVisitTable()
+			go probeVisitPairs(base, len(plans))
+			txtBind.SetText(strconv.Itoa(next))
+			setStatus(fmt.Sprintf(i18n.T("已添加 %d 个连接（共 %d 个），已热加载生效", "Added %d connection(s) (%d total). Hot-reloaded."), len(plans), len(visits)))
+			return
+		}
 		// 输入框推进到下一个端口，下次添加接着自增，可手动改。
 		txtBind.SetText(strconv.Itoa(next))
 		setStatus(fmt.Sprintf(i18n.T("已添加 %d 个连接（共 %d 个），点“启动”生效", "Added %d connection(s) (%d total). Click Start to apply."), len(plans), len(visits)))
 	})
 
 	btnDelVisit.On().BnClicked(func() {
-		if role != "" {
-			wnd.Hwnd().MessageBox(i18n.T("请先停止当前转发再增删连接。", "Stop the current session before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
+		hotVisit := role == "visit"
+		if role == "share" {
+			wnd.Hwnd().MessageBox(i18n.T("受控端运行中，请先停止再增删连接。", "Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
 		sel := lvVisits.SelectedItems()
@@ -643,7 +809,25 @@ func runGui() {
 				kept = append(kept, v)
 			}
 		}
+		oldVisits := visits
 		visits = kept
+		if hotVisit {
+			// 运行中热删除：重写 toml + reload，失败回滚列表。
+			if err := writeVisitFile(visitSrv); err != nil {
+				visits = oldVisits
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			if err := applyConfig(); err != nil {
+				visits = oldVisits
+				rebuildVisitList()
+				_ = writeVisitFile(visitSrv)
+				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				return
+			}
+			_, pairs := buildVisitData()
+			mgr.Pairs = pairs
+		}
 		rebuildVisitList()
 		txtVisitMap.SetText("")
 		setStatus(fmt.Sprintf(i18n.T("已删除 %d 个，剩余 %d 个", "Deleted %d, %d remaining"), len(drop), len(visits)))
@@ -671,23 +855,16 @@ func runGui() {
 				return
 			}
 		}
-		web := config.WebUI{Port: 7401, User: "admin", Password: share.RandomPassword()}
-		entries := make([]config.VisitEntry, 0, len(visits))
-		pairs := make([]frpc.VisitorPair, 0, len(visits))
-		for _, v := range visits {
-			bindHost, bindPort := splitHostPort(v.stcpBind)
-			xHost, xPort := splitHostPort(v.xtcpBind)
-			entries = append(entries, config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
-				StcpServer: v.name, XtcpServer: v.xtcpName, SecretKey: v.key,
-				BindAddr: bindHost, StcpPort: bindPort, XtcpAddr: xHost, XtcpPort: xPort})
-			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
-		}
-		if err := config.WriteFile("frpc-visitor.toml", config.FrpcTomlVisitMulti(srv2, entries, web)); err != nil {
+		// 会话快照：运行中热添加只允许同源，web 凭证固定给本次进程。
+		visitSrv = srv2
+		activeWeb = config.WebUI{Port: 7401, User: "admin", Password: share.RandomPassword()}
+		_, pairs := buildVisitData()
+		if err := writeVisitFile(visitSrv); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
 		mgr.ConfPath = "frpc-visitor.toml"
-		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7401", web.User, web.Password
+		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7401", activeWeb.User, activeWeb.Password
 		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
@@ -715,35 +892,8 @@ func runGui() {
 				}
 			}
 		}()
-		// 后台逐个探测 XTCP 打洞：等登录后多次实拨，出结果后弹窗建议二选一。
-		go func(m *frpc.Manager, n int) {
-			if !m.WaitLogin(15 * time.Second) {
-				if closed.Load() {
-					return
-				}
-				setStatus(i18n.T("frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。", "frpc not logged in. XTCP probing deferred; use STCP relay for now."))
-				return
-			}
-			var wg sync.WaitGroup
-			for i := 0; i < n; i++ {
-				wg.Add(1)
-				go func(idx int) {
-					defer wg.Done()
-					for j := 0; j < 10; j++ {
-						if m.ProbePairXtcp(idx, 2*time.Second) {
-							return
-						}
-						time.Sleep(2 * time.Second)
-					}
-				}(i)
-			}
-			wg.Wait()
-			if closed.Load() {
-				return
-			}
-			// 探测结论只进状态栏 + 表格（5 秒 ticker 续刷），不再弹窗打断。
-			setStatus(m.Recommend())
-		}(mgr, len(pairs))
+		// 后台逐个探测 XTCP 打洞：等登录后多次实拨，结论只进状态栏+表格。
+		go probeVisitPairs(0, len(pairs))
 	})
 
 	btnVisitStop.On().BnClicked(func() { stopAll() })
@@ -751,6 +901,11 @@ func runGui() {
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
+			if role == "share" {
+				// 运行中只换文件不换隧道：快照已冻结，重启转发后生效。
+				setStatus(fmt.Sprintf(i18n.T("服务器配置已保存到 %s，重启受控端转发后生效", "Server config saved to %s. Takes effect after restarting host forwarding."), srvPath))
+				return
+			}
 			// 服务器变了，唯一的分享码重编（名字密钥不变，只换 frps 地址/端口）。
 			txtShareCode.SetText(encodeShareCode(srv, dests, true))
 			setStatus(i18n.T("服务器配置已保存到 ", "Server config saved to ") + srvPath)

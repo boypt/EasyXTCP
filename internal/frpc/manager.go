@@ -390,6 +390,32 @@ func (m *Manager) loginText() string {
 	return i18n.T("未登录", "Not logged in")
 }
 
+// Reload 热加载：让运行中的 frpc 重读 ConfPath（GET /api/reload）。
+// 增删代理/访客不重启进程、不重登录；配置非法时 frpc 报 400 且原配置继续跑。
+func (m *Manager) Reload() error {
+	if m.WebAddr == "" {
+		return errors.New(i18n.T("未配置 webServer", "webServer not configured"))
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, _ := http.NewRequest("GET", "http://"+m.WebAddr+"/api/reload", nil)
+	if m.WebUser != "" {
+		req.SetBasicAuth(m.WebUser, m.WebPass)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		if msg := strings.TrimSpace(string(body)); msg != "" {
+			return errors.New(msg)
+		}
+		return fmt.Errorf("http %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // get 调 webServer 上某 API 路径，200 才算成功。
 func (m *Manager) get(path string) (string, error) {
 	client := &http.Client{Timeout: 2 * time.Second}

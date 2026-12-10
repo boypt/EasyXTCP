@@ -54,6 +54,11 @@ make test vet        # 单测 / 静态检查
     两端各共用一个 frpc 进程（`FrpcTomlShareMulti` 一个 toml 多组 proxies，
     `FrpcTomlVisitMulti` 一个 toml 多组 visitors；每目标/每连接独立分享码与本地端口对，
     `Manager.Pairs` 承载多连接，状态/探测/建议逐个合并；多分享码须同源，连接时校验）。
+    frpc 进程常驻 GUI 生命周期：运行中增删改配置只重写 toml + `GET /api/reload`
+    （`Manager.Reload`；热增删不断现有隧道、不重登录；坏 toml 报 400 且原配置继续跑，
+    调用方回滚列表）；「停止」= 杀进程（语义不变），关窗同样杀进程。
+    会话快照（服务端/NAT 结论/web 凭证）启动时冻结，运行中 `server.toml` 修改只影响下次启动；
+    控制端热添加限同源分享码。生成 toml 固定 `loginFailExit = false`（服务端掉线只重试不退出）。
     注册 `WmClose` 后必须显式 `DestroyWindow()`，否则 windigo 不再走 `DefWindowProc`、
     点 X 关不掉（已踩坑）；后台探测 goroutine 碰 UI 前先查 `closed` 原子标志；
     Tab 页控件以 `tabs.Item(i).Child()` 为 parent；ListView 用
