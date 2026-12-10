@@ -43,6 +43,7 @@ func grayPage(page *ui.Control) {
 type serverForm struct {
 	addr   *ui.Edit
 	port   *ui.Edit
+	portUp *ui.UpDown
 	token  *ui.Edit
 	tls    *ui.CheckBox
 	stun   *ui.Edit
@@ -64,7 +65,16 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 
 	f := &serverForm{}
 	f.addr = newRow(i18n.T("Server address"), cur.ServerAddr, 300)
-	f.port = newRow(i18n.T("Server port"), portText(cur.ServerPort), 300)
+	// Server port gets an UpDown buddy: narrower Edit so the spinner fits on the same row.
+	// The UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
+	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Server port")).Position(ui.Dpi(10, y+2)))
+	f.port = ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(270)).Text(portText(cur.ServerPort)))
+	portOpts := ui.OptsUpDown().Position(ui.Dpi(410, y)).Height(ui.DpiY(23)).Range(1, 65535)
+	if cur.ServerPort >= 1 && cur.ServerPort <= 65535 {
+		portOpts.Value(cur.ServerPort)
+	}
+	f.portUp = ui.NewUpDown(parent, portOpts)
+	y += 32
 	f.token = newRow(i18n.T("Token (optional)"), cur.Token, 300)
 
 	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Options")).Position(ui.Dpi(10, y+4)))
@@ -103,8 +113,17 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	if s.ServerAddr == "" {
 		return s, errors.New(i18n.T("Server address is required"))
 	}
-	p, err := strconv.Atoi(strings.TrimSpace(f.port.Text()))
-	if err != nil || p < 1 || p > 65535 {
+	p, ok := 0, false
+	if f.portUp != nil && f.portUp.Hwnd() != 0 {
+		p, ok = f.portUp.Value()
+	}
+	if !ok {
+		// Fall back to the buddy text (typed input or pre-ShowModal state).
+		var err error
+		p, err = strconv.Atoi(strings.TrimSpace(f.port.Text()))
+		ok = err == nil
+	}
+	if !ok || p < 1 || p > 65535 {
 		return s, errors.New(i18n.T("Server port must be 1-65535"))
 	}
 	s.ServerPort = p

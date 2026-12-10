@@ -216,7 +216,9 @@ func runGui() {
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(270, 22)))
-	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(70)).Text("3389"))
+	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(50)).Text("3389"))
+	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389))
 
 	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Add")).Position(ui.Dpi(440, 18)))
 
@@ -297,7 +299,8 @@ func runGui() {
 	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Add")).Position(ui.Dpi(495, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
-	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(80)).Text("6000"))
+	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
+	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(190, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000))
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
@@ -500,8 +503,17 @@ func runGui() {
 			wnd.Hwnd().MessageBox(i18n.T("Target address cannot be empty"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		port, err := strconv.Atoi(strings.TrimSpace(txtTargetPort.Text()))
-		if err != nil || port < 1 || port > 65535 {
+		port, ok := 0, false
+		if upTargetPort.Hwnd() != 0 {
+			port, ok = upTargetPort.Value()
+		}
+		if !ok {
+			// Fall back to the buddy text (typed input or pre-RunAsMain state).
+			var err error
+			port, err = strconv.Atoi(strings.TrimSpace(txtTargetPort.Text()))
+			ok = err == nil
+		}
+		if !ok || port < 1 || port > 65535 {
 			wnd.Hwnd().MessageBox(i18n.T("Target port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
@@ -717,8 +729,16 @@ func runGui() {
 		}
 		// One code, multiple targets: split into multiple rows at once, each taking ports as needed (STCP always, XTCP when present),
 		// allocated incrementally from the start port in the input box, skipping the ones already taken, and the input box advances to the next one.
-		next, err := strconv.Atoi(strings.TrimSpace(txtBind.Text()))
-		if err != nil || next < 1 || next > 65535 {
+		next, ok := 0, false
+		if upBind.Hwnd() != 0 {
+			next, ok = upBind.Value()
+		}
+		if !ok {
+			var err error
+			next, err = strconv.Atoi(strings.TrimSpace(txtBind.Text()))
+			ok = err == nil
+		}
+		if !ok || next < 1 || next > 65535 {
 			wnd.Hwnd().MessageBox(i18n.T("Local listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
