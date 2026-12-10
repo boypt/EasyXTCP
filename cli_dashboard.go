@@ -53,9 +53,9 @@ func newDashModel(m *frpc.Manager) dashModel {
 	var cols []table.Column
 	if ctrl {
 		cols = []table.Column{
+			{Title: i18n.T("Listen"), Width: 22},
 			{Title: i18n.T("Target"), Width: 22},
 			{Title: i18n.T("Proto"), Width: 8},
-			{Title: i18n.T("Listen"), Width: 22},
 			{Title: i18n.T("Status"), Width: 32},
 		}
 	} else {
@@ -126,12 +126,12 @@ func (d *dashModel) refresh() {
 		rows := make([]table.Row, 0, 2*len(states))
 		for _, s := range states {
 			target := d.showName(s.Name)
-			rows = append(rows, table.Row{target, "STCP", s.BindAddr, stateCell(s.StcpReady, s.StcpErr)})
+			rows = append(rows, table.Row{s.BindAddr, target, "STCP", stateCell(s.StcpReady, s.StcpErr)})
 			xBind, xState := "\u2014", "\u2014"
 			if s.XtcpName != "" {
 				xBind, xState = s.XtcpBind, stateCell(s.XtcpReady, s.XtcpErr)
 			}
-			rows = append(rows, table.Row{target, "XTCP", xBind, xState})
+			rows = append(rows, table.Row{xBind, target, "XTCP", xState})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("Not logged in")

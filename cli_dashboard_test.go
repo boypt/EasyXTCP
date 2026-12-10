@@ -42,14 +42,14 @@ func TestClientDashboardPerProtocolRows(t *testing.T) {
 		t.Fatalf("got %d rows, want 4 (STCP+XTCP per connection)", len(rows))
 	}
 	// First pair: target shown (not the proxy name), STCP row first.
-	if rows[0][0] != "127.0.0.1:3389" || rows[0][1] != "STCP" || rows[0][2] != "127.0.0.1:6000" {
+	if rows[0][1] != "127.0.0.1:3389" || rows[0][2] != "STCP" || rows[0][0] != "127.0.0.1:6000" {
 		t.Fatalf("STCP row wrong: %v", rows[0])
 	}
-	if rows[1][0] != "127.0.0.1:3389" || rows[1][1] != "XTCP" || rows[1][2] != "127.0.0.1:6001" {
+	if rows[1][1] != "127.0.0.1:3389" || rows[1][2] != "XTCP" || rows[1][0] != "127.0.0.1:6001" {
 		t.Fatalf("XTCP row wrong: %v", rows[1])
 	}
 	// STCP-only connection still takes a placeholder XTCP row.
-	if rows[3][1] != "XTCP" || rows[3][2] != "—" {
+	if rows[3][2] != "XTCP" || rows[3][0] != "—" {
 		t.Fatalf("STCP-only XTCP row wrong: %v", rows[3])
 	}
 }
@@ -63,7 +63,7 @@ func TestClientDashboardTargetFallback(t *testing.T) {
 	}
 	d := newDashModel(m)
 	rows := d.tbl.Rows()
-	if len(rows) != 2 || rows[0][0] != "stcp_zzz_visitor" {
+	if len(rows) != 2 || rows[0][1] != "stcp_zzz_visitor" {
 		t.Fatalf("fallback row wrong: %v", rows)
 	}
 }
