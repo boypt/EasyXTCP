@@ -649,8 +649,6 @@ func runGui() {
 			copyText(linkAddr, i18n.T("Server address"))
 		}
 	})
-	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 226)))
-	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
 	// Follows the list selection (same source as the Links box below it).
 	syncServerLink := func() {
 		var ap string
