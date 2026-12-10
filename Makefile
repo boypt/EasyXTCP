@@ -4,6 +4,9 @@
 # 普通版本（linux / windows amd64）目标保留，按需手动构建。
 APP      := xfrp
 DIST     := dist
+# 纯 Go 编译（CGO_ENABLED=0）：net/os(user) 不再链 glibc，
+# 打出的 linux 二进制为静态链接，发行版之间通用；windows 本来就是纯静态，不受影响。
+export CGO_ENABLED := 0
 FRPC_LIN := bin/frp_0.72.0_linux_amd64/frpc
 FRPC_WIN := bin/frp_0.72.0_windows_amd64/frpc.exe
 # win7 分发的 frpc 由另一仓库编出；FRPC_WIN7 指向它则一并装入，否则只装 xfrp
