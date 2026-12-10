@@ -204,7 +204,7 @@
 | A2 列头 opts | Phase A | 宽度包 `DpiX`；`fitLastCol` 保留 |
 | B1 UpDown | Phase B1 | 三处全改（含 Server 页）；Z-order 紧跟要求写明 |
 | B2 StatusBar | Phase B2 | 主窗口 `WmCtlColorStatic` 已删；`SetText` 比对防闪烁 |
-| B3 着色 | Phase B3 | **StatusBar Part 不可染**，改为只染 Tab 内 Static 前景 |
+| B3 着色 | Phase B3 后回退 | 状态变色被指迷惑，已整段删除，回到 grayPage 原样 |
 | C1 图标 | Phase C1 | `AddItemWithIcon` 不存在，改 `AddItem+SetIcon16` |
 | C2 右键菜单 | Phase C2 | 改走 `NmRClick+TPM_RETURNCMD`（创建期后无法挂 opts 菜单）；clipboard 依赖提前到本任务 |
 | C3a 复制按钮 | Phase C3a | 复用 `copyText`；Client Links 页对称加一个 |
