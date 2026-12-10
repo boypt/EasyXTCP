@@ -142,7 +142,7 @@ func runGui() {
 	var shareRunning atomic.Bool
 	var visitRunning atomic.Bool
 	var txtLog *ui.Edit
-	var lblStatus *ui.Static
+	var sbar *ui.StatusBar
 	var logLines []string
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
 
@@ -170,7 +170,27 @@ func runGui() {
 	// setStatus writes the status bar and records an entry in the log window at the same time (traceable when scrolling back); always returns to the UI thread via UiThread.
 	setStatus := func(s string) {
 		wnd.UiThread(func() {
-			lblStatus.Hwnd().SetWindowText(i18n.T("Status: ") + s)
+			if sbar.Hwnd() == 0 {
+				return
+			}
+			if cur := sbar.Part(0).Text(); cur != i18n.T("Status: ")+s {
+				sbar.Part(0).SetText(i18n.T("Status: ") + s)
+			}
+			roleText := i18n.T("Idle")
+			countText := "—"
+			if role == "share" {
+				roleText = i18n.T("Host")
+				countText = i18n.Tf("%d target(s)", len(dests))
+			} else if role == "visit" {
+				roleText = i18n.T("Client")
+				countText = i18n.Tf("%d connection(s)", len(visits))
+			}
+			if cur := sbar.Part(1).Text(); cur != roleText {
+				sbar.Part(1).SetText(roleText)
+			}
+			if cur := sbar.Part(2).Text(); cur != countText {
+				sbar.Part(2).SetText(countText)
+			}
 			appendLog(i18n.T("[Status] ") + s)
 		})
 	}
@@ -381,15 +401,15 @@ func runGui() {
 	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Config")).Position(ui.Dpi(10, 400)))
 	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Refresh")).Position(ui.Dpi(150, 400)))
 
-	lblStatus = ui.NewStatic(wnd, ui.OptsStatic().Text(i18n.T("Ready")).Position(ui.Dpi(10, 580)).Size(ui.Dpi(610, 24)))
-	// Status bar text changes constantly: an opaque brush matching the main window background (COLOR_BTNFACE), so no white blocks and no smearing.
-	wnd.On().WmCtlColorStatic(func(p ui.WmCtlColor) win.HBRUSH {
-		_, _ = p.Hdc().SetBkMode(co.BKMODE_TRANSPARENT)
-		return win.HBRUSH(co.COLOR_BTNFACE + 1)
-	})
-	// Log window: read-only multiline (about 8 rows high), not in the Tab order; getting focus bounces straight back to the main window, hence no caret.
+	// True status bar (msctls_statusbar32, auto-docked to the parent bottom): part 0 = status text, part 1 = role, part 2 = counts.
+	sbar = ui.NewStatusBar(wnd, ui.OptsStatusBar().
+		FlexPart(1, i18n.T("Status: ")+i18n.T("Ready")).
+		FixedPart(ui.DpiX(110), i18n.T("Idle")).
+		FixedPart(ui.DpiX(150), "—"))
+	// Log window: read-only multiline, not in the Tab order; getting focus bounces straight back to the main window, hence no caret.
+	// Height reduced to make room for the status bar docked at the bottom.
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
-		Position(ui.Dpi(10, 436)).Width(ui.DpiX(610)).Height(ui.DpiY(140)).
+		Position(ui.Dpi(10, 436)).Width(ui.DpiX(610)).Height(ui.DpiY(116)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 	txtLog.On().EnSetFocus(func() {

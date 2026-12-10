@@ -618,3 +618,12 @@ other = "、"
 
 ["status.suffix.separator"]
 other = "，"
+
+["%d connection(s)"]
+other = "共 %d 个连接"
+
+["%d target(s)"]
+other = "共 %d 个目标"
+
+["Idle"]
+other = "空闲"
