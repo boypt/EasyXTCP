@@ -194,3 +194,26 @@
 | 行自绘 | `ListViewEvents.NmCustomDraw` | `ui/ctl_ListView.go:1067`（`NMLVCUSTOMDRAW → co.CDRF`）|
 | 双缓冲 | `co.LVS_EX_DOUBLEBUFFER` | `co/co_comctl.go:632` |
 | DPI | `ui.DpiX/DpiY/Dpi` | `ui/globalsPub.go:77-89` |
+---
+
+## 落地状态（2026-12-10/11，逐任务提交，可 `git revert` 单独回滚）
+
+| 任务 | 提交 | 与初版的差 |
+|---|---|---|
+| A1 图标 | Phase A | `ClassIconId(2)` 实测锁定（rsrc manifest=1/group=2） |
+| A2 列头 opts | Phase A | 宽度包 `DpiX`；`fitLastCol` 保留 |
+| B1 UpDown | Phase B1 | 三处全改（含 Server 页）；Z-order 紧跟要求写明 |
+| B2 StatusBar | Phase B2 | 主窗口 `WmCtlColorStatic` 已删；`SetText` 比对防闪烁 |
+| B3 着色 | Phase B3 | **StatusBar Part 不可染**，改为只染 Tab 内 Static 前景 |
+| C1 图标 | Phase C1 | `AddItemWithIcon` 不存在，改 `AddItem+SetIcon16` |
+| C2 右键菜单 | Phase C2 | 改走 `NmRClick+TPM_RETURNCMD`（创建期后无法挂 opts 菜单）；clipboard 依赖提前到本任务 |
+| C3a 复制按钮 | Phase C3a | 复用 `copyText`；Client Links 页对称加一个 |
+| C3b 助记键 | Phase C3b | 独立提交；中文用 `绑定(&X)` 形 |
+| C4 分组框 | Phase C4 | 无 `NewGroupBox`，改 `BS_GROUPBOX` Button；Links/Share-code 内标签并入组标题 |
+| D1 Toolbar | Phase D1 + docs sync | 文本工具栏（无语义错误的假图标）；`Config/Refresh` 保留；页内 Alt+ 快捷键丢失（Tab/方向键可用） |
+| D2 行着色 | Phase D2 | 整行 ITEMPREPAINT；按 `●/×` 前缀 + Pending 本地串判定；选中行走系统色 |
+| D3 进度条 | Phase D3 | Client 页底部常驻条（仅探测时显示，refcount 防重叠） |
+| D4 等宽字体 | Phase D4 | 首秀回调里 `CreateFont+WM_SETFONT`，`WmClose` 释放 |
+| D5a/b/c | Phase D5a/b/c 三提交 | 双缓冲、抑重绘（defer）、SysLink（固定尺寸 + 擦除重绘防重影） |
+
+**待 Windows 实机确认**（100% + 150% DPI，Win7 一次）：B2 贴底/闪烁、C4/D1/D3 布局、D2 配色、C2 菜单/D1 命令/D4 中文回退的截图；任一项回归按提交 revert。
