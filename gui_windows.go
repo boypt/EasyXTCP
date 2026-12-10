@@ -286,7 +286,7 @@ func runGui() {
 		Column(i18n.T("Proto"), ui.DpiX(70)).
 		Column(i18n.T("Proxy"), ui.DpiX(180)).
 		Column(i18n.T("Status"), ui.DpiX(120)).
-		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
+		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Columns are declared via opts (built in WM_CREATE, HWND valid by then);
 	// AddItem must still only run after RunAsMain (HWND valid at runtime).
 	// fitLastCol widens the last column to fill the list client area, eating the trailing blank column.
@@ -436,7 +436,7 @@ func runGui() {
 		Column(i18n.T("Proto"), ui.DpiX(60)).
 		Column(i18n.T("Listen"), ui.DpiX(170)).
 		Column(i18n.T("Status"), ui.DpiX(100)).
-		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
+		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
 	grayPage(visitPage)
