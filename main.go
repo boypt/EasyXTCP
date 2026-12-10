@@ -425,6 +425,17 @@ func loadServer() config.ServerConf {
 	return srv
 }
 
+// digitsOnly keeps ASCII digits: UpDown buddy text is locale-formatted and may
+// contain thousand separators (e.g. "3,389"), which must not fail validation.
+func digitsOnly(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
 func splitHostPort(s string) (string, int) {
 	h, p, err := net.SplitHostPort(s)
 	if err != nil {

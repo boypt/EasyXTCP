@@ -120,7 +120,7 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	if !ok {
 		// Fall back to the buddy text (typed input or pre-ShowModal state).
 		var err error
-		p, err = strconv.Atoi(strings.TrimSpace(f.port.Text()))
+		p, err = strconv.Atoi(digitsOnly(f.port.Text()))
 		ok = err == nil
 	}
 	if !ok || p < 1 || p > 65535 {

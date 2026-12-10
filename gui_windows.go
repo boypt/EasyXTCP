@@ -806,7 +806,7 @@ func runGui() {
 		if !ok {
 			// Fall back to the buddy text (typed input or pre-RunAsMain state).
 			var err error
-			port, err = strconv.Atoi(strings.TrimSpace(txtTargetPort.Text()))
+			port, err = strconv.Atoi(digitsOnly(txtTargetPort.Text()))
 			ok = err == nil
 		}
 		if !ok || port < 1 || port > 65535 {
@@ -1030,7 +1030,7 @@ func runGui() {
 		}
 		if !ok {
 			var err error
-			next, err = strconv.Atoi(strings.TrimSpace(txtBind.Text()))
+			next, err = strconv.Atoi(digitsOnly(txtBind.Text()))
 			ok = err == nil
 		}
 		if !ok || next < 1 || next > 65535 {
