@@ -67,6 +67,36 @@ func mainTitle(srv config.ServerConf, srvPath string) string {
 	return fmt.Sprintf(i18n.T("xfrp端口远程映射 - %s:%d", "xfrp Port Mapper - %s:%d"), srv.ServerAddr, srv.ServerPort)
 }
 
+// ensureMainVisible 首次显示时把主窗口钳回主屏可见区。
+// 背景：windigo 的 Center(true) 经 GetCursorPos→MonitorFromPoint→GetMonitorInfo 算居中，
+// 在 Win7 个别机器（显示器信息取不到/多屏负坐标布局）上会得到负坐标，窗口飞出屏幕、
+// 左上角只露出一角。主屏尺寸经 GetSystemMetrics 取（Win7 必可用）；钳位后标题栏可见可拖。
+func ensureMainVisible(hWnd win.HWND) {
+	rc, err := hWnd.GetWindowRect()
+	if err != nil {
+		return
+	}
+	w, h := rc.Right-rc.Left, rc.Bottom-rc.Top
+	scrW := win.GetSystemMetrics(co.SM_CXSCREEN)
+	scrH := win.GetSystemMetrics(co.SM_CYSCREEN)
+	x, y := rc.Left, rc.Top
+	if w >= scrW {
+		x = 0
+	} else if x < 0 || x+w > scrW {
+		x = (scrW - w) / 2
+	}
+	if h >= scrH {
+		y = 0
+	} else if y < 0 || y+h > scrH {
+		y = (scrH - h) / 2
+	}
+	if x == rc.Left && y == rc.Top {
+		return
+	}
+	_ = hWnd.SetWindowPos(win.HWND(0), win.POINT{X: x, Y: y}, win.SIZE{},
+		co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+}
+
 // Windows 原生 GUI（windigo）：Tab 分页隔离受控端/控制端。
 // 受控端页可添加多个目标，共用一个 frpc 进程（一个 toml，多组 proxies）。
 // 服务器只有 server.toml 里的一台；关闭窗口即停止转发（WmClose 里 Stop + 销毁窗口，不驻留后台）。
@@ -155,10 +185,18 @@ func runGui() {
 	// 主窗口 HWND 此时已有效，Modal 可以正常挂靠；独立引导窗口已删除。
 	shownOnce := false
 	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
-		if shownOnce || !p.IsBeingShown() || !needSetup {
+		if !p.IsBeingShown() {
 			return
 		}
-		shownOnce = true
+		if !shownOnce {
+			shownOnce = true
+			// Win7 兜底：Center 的居中经 Monitor 取显示器工作区，个别机器取不到时
+			// 会算出负坐标，窗口飞出屏幕（左上角只露一角）；先钳回主屏再弹配置框。
+			ensureMainVisible(wnd.Hwnd())
+		}
+		if !needSetup {
+			return
+		}
 		needSetup = false
 		win.HWND(0).MessageBox(i18n.T("未找到 server.toml，请先配置 frps 服务器信息。", "server.toml not found. Please configure the frps server first."), i18n.T("xfrp 首次配置", "xfrp Setup"), co.MB_ICONINFORMATION)
 		if openServerConfigEditor(wnd, &srv, &srvPath) {

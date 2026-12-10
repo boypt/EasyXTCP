@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.6
 	github.com/charmbracelet/huh v1.0.1
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/rodrigocfd/windigo v0.2.7
+	github.com/rodrigocfd/windigo v0.2.8-0.20261207145531-981812299068
 	golang.org/x/term v0.48.0
 )
 
