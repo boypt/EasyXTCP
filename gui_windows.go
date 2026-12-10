@@ -128,7 +128,8 @@ func runGui() {
 		ui.OptsMain().
 			Title(mainTitle(srv, srvPath)).
 			Center(true).
-			Size(ui.Dpi(640, 616)),
+			Size(ui.Dpi(640, 616)).
+			ClassIconId(2), // RT_GROUP_ICON=2 (rsrc: manifest=1, icon group=2), see Makefile:manifest
 	)
 
 	mgr := &frpc.Manager{}
@@ -221,11 +222,13 @@ func runGui() {
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
+		Column(i18n.T("Target"), ui.DpiX(200)).
+		Column(i18n.T("Proto"), ui.DpiX(70)).
+		Column(i18n.T("Proxy"), ui.DpiX(180)).
+		Column(i18n.T("Status"), ui.DpiX(120)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
-	// Note: columns must be added after the control HWND is created (i.e. when the user can click the button),
-	// otherwise SendMessage on a zero handle returns (0,nil), AddCol is silently lost,
-	// and the first AddItem afterwards is bound to panic (windigo panics on failure), so the process just disappears.
-	// Do not call AddCol/AddItem before RunAsMain.
+	// Columns are declared via opts (built in WM_CREATE, HWND valid by then);
+	// AddItem must still only run after RunAsMain (HWND valid at runtime).
 	// fitLastCol widens the last column to fill the list client area, eating the trailing blank column.
 	// The client area width changes when the vertical scrollbar shows/hides with the row count, so call it once after each row add/remove;
 	// when the client area is not wide enough, do nothing to avoid squashing the column away.
@@ -245,19 +248,6 @@ func runGui() {
 			return
 		}
 		lv.Col(last).SetWidth(w)
-	}
-
-	destColsAdded := false
-	ensureDestCols := func() {
-		if destColsAdded || lvDests.Hwnd() == 0 {
-			return
-		}
-		lvDests.AddCol(i18n.T("Target"), 200)
-		lvDests.AddCol(i18n.T("Proto"), 70)
-		lvDests.AddCol(i18n.T("Proxy"), 180)
-		lvDests.AddCol(i18n.T("Status"), 120)
-		destColsAdded = true
-		fitLastCol(lvDests, 3)
 	}
 
 	// rebuildShareList rebuilds the Host table from the targets (two rows per target: STCP/XTCP).
@@ -311,27 +301,16 @@ func runGui() {
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
+		Column(i18n.T("User"), ui.DpiX(100)).
+		Column(i18n.T("Name"), ui.DpiX(140)).
+		Column(i18n.T("Proto"), ui.DpiX(60)).
+		Column(i18n.T("Listen"), ui.DpiX(170)).
+		Column(i18n.T("Status"), ui.DpiX(100)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES))
 	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
 	grayPage(visitPage)
-	// Columns are built when the window is first shown (HWND already valid); the ensure call at the add button is kept as a fallback.
-	visitColsAdded := false
-	ensureVisitCols := func() {
-		if visitColsAdded || lvVisits.Hwnd() == 0 {
-			return
-		}
-		lvVisits.AddCol(i18n.T("User"), 100)
-		lvVisits.AddCol(i18n.T("Name"), 140)
-		lvVisits.AddCol(i18n.T("Proto"), 60)
-		lvVisits.AddCol(i18n.T("Listen"), 170)
-		lvVisits.AddCol(i18n.T("Status"), 100)
-		visitColsAdded = true
-		fitLastCol(lvVisits, 4)
-	}
-
-	// Initialize the headers of both tables on first show (each control's HWND is valid by then; empty tables have headers too),
-	// and automatically open the server config dialog (when there is no initial server.toml).
+	// On first show, clamp the window on screen and automatically open the server config dialog (when there is no initial server.toml).
 	// Note windigo executes only the last-registered handler per message, so this WmShowWindow is registered exactly once.
 	shownOnce := false
 	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
@@ -340,8 +319,6 @@ func runGui() {
 		}
 		if !shownOnce {
 			shownOnce = true
-			ensureDestCols()
-			ensureVisitCols()
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
@@ -567,7 +544,6 @@ func runGui() {
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
-		ensureDestCols()
 		lvDests.AddItem(target, "STCP", stcp, "—")
 		lvDests.AddItem(target, "XTCP", xtcp, "—")
 		fitLastCol(lvDests, 3)
@@ -795,7 +771,6 @@ func runGui() {
 			wnd.Hwnd().MessageBox(i18n.T("No free ports available from the start port"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		ensureVisitCols()
 		base := len(visits)
 		for _, p := range plans {
 			visits = append(visits, guiVisitEntry{code: code, name: p.d.Name, xtcpName: p.d.XName,

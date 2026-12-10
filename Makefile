@@ -52,10 +52,11 @@ ifneq ($(FRPC_WIN7),)
 endif
 	@echo "dist ready: $(DIST)/windows-amd64-win7 (put win7 frpc.exe next to xfrp)"
 
-# Regenerate the Windows manifest resource (run once after editing xfrp.manifest; app_windows_amd64.syso is committed, daily builds need no network)
+# Regenerate the Windows manifest+icon resource (run once after editing xfrp.manifest/xfrp.ico; app_windows_amd64.syso is committed, daily builds need no network)
 # win7-amd64 builds consume the same syso (GOARCH suffix match), no separate file needed
+# Resource IDs (rsrc Embed order): RT_MANIFEST=1, RT_GROUP_ICON=2 -> gui_windows.go ClassIconId(2)
 manifest:
-	go run github.com/akavel/rsrc@$(RSRC_VER) -manifest xfrp.manifest -o app_windows_amd64.syso
+	go run github.com/akavel/rsrc@$(RSRC_VER) -manifest xfrp.manifest -ico xfrp.ico -o app_windows_amd64.syso
 
 clean:
 	rm -rf $(DIST)
