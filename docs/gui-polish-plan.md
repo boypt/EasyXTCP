@@ -219,5 +219,6 @@
 | Toggle 挂 Logo | logo 提交后回退 | `BCM_SETIMAGELIST` 挂图后 toggle 疑似失活，先整段拿掉；toggle 右移至原 Stop 槽位（502） |
 | Toggle 置顶 | toggle 置顶提交（后撤销） | 置顶不断刷问题依旧，证实是初始绘制缺失而非遮挡 |
 | Toggle 进输入行 | toggle 进输入行提交 | toggle 搬回顶部输入行右端（老 Add 位），与工具栏彻底错开；置顶逻辑同步删除 |
+| 输入行工作流 | 输入行提交 | 输入行收成 `[字段][Add][Start]`：Port 标签贴紧输入框，分享码框收窄；Add 进输入行，工具栏只留 Delete |
 
 **待 Windows 实机确认**（100% + 150% DPI，Win7 一次）：B2 贴底/闪烁、C4/D1/D3 布局、D2 配色、C2 菜单/D1 命令/D4 中文回退的截图；任一项回归按提交 revert。

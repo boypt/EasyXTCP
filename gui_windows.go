@@ -169,6 +169,7 @@ func runGui() {
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
 	var btnShareToggle, btnVisitToggle *ui.Button
+	var btnAddShare, btnVisitAdd *ui.Button
 	var linkSrv *ui.SysLink
 	var linkAddr string // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
@@ -326,14 +327,15 @@ func runGui() {
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Target address")).Position(ui.Dpi(20, 22)))
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(270, 22)))
-	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(350, 20)).Width(ui.DpiX(50)).Text("3389"))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Port")).Position(ui.Dpi(260, 22)))
+	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(300, 20)).Width(ui.DpiX(50)).Text("3389"))
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
-	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(350, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
 	attachPortSpinner(upTargetPort, txtTargetPort)
-	// Toggle at the input row right end: prominent and clear of the full-width
-	// toolbar strip below (overlap caused invisible-until-hover). Wired below.
+	// Add + Start share the input row (add feeds the table, toggle runs it).
+	// Wired below. Positioned clear of the full-width toolbar strip below.
+	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
 	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
 
 
@@ -451,7 +453,7 @@ func runGui() {
 	// parked at the old row on first show (HWND rule, see WmShowWindow).
 	tbShare := ui.NewToolbar(sharePage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
 	var tbVisit *ui.Toolbar // assigned in the Client section below; filled on first show
-	tbShareTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete"))}
+	tbShareTips := []string{tbText(i18n.T("&Delete"))}
 	tbShare.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
 		if i := int(p.IItem); i >= 0 && i < len(tbShareTips) {
 			var enc wstr.BufEncoder
@@ -478,7 +480,8 @@ func runGui() {
 
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
-	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
+	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
+	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
 	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
@@ -556,11 +559,9 @@ func runGui() {
 			shownOnce = true
 			// D1: toolbar buttons need a live HWND (TB_ADDBUTTONS); ToolbarWindow32 takes no
 			// position at creation, so park each bar at its old button row (-1 = I_IMAGENONE, text only).
-			tbShare.AddButton(101, tbText(i18n.T("&Add")), -1)
 			tbShare.AddButton(102, tbText(i18n.T("&Delete")), -1)
 			sx, sy := ui.Dpi(20, 206)
 			_ = tbShare.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
-			tbVisit.AddButton(201, tbText(i18n.T("&Add")), -1)
 			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
 			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
 			// hard fallback needed - a CreateFont error simply keeps the default font).
@@ -622,7 +623,7 @@ func runGui() {
 	}
 
 	tbVisit = ui.NewToolbar(visitPage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
-	tbVisitTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete"))}
+	tbVisitTips := []string{tbText(i18n.T("&Delete"))}
 	tbVisit.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
 		if i := int(p.IItem); i >= 0 && i < len(tbVisitTips) {
 			var enc wstr.BufEncoder
@@ -1365,10 +1366,10 @@ func runGui() {
 
 	// D1 routing: toolbar clicks arrive as WM_COMMAND with HIWORD 0 (co.CMD_MENU).
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
-	sharePage.On().WmCommand(101, co.CMD_MENU, addShare)
 	sharePage.On().WmCommand(102, co.CMD_MENU, delShare)
-	visitPage.On().WmCommand(201, co.CMD_MENU, addVisit)
 	visitPage.On().WmCommand(202, co.CMD_MENU, delVisit)
+	btnAddShare.On().BnClicked(addShare)
+	btnVisitAdd.On().BnClicked(addVisit)
 	toggleShare := func() {
 		if role == "share" {
 			stopAll()
