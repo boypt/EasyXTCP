@@ -221,5 +221,6 @@
 | Toggle 进输入行 | toggle 进输入行提交 | toggle 搬回顶部输入行右端（老 Add 位），与工具栏彻底错开；置顶逻辑同步删除 |
 | 输入行工作流 | 输入行提交 | 输入行收成 `[字段][Add][Start]`：Port 标签贴紧输入框，分享码框收窄；Add 进输入行，工具栏只留 Delete |
 | 工具栏整条移除 | 工具栏移除提交 | Delete 键+整条栏删除，删除只走右键菜单/Ctrl+A；输入行 `[字段][Add][Start]` 不变 |
+| CLI 显示 Target | CLI target 提交 | `Manager.TargetOf` 透传对端地址；client/host dashboard 均显示 target（缺省回退原名） |
 
 **待 Windows 实机确认**（100% + 150% DPI，Win7 一次）：B2 贴底/闪烁、C4/D1/D3 布局、D2 配色、C2 菜单/D1 命令/D4 中文回退的截图；任一项回归按提交 revert。
