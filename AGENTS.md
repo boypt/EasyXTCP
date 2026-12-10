@@ -57,6 +57,8 @@ make test vet        # 单测 / 静态检查
     frpc 进程常驻 GUI 生命周期：运行中增删改配置只重写 toml + `GET /api/reload`
     （`Manager.Reload`；热增删不断现有隧道、不重登录；坏 toml 报 400 且原配置继续跑，
     调用方回滚列表）；「停止」= 杀进程（语义不变），关窗同样杀进程。
+    `PUT /api/config` 禁用：实测无校验，坏内容照收 200 并清空运行配置+落盘，
+    会掀翻正在跑的隧道；只用“先写文件（0600）再 reload”这一条路。
     会话快照（服务端/NAT 结论/web 凭证）启动时冻结，运行中 `server.toml` 修改只影响下次启动；
     控制端热添加限同源分享码。生成 toml 固定 `loginFailExit = false`（服务端掉线只重试不退出）。
     注册 `WmClose` 后必须显式 `DestroyWindow()`，否则 windigo 不再走 `DefWindowProc`、

@@ -1,15 +1,16 @@
 package share
 
 import (
+	"encoding/base64"
 	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestEncodeDecodeRoundtrip(t *testing.T) {
-	in := ShareInfo{Addr: "frps.example.com", Port: 7000, Dests: []ShareDestInfo{
-		{Name: "stcp_aaaa1111", XName: "xtcp_aaaa1111", Key: RandomSecret()},
-		{Name: "stcp_bbbb2222", XName: "xtcp_bbbb2222", Key: RandomSecret()},
+	in := ShareInfo{Addr: "frps.example.com", Port: 7000, User: "alice", Dests: []ShareDestInfo{
+		{Name: "stcp_aaaa1111", XName: "xtcp_aaaa1111", Key: RandomSecret(), Target: "127.0.0.1:3389"},
+		{Name: "stcp_bbbb2222", XName: "xtcp_bbbb2222", Key: RandomSecret(), Target: "192.168.1.10:22"},
 	}}
 	code := in.Encode()
 	out, err := Decode(code)
@@ -19,6 +20,25 @@ func TestEncodeDecodeRoundtrip(t *testing.T) {
 	in.V, out.V = 3, 3
 	if !reflect.DeepEqual(out, in) {
 		t.Fatalf("roundtrip mismatch: %+v vs %+v", out, in)
+	}
+	if out.Dests[0].Display() != "127.0.0.1:3389" {
+		t.Fatalf("Display should prefer target: %q", out.Dests[0].Display())
+	}
+}
+
+func TestDecodeToleratesMissingDisplayFields(t *testing.T) {
+	// 旧码没有 target/user：照常可用，展示回退代理名。
+	oldJSON := `{"v":3,"addr":"frps.example.com","port":7000,"dests":[{"name":"stcp_x","xname":"xtcp_x","key":"k"}]}`
+	code := "xfrp1." + base64.RawURLEncoding.EncodeToString([]byte(oldJSON))
+	out, err := Decode(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Dests[0].Display() != "stcp_x" {
+		t.Fatalf("Display should fall back to name: %q", out.Dests[0].Display())
+	}
+	if out.User != "" {
+		t.Fatalf("missing user should decode as empty: %q", out.User)
 	}
 }
 

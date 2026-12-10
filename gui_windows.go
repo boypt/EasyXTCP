@@ -40,16 +40,18 @@ func encodeShareCode(srv config.ServerConf, dests []guiShareDest, withXtcp bool)
 		if !withXtcp {
 			xname = ""
 		}
-		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname, Key: d.secret})
+		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname, Key: d.secret, Target: d.target})
 	}
-	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
+	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: share.HostUser(), Dests: infos}.Encode()
 }
 
 // guiVisitEntry 控制端页一个连接：分享码解出的信息 + 分配的一对本地端口。
 type guiVisitEntry struct {
 	code        string
-	name        string // STCP proxy 名（列表显示）
+	name        string // STCP proxy 名（隧道标识，建 visitor 用）
 	xtcpName    string // 可为空（V1 纯 STCP）
+	target      string // 对端目标地址（列表显示，旧码缺省回退 name）
+	user        string // 受控端用户（列表显示）
 	key         string
 	addr        string
 	port        int
@@ -57,6 +59,14 @@ type guiVisitEntry struct {
 	xtcpBind    string // 可为空
 	stcpVisitor string
 	xtcpVisitor string // 可为空
+}
+
+// display 列表展示用名：优先对端目标地址，旧码回退代理名。
+func (v guiVisitEntry) display() string {
+	if v.target != "" {
+		return v.target
+	}
+	return v.name
 }
 
 // mainTitle 主窗口标题：未配置时显示占位，避免空地址拼出奇怪标题。
@@ -274,10 +284,11 @@ func runGui() {
 		if visitColsAdded || lvVisits.Hwnd() == 0 {
 			return
 		}
-		lvVisits.AddCol(i18n.T("连接", "Name"), 160)
-		lvVisits.AddCol(i18n.T("协议", "Proto"), 70)
-		lvVisits.AddCol(i18n.T("本地监听", "Listen"), 200)
-		lvVisits.AddCol(i18n.T("状态", "Status"), 140)
+		lvVisits.AddCol(i18n.T("连接", "Name"), 140)
+		lvVisits.AddCol(i18n.T("协议", "Proto"), 60)
+		lvVisits.AddCol(i18n.T("本地监听", "Listen"), 170)
+		lvVisits.AddCol(i18n.T("状态", "Status"), 100)
+		lvVisits.AddCol(i18n.T("用户", "User"), 100)
 		visitColsAdded = true
 	}
 
@@ -312,8 +323,8 @@ func runGui() {
 	rebuildVisitList := func() {
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(v.name, "STCP", v.stcpBind, i18n.T("待连接", "Pending"))
-			lvVisits.AddItem(v.name, "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"))
+			lvVisits.AddItem(v.display(), "STCP", v.stcpBind, i18n.T("待连接", "Pending"), userShow(v.user))
+			lvVisits.AddItem(v.display(), "XTCP", v.xtcpBind, i18n.T("待连接", "Pending"), userShow(v.user))
 		}
 	}
 
@@ -527,7 +538,8 @@ func runGui() {
 	// visitMapText 把选中连接的“配置 ↔ 本地端口”映射拼成多行文本。
 	visitMapText := func(v guiVisitEntry) string {
 		var b strings.Builder
-		b.WriteString(i18n.T("分享名：", "Name: ") + v.name + "\n")
+		b.WriteString(i18n.T("对端目标：", "Peer target: ") + v.display() + "\n")
+		b.WriteString(i18n.T("受控端用户：", "Host user: ") + userShow(v.user) + "\n")
 		b.WriteString(fmt.Sprintf(i18n.T("指向服务器：%s:%d\n", "Server: %s:%d\n"), v.addr, v.port))
 		b.WriteString(i18n.T("STCP 中转监听：", "STCP relay: ") + v.stcpBind + " → " + i18n.T("对端目标", "target") + "\n")
 		if v.xtcpBind != "" {
@@ -747,19 +759,20 @@ func runGui() {
 		base := len(visits)
 		for _, p := range plans {
 			visits = append(visits, guiVisitEntry{code: code, name: p.d.Name, xtcpName: p.d.XName,
+				target: p.d.Display(), user: info.User,
 				key: p.d.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
 			if hotVisit {
 				continue
 			}
-			lvVisits.AddItem(p.d.Name, "STCP", p.stcpBind, i18n.T("待连接", "Pending"))
+			lvVisits.AddItem(p.d.Display(), "STCP", p.stcpBind, i18n.T("待连接", "Pending"), userShow(info.User))
 			// STCP-only 连接也占一行 XTCP 位（内容为 —），保持“一连接两行”，行号才对得上。
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("待连接", "Pending")
 			}
-			lvVisits.AddItem(p.d.Name, "XTCP", xShow, xState)
+			lvVisits.AddItem(p.d.Display(), "XTCP", xShow, xState, userShow(info.User))
 		}
 		txtCode.SetText("")
 		if hotVisit {

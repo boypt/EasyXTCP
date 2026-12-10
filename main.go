@@ -95,7 +95,7 @@ func cmdShare(args []string) {
 			allReused = false
 		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
-		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret})
+		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret, Target: d.String()})
 		xtcpShow := xtcpName
 		if xtcpShow == "" {
 			xtcpShow = i18n.T("未启用", "disabled")
@@ -113,7 +113,7 @@ func cmdShare(args []string) {
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, Dests: infos}.Encode()
+	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: share.HostUser(), Dests: infos}.Encode()
 
 	fmt.Println(styleTitle.Render(i18n.T("=== 受控端配置已生成 ===", "=== Share config ready ===")))
 	fmt.Println(i18n.T("frpc 配置:", "frpc config:"), confPath)
@@ -216,7 +216,7 @@ func cmdVisit(args []string) {
 		}
 		visitEntries = append(visitEntries, ve)
 		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
-		fmt.Printf(i18n.T("--- 连接 %d: STCP %s", "--- Connection %d: STCP %s"), i+1, stcpBind)
+		fmt.Printf(i18n.T("--- 连接 %d: 对端 %s（用户 %s）STCP %s", "--- Connection %d: peer %s (user %s) STCP %s"), i+1, e.Display(), userShow(info.User), stcpBind)
 		if xBind != "" {
 			fmt.Printf(i18n.T("；XTCP %s", "; XTCP %s"), xBind)
 		} else {
@@ -435,6 +435,14 @@ func splitHostPort(s string) (string, int) {
 		fatal(fmt.Errorf(i18n.T("端口无效: %s", "Invalid port: %s"), p))
 	}
 	return h, port
+}
+
+// userShow 用户展示：旧码无用户字段时显示 —。
+func userShow(u string) string {
+	if u == "" {
+		return "—"
+	}
+	return u
 }
 
 func freeWebPort() int {
