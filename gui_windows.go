@@ -288,9 +288,8 @@ func runGui() {
 	visitPage := tabs.Item(1).Child()
 
 	// ===== Host page: multi-target list =====
-	// C4: groups are BS_GROUPBOX buttons (no NewGroupBox in this windigo pin), created before
-	// the controls they frame (paint order) and kept out of the tab order (no WS_TABSTOP).
-	ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Connection")).Position(ui.Dpi(10, 8)).Width(ui.DpiX(590)).Height(ui.DpiY(40)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
+	// (C4 groupboxes reverted: the dense layout has no room for group titles;
+	// titles overlapped the first row. Regroup only with a full reflow done on Windows.)
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Target address")).Position(ui.Dpi(20, 22)))
 	txtTarget := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(150)).Text("127.0.0.1"))
 
@@ -300,7 +299,6 @@ func runGui() {
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389))
 
 
-	ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Targets")).Position(ui.Dpi(10, 48)).Width(ui.DpiX(590)).Height(ui.DpiY(188)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
 		Column(i18n.T("Target"), ui.DpiX(200)).
@@ -432,7 +430,7 @@ func runGui() {
 		}
 	})
 
-	ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Share code")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(110)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
 	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
@@ -441,7 +439,6 @@ func runGui() {
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
-	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Connection")).Position(ui.Dpi(10, 8)).Width(ui.DpiX(590)).Height(ui.DpiY(72)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
 
@@ -449,7 +446,6 @@ func runGui() {
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
 	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(190, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000))
 
-	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Connections")).Position(ui.Dpi(10, 84)).Width(ui.DpiX(590)).Height(ui.DpiY(146)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		Column(i18n.T("User"), ui.DpiX(100)).
@@ -610,7 +606,7 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Links")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(100)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
 	// invalidated with erase on every update against grayPage smearing).
@@ -620,7 +616,7 @@ func runGui() {
 			copyText(linkAddr, i18n.T("Server address"))
 		}
 	})
-	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
+	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 226)))
 	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
 	// Follows the list selection (same source as the Links box below it).
 	syncServerLink := func() {
@@ -650,7 +646,7 @@ func runGui() {
 		Position(ui.Dpi(20, 338)).Size(ui.DpiX(570), ui.DpiY(14)).
 		WndStyle(co.WS_CHILD))
 	txtVisitMap = ui.NewEdit(visitPage, ui.OptsEdit().
-		Position(ui.Dpi(20, 270)).Width(ui.DpiX(570)).Height(ui.DpiY(58)).
+		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 

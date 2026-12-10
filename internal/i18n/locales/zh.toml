@@ -625,7 +625,6 @@ other = "暂无可复制内容"
 ["Select all"]
 other = "全选"
 
-
 ["&Add"]
 other = "添加(&A)"
 
@@ -652,15 +651,6 @@ other = "服务器配置(&F)"
 
 ["St&op"]
 other = "停止(&O)"
-
-["Connection"]
-other = "连接"
-
-["Connections"]
-other = "连接列表"
-
-["Targets"]
-other = "目标列表"
 
 ["Server: "]
 other = "服务器："
