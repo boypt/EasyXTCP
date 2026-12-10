@@ -14,7 +14,7 @@ RSRC_VER := v0.10.2
 
 .PHONY: all linux windows windows-win7 test vet dist dist-win7 clean manifest
 
-all: windows-win7
+all: linux windows-win7
 
 linux:
 	GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(DIST)/$(APP)-linux-amd64 .

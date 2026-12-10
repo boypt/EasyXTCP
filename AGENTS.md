@@ -95,7 +95,7 @@ make test vet        # 单测 / 静态检查
 20. 国际化：文案统一走 `internal/i18n.T/Tf`（中文在前，英文在后），Linux 按 `LANG`/`LC_*`、Windows 按显示语言判定；
     英文按钮用短词（Add/Delete/Start/Stop/Config/Refresh/Save）以适配固定宽度；单测用 `init` 锁中文 + EN 用例双覆盖。
     注意：`fmt.Errorf(i18n.T(...))` 无参会被 vet 判 non-constant format，必须用 `errors.New`；有参的可直接传。
-21. win7 包固定 amd64（`make` 默认即 `windows-win7`，`/opt/go-win7` 工具链，`dist/windows-amd64-win7/`）：
+21. win7 包固定 amd64（`make` 默认同时出 linux-amd64 与 windows-win7-amd64，`/opt/go-win7` 工具链，`dist/windows-amd64-win7/`）：
     i686 已弃——windigo 上游 32 位传参 bug 太多（POINT 打包截断，`Center(true)` 在 386 下必飞窗，
     已另提上游 PR `rodrigocfd/windigo#61`）；amd64 直接吃已入库的 `app_windows_amd64.syso`，
     无需单独 manifest。主窗口另有 `ensureMainVisible` 钳位兜底（`gui_windows.go`），多屏异常布局也落回主屏。
