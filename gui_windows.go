@@ -145,6 +145,8 @@ func runGui() {
 	var shareRunning atomic.Bool
 	var visitRunning atomic.Bool
 	var txtLog *ui.Edit
+	var txtShareCode *ui.Edit
+	var txtVisitMap *ui.Edit
 	var sbar *ui.StatusBar
 	var logLines []string
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
@@ -196,6 +198,20 @@ func runGui() {
 			}
 			appendLog(i18n.T("[Status] ") + s)
 		})
+	}
+
+	// copyText copies s to the clipboard, reporting via the status bar (shared by the
+	// C2 context menus and the C3a Copy buttons).
+	copyText := func(s, what string) {
+		if strings.TrimSpace(s) == "" {
+			wnd.Hwnd().MessageBox(i18n.T("Nothing to copy yet"), "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		if err := clipboard.WriteAll(s); err != nil {
+			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			return
+		}
+		setStatus(i18n.Tf("%s copied to clipboard", what))
 	}
 
 	// Closing the window stops forwarding and exits: the window must be destroyed explicitly,
@@ -322,7 +338,9 @@ func runGui() {
 	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Stop")).Position(ui.Dpi(502, 208)))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
-	txtShareCode := ui.NewEdit(sharePage, ui.OptsEdit().
+	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Copy")).Position(ui.Dpi(502, 238)))
+	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
+	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
@@ -436,7 +454,9 @@ func runGui() {
 	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Stop")).Position(ui.Dpi(502, 198)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
-	txtVisitMap := ui.NewEdit(visitPage, ui.OptsEdit().
+	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Copy")).Position(ui.Dpi(502, 226)))
+	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
+	txtVisitMap = ui.NewEdit(visitPage, ui.OptsEdit().
 		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
@@ -961,18 +981,7 @@ func runGui() {
 	// Built fresh per click with win.CreatePopupMenu + TPM_RETURNCMD, so no WM_COMMAND
 	// routing or control-ID allocation is needed (windigo's showContextMenu path would
 	// require OptsListView().ContextMenu at creation time; the lists already exist).
-	// copyText is shared with the C3a Copy button.
-	copyText := func(s, what string) {
-		if strings.TrimSpace(s) == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Nothing to copy yet"), "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		if err := clipboard.WriteAll(s); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
-			return
-		}
-		setStatus(i18n.Tf("%s copied to clipboard", what))
-	}
+	// (copyText is defined near setStatus so both the menus below and the Copy buttons above can use it.)
 	type popupItem struct {
 		id      int
 		text    string

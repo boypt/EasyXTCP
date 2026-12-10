@@ -648,3 +648,6 @@ other = "暂无可复制内容"
 
 ["Select all"]
 other = "全选"
+
+["Copy"]
+other = "复制"
