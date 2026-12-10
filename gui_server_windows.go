@@ -32,7 +32,7 @@ func staticBg(parent ui.Parent, brush win.HBRUSH) {
 func grayPage(page *ui.Control) {
 	page.On().WmEraseBkgnd(func(p ui.WmEraseBkgnd) int {
 		if rc, err := page.Hwnd().GetClientRect(); err == nil {
-			_, _ = p.Hdc().FillRect(&rc, win.HBRUSH(co.COLOR_BTNFACE+1))
+			_ = p.Hdc().FillRect(&rc, win.HBRUSH(co.COLOR_BTNFACE+1))
 		}
 		return 1 // 已擦除，不再走默认白色擦除
 	})
