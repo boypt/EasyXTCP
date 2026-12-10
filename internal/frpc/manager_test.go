@@ -4,6 +4,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -375,6 +378,45 @@ func TestWaitReady(t *testing.T) {
 	dead := &Manager{WebAddr: "127.0.0.1:1"}
 	if dead.WaitReady(300 * time.Millisecond) {
 		t.Fatal("webServer 不可达时 WaitReady 应超时返回 false")
+	}
+}
+
+func TestFindBinarySearchesPATH(t *testing.T) {
+	name := "frpc"
+	if runtime.GOOS == "windows" {
+		name = "frpc.exe"
+	}
+	dir := t.TempDir()
+	fake := filepath.Join(dir, name)
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	got, err := FindBinary()
+	if err != nil {
+		t.Fatalf("PATH 中的 frpc 应被找到：%v", err)
+	}
+	if !strings.HasSuffix(got, name) {
+		t.Fatalf("找到的应为 frpc 二进制：%q", got)
+	}
+	if _, err := os.Stat(got); err != nil {
+		t.Fatalf("找到的路径应存在：%v", err)
+	}
+}
+
+func TestFindBinaryMissingHintsDownload(t *testing.T) {
+	dir := t.TempDir() // 空目录，PATH 里没有 frpc 时才断言报错内容
+	t.Setenv("PATH", dir)
+	got, err := FindBinary()
+	if err == nil {
+		// 程序目录/当前目录已自带 frpc 时不强制报错，只确认能找到可用文件。
+		if _, statErr := os.Stat(got); statErr != nil {
+			t.Fatalf("找到的路径应存在：%v", statErr)
+		}
+		t.Skip("环境自带 frpc，跳过缺失提示断言")
+	}
+	if !strings.Contains(err.Error(), "github.com/fatedier/frp/releases") {
+		t.Fatalf("缺失提示应给出下载地址：%v", err)
 	}
 }
 

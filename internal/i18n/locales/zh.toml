@@ -511,8 +511,8 @@ other = "未启用"
 ["frpc admin API unreachable, will retry."]
 other = "frpc 管理接口暂不可达，稍后自动重试。"
 
-["frpc binary not found. Put it next to this program (%s)"]
-other = "找不到 frpc 二进制，请把它放在本程序同目录下（%s）"
+["frpc binary not found (searched program directory, current directory and PATH). Put frpc (frpc.exe on Windows) next to this program or into PATH, or download it from https://github.com/fatedier/frp/releases"]
+other = "找不到 frpc（已搜索程序目录、当前目录和系统 PATH）。请把 frpc（Windows 上为 frpc.exe）放在本程序同目录或加入 PATH，或从 https://github.com/fatedier/frp/releases 下载"
 
 ["frpc config:"]
 other = "frpc 配置:"

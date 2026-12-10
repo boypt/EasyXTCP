@@ -62,23 +62,35 @@ type visitorErrEntry struct {
 }
 
 // FindBinary looks for frpc in priority order:
-// 1. the directory of this program 2. the current working directory 3. PATH.
+// 1. the directory of this program 2. the current working directory 3. system PATH.
+// Only the last step failing prompts the user to download frpc.
 func FindBinary() (string, error) {
 	names := []string{"frpc"}
 	if runtime.GOOS == "windows" {
 		names = []string{"frpc.exe"}
 	}
 	dirs := []string{}
+	seen := map[string]bool{}
+	addDir := func(d string) {
+		if d == "" || seen[d] {
+			return
+		}
+		seen[d] = true
+		dirs = append(dirs, d)
+	}
 	if exe, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Dir(exe))
+		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = resolved
+		}
+		addDir(filepath.Dir(exe))
 	}
 	if cwd, err := os.Getwd(); err == nil {
-		dirs = append(dirs, cwd)
+		addDir(cwd)
 	}
 	for _, d := range dirs {
 		for _, n := range names {
 			p := filepath.Join(d, n)
-			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			if st, err := os.Stat(p); err == nil && !st.IsDir() && isExecutable(p, st) {
 				return p, nil
 			}
 		}
@@ -88,7 +100,23 @@ func FindBinary() (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf(i18n.T("frpc binary not found. Put it next to this program (%s)"), names[0])
+	return "", errors.New(i18n.T("frpc binary not found (searched program directory, current directory and PATH). Put frpc (frpc.exe on Windows) next to this program or into PATH, or download it from https://github.com/fatedier/frp/releases"))
+}
+
+// isExecutable reports whether path is runnable: on Windows existence is enough,
+// on Unix at least one execute bit must be set, otherwise keep searching instead of
+// failing later with a permission error.
+func isExecutable(path string, st os.FileInfo) bool {
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	if st.Mode()&0o111 != 0 {
+		return true
+	}
+	// Stat follows symlinks already; a non-executable file is skipped so that a
+	// usable copy later in the search order (e.g. in PATH) can still be found.
+	_ = path
+	return false
 }
 
 // Start launches frpc -c ConfPath.
