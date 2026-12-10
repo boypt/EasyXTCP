@@ -413,7 +413,7 @@ func runGui() {
 	// parked at the old row on first show (HWND rule, see WmShowWindow).
 	tbShare := ui.NewToolbar(sharePage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
 	var tbVisit *ui.Toolbar // assigned in the Client section below; filled on first show
-	tbShareTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete")), tbText(i18n.T("&Start")), tbText(i18n.T("St&op"))}
+	tbShareTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete"))}
 	tbShare.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
 		if i := int(p.IItem); i >= 0 && i < len(tbShareTips) {
 			var enc wstr.BufEncoder
@@ -430,6 +430,10 @@ func runGui() {
 		}
 	})
 
+	// Start/Stop stay as prominent push buttons at the old row (Start is the default
+	// button); only Add/Delete live on the toolbar. Wired below next to startShare.
+	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 208)))
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -518,14 +522,10 @@ func runGui() {
 			// position at creation, so park each bar at its old button row (-1 = I_IMAGENONE, text only).
 			tbShare.AddButton(101, tbText(i18n.T("&Add")), -1)
 			tbShare.AddButton(102, tbText(i18n.T("&Delete")), -1)
-			tbShare.AddButton(103, tbText(i18n.T("&Start")), -1)
-			tbShare.AddButton(104, tbText(i18n.T("St&op")), -1)
 			sx, sy := ui.Dpi(20, 206)
 			_ = tbShare.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 			tbVisit.AddButton(201, tbText(i18n.T("&Add")), -1)
 			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
-			tbVisit.AddButton(203, tbText(i18n.T("&Start")), -1)
-			tbVisit.AddButton(204, tbText(i18n.T("St&op")), -1)
 			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
 			// hard fallback needed - a CreateFont error simply keeps the default font).
 			// Height -12px ~= 9pt at 96dpi via DpiY scaling; FIXED_PITCH|MODERN requests monospace.
@@ -586,7 +586,7 @@ func runGui() {
 	}
 
 	tbVisit = ui.NewToolbar(visitPage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
-	tbVisitTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete")), tbText(i18n.T("&Start")), tbText(i18n.T("St&op"))}
+	tbVisitTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete"))}
 	tbVisit.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
 		if i := int(p.IItem); i >= 0 && i < len(tbVisitTips) {
 			var enc wstr.BufEncoder
@@ -606,6 +606,8 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 198)))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
@@ -1348,12 +1350,12 @@ func runGui() {
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	sharePage.On().WmCommand(101, co.CMD_MENU, addShare)
 	sharePage.On().WmCommand(102, co.CMD_MENU, delShare)
-	sharePage.On().WmCommand(103, co.CMD_MENU, startShare)
-	sharePage.On().WmCommand(104, co.CMD_MENU, stopAll)
 	visitPage.On().WmCommand(201, co.CMD_MENU, addVisit)
 	visitPage.On().WmCommand(202, co.CMD_MENU, delVisit)
-	visitPage.On().WmCommand(203, co.CMD_MENU, startVisit)
-	visitPage.On().WmCommand(204, co.CMD_MENU, stopAll)
+	btnShareStart.On().BnClicked(startShare)
+	btnShareStop.On().BnClicked(stopAll)
+	btnConnect.On().BnClicked(startVisit)
+	btnVisitStop.On().BnClicked(stopAll)
 
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
