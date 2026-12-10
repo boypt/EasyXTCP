@@ -1306,6 +1306,20 @@ func runGui() {
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
+	// Enter in a single-line input triggers its row's Add directly (the dialog
+	// manager's default-button path is unreliable on the raw main window, so
+	// don't depend on DEFPUSHBUTTON alone). Multiline boxes are left alone.
+	enterAdds := func(ed *ui.Edit, add func()) {
+		ed.OnSubclass().WmKeyDown(func(p ui.WmKey) {
+			if p.VirtualKeyCode() == co.VK_RETURN {
+				add()
+			}
+		})
+	}
+	enterAdds(txtTarget, addShare)
+	enterAdds(txtTargetPort, addShare)
+	enterAdds(txtCode, addVisit)
+	enterAdds(txtBind, addVisit)
 	toggleShare := func() {
 		if role == "share" {
 			stopAll()
