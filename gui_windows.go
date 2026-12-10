@@ -444,11 +444,11 @@ func runGui() {
 		}
 	}
 
-	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
-	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
+	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 214)))
+	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 208)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
 	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
-		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
+		Position(ui.Dpi(20, 234)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
@@ -592,13 +592,13 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 204)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
 	// invalidated with erase on every update against grayPage smearing).
 	// Sits right of the "Links" label on the header row: clear of the label (~20-60),
 	// the Copy button (502+) and the edit box below (top 252).
-	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(70, 234)).Size(ui.DpiX(300), ui.DpiY(18)))
+	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(70, 204)).Size(ui.DpiX(300), ui.DpiY(18)))
 	linkSrv.On().NmClick(func(_ *win.NMLINK) {
 		if linkAddr != "" {
 			copyText(linkAddr, i18n.T("Server address"))
@@ -632,7 +632,7 @@ func runGui() {
 		Position(ui.Dpi(20, 338)).Size(ui.DpiX(570), ui.DpiY(14)).
 		WndStyle(co.WS_CHILD))
 	txtVisitMap = ui.NewEdit(visitPage, ui.OptsEdit().
-		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
+		Position(ui.Dpi(20, 222)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
