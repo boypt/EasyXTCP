@@ -69,7 +69,7 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	// The UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Server port")).Position(ui.Dpi(10, y+2)))
 	f.port = ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(270)).Text(portText(cur.ServerPort)))
-	portOpts := ui.OptsUpDown().Position(ui.Dpi(410, y)).Height(ui.DpiY(23)).Range(1, 65535)
+	portOpts := ui.OptsUpDown().Position(ui.Dpi(410, y)).Height(ui.DpiY(23)).Range(1, 65535).WndStyle(co.WS_CHILD | co.WS_VISIBLE | co.WS_TABSTOP)
 	if cur.ServerPort >= 1 && cur.ServerPort <= 65535 {
 		portOpts.Value(cur.ServerPort)
 	}
@@ -153,7 +153,7 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 	staticBg(dlg, win.HBRUSH(co.COLOR_BTNFACE+1))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)
-	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("&Save")).Position(ui.Dpi(140, y)))
+	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("&Save")).Position(ui.Dpi(140, y)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	btnCancel := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("&Cancel")).Position(ui.Dpi(260, y)))
 
 	saved := false
