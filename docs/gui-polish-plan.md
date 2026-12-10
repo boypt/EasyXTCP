@@ -217,6 +217,7 @@
 | D5a/b/c | Phase D5a/b/c 三提交 | 双缓冲、抑重绘（defer）、SysLink（固定尺寸 + 擦除重绘防重影） |
 | Toggle 化 Start/Stop | toggle 提交 | 每页单个切换键（Start 位，默认按钮样式）；Stop 远端槽位空出 |
 | Toggle 挂 Logo | logo 提交后回退 | `BCM_SETIMAGELIST` 挂图后 toggle 疑似失活，先整段拿掉；toggle 右移至原 Stop 槽位（502） |
-| Toggle 置顶 | toggle 置顶提交 | 整宽工具栏条带盖住 toggle（仅底部可点）；首秀时 `SetWindowPos(HWND_TOP)` 把 toggle 提到上层 |
+| Toggle 置顶 | toggle 置顶提交（后撤销） | 置顶不断刷问题依旧，证实是初始绘制缺失而非遮挡 |
+| Toggle 进输入行 | toggle 进输入行提交 | toggle 搬回顶部输入行右端（老 Add 位），与工具栏彻底错开；置顶逻辑同步删除 |
 
 **待 Windows 实机确认**（100% + 150% DPI，Win7 一次）：B2 贴底/闪烁、C4/D1/D3 布局、D2 配色、C2 菜单/D1 命令/D4 中文回退的截图；任一项回归按提交 revert。

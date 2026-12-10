@@ -332,6 +332,9 @@ func runGui() {
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK))
 	attachPortSpinner(upTargetPort, txtTargetPort)
+	// Toggle at the input row right end: prominent and clear of the full-width
+	// toolbar strip below (overlap caused invisible-until-hover). Wired below.
+	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(440, 18)))
 
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -465,10 +468,6 @@ func runGui() {
 		}
 	})
 
-	// Start/Stop stay as prominent push buttons at the old row (Start is the default
-	// button); only Add/Delete live on the toolbar. Wired below next to startShare.
-	// Single Start/Stop toggle (Stop occupied the far right before; that slot stays empty).
-	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 208)))
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -480,6 +479,7 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
+	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(495, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
@@ -571,11 +571,6 @@ func runGui() {
 			}
 			vx, vy := ui.Dpi(20, 196)
 			_ = tbVisit.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(vx), Y: int32(vy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
-			// The toolbar strip keeps full parent width and would otherwise cover the
-			// toggles (only their bottom sliver stayed clickable). Raise both toggles
-			// above it: HWND(0) is HWND_TOP; no NOZORDER so the order actually changes.
-			_ = btnShareToggle.Hwnd().SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOMOVE|co.SWP_NOACTIVATE)
-			_ = btnVisitToggle.Hwnd().SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOMOVE|co.SWP_NOACTIVATE)
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
@@ -647,7 +642,6 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 198)))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
