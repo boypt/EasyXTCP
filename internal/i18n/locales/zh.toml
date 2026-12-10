@@ -64,9 +64,6 @@ other = "=== 受控端配置已生成 ==="
 ["=== xfrp Port Mapper ==="]
 other = "=== xfrp端口远程映射 ==="
 
-["Add"]
-other = "添加"
-
 ["Add at least one share code first"]
 other = "请先添加至少一个分享码"
 
@@ -106,9 +103,6 @@ other = "鉴权失败"
 ["Bad share code: %w"]
 other = "分享码格式错误: %w"
 
-["Cancel"]
-other = "取消"
-
 ["Client"]
 other = "控制端"
 
@@ -127,14 +121,8 @@ other = "控制端：%d 个连接未就绪"
 ["Client: connect to shared targets"]
 other = "控制端：连接对端分享"
 
-["Config"]
-other = "服务器配置"
-
 ["Default: distilled status only"]
 other = "默认只显示提炼后的状态"
-
-["Delete"]
-other = "删除所选"
 
 ["Deleted %d, %d remaining"]
 other = "已删除 %d 个，剩余 %d 个"
@@ -313,9 +301,6 @@ other = "查询失败："
 ["Ready"]
 other = "就绪"
 
-["Refresh"]
-other = "刷新状态"
-
 ["Refreshes every 5s · q to quit"]
 other = "每 5 秒刷新 · q 退出"
 
@@ -333,9 +318,6 @@ other = "STUN(可空)"
 
 ["STUN format: host:port"]
 other = "STUN 格式应为 host:port"
-
-["Save"]
-other = "保存"
 
 ["Select [1/2]: "]
 other = "请选择 [1/2]: "
@@ -409,9 +391,6 @@ other = "显示 frpc 完整日志？"
 ["Show full frpc logs? [y/N]: "]
 other = "显示 frpc 完整日志? [y/N]: "
 
-["Start"]
-other = "启动"
-
 ["Starting frpc…"]
 other = "frpc 启动中…"
 
@@ -423,9 +402,6 @@ other = "状态未知（未登录）"
 
 ["Status: "]
 other = "状态: "
-
-["Stop"]
-other = "停止"
 
 ["Stopped"]
 other = "已停止"
@@ -649,5 +625,30 @@ other = "暂无可复制内容"
 ["Select all"]
 other = "全选"
 
-["Copy"]
-other = "复制"
+
+["&Add"]
+other = "添加(&A)"
+
+["&Cancel"]
+other = "取消(&C)"
+
+["&Copy"]
+other = "复制(&C)"
+
+["&Delete"]
+other = "删除所选(&D)"
+
+["&Refresh"]
+other = "刷新状态(&R)"
+
+["&Save"]
+other = "保存(&S)"
+
+["&Start"]
+other = "启动(&S)"
+
+["Con&fig"]
+other = "服务器配置(&F)"
+
+["St&op"]
+other = "停止(&O)"

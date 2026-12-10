@@ -263,7 +263,7 @@ func runGui() {
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389))
 
-	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Add")).Position(ui.Dpi(440, 18)))
+	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(440, 18)))
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
@@ -333,12 +333,12 @@ func runGui() {
 		}
 	}
 
-	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Delete")).Position(ui.Dpi(20, 208)))
-	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Start")).Position(ui.Dpi(140, 208)))
-	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Stop")).Position(ui.Dpi(502, 208)))
+	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Delete")).Position(ui.Dpi(20, 208)))
+	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)))
+	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 208)))
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
-	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Copy")).Position(ui.Dpi(502, 238)))
+	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
 	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 264)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
@@ -348,7 +348,7 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
-	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Add")).Position(ui.Dpi(495, 18)))
+	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(495, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
@@ -449,12 +449,12 @@ func runGui() {
 		}
 	}
 
-	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Delete")).Position(ui.Dpi(20, 198)))
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Start")).Position(ui.Dpi(140, 198)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Stop")).Position(ui.Dpi(502, 198)))
+	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Delete")).Position(ui.Dpi(20, 198)))
+	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)))
+	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 198)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
-	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Copy")).Position(ui.Dpi(502, 226)))
+	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 226)))
 	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
 	txtVisitMap = ui.NewEdit(visitPage, ui.OptsEdit().
 		Position(ui.Dpi(20, 252)).Width(ui.DpiX(570)).Height(ui.DpiY(68)).
@@ -462,8 +462,8 @@ func runGui() {
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== Bottom of the main window: config / status / log =====
-	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Config")).Position(ui.Dpi(10, 400)))
-	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Refresh")).Position(ui.Dpi(150, 400)))
+	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Con&fig")).Position(ui.Dpi(10, 400)))
+	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Refresh")).Position(ui.Dpi(150, 400)))
 
 	// True status bar (msctls_statusbar32, auto-docked to the parent bottom): part 0 = status text, part 1 = role, part 2 = counts.
 	sbar = ui.NewStatusBar(wnd, ui.OptsStatusBar().

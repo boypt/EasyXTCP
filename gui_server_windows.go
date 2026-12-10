@@ -161,8 +161,8 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 	staticBg(dlg, win.HBRUSH(co.COLOR_BTNFACE+1))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)
-	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("Save")).Position(ui.Dpi(140, y)))
-	btnCancel := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("Cancel")).Position(ui.Dpi(260, y)))
+	btnSave := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("&Save")).Position(ui.Dpi(140, y)))
+	btnCancel := ui.NewButton(dlg, ui.OptsButton().Text(i18n.T("&Cancel")).Position(ui.Dpi(260, y)))
 
 	saved := false
 	btnSave.On().BnClicked(func() {
