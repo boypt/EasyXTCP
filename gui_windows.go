@@ -461,7 +461,7 @@ func runGui() {
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
 		Column(i18n.T("User"), ui.DpiX(100)).
-		Column(i18n.T("Name"), ui.DpiX(140)).
+		Column(i18n.T("Target"), ui.DpiX(140)).
 		Column(i18n.T("Proto"), ui.DpiX(50)).
 		Column(i18n.T("Listen"), ui.DpiX(130)).
 		Column(i18n.T("Status"), ui.DpiX(150)).
@@ -561,7 +561,7 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 204)))
+	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Link Info")).Position(ui.Dpi(20, 204)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
 	// invalidated with erase on every update against grayPage smearing).
@@ -818,7 +818,8 @@ func runGui() {
 			b.WriteString(i18n.T("XTCP direct: — (STCP only on peer)") + "\n")
 		}
 		b.WriteString(i18n.T("Share code: ") + v.code)
-		return b.String()
+		// Win32 multiline edits expect CRLF; bare \n renders glued on some setups.
+		return strings.ReplaceAll(b.String(), "\n", "\r\n")
 	}
 
 	// Ctrl+A select all (the list does not support it natively; after select-all, "delete selected" deletes every selected item).

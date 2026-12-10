@@ -205,9 +205,6 @@ other = "密钥沿用，分享码不变"
 ["Later connections auto +2"]
 other = "后续连接端口自动 +2"
 
-["Links"]
-other = "链接信息"
-
 ["Listen"]
 other = "本地监听"
 
@@ -657,3 +654,6 @@ other = "服务器："
 
 ["Delete all"]
 other = "删除全部"
+
+["Link Info"]
+other = "链接信息"
