@@ -468,7 +468,7 @@ func runGui() {
 	// Start/Stop stay as prominent push buttons at the old row (Start is the default
 	// button); only Add/Delete live on the toolbar. Wired below next to startShare.
 	// Single Start/Stop toggle (Stop occupied the far right before; that slot stays empty).
-	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 208)))
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -642,7 +642,7 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 198)))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
