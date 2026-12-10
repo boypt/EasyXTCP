@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="xfrp" type="win32"/>
-  <description>xfrp 包装终端</description>
+  <description>xfrp 远程端口分享</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -21,7 +21,7 @@
   </compatibility>
   <dependency>
     <dependentAssembly>
-      <!-- 关键：启用 Common Controls 6.0（Visual Styles），否则全是经典样式，各窗口字体参差不齐 -->
+      <!-- Key: enable Common Controls 6.0 (Visual Styles), otherwise everything renders in classic style with inconsistent fonts -->
       <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
     </dependentAssembly>
   </dependency>

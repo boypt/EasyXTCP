@@ -1,7 +1,8 @@
 # xfrp — frpc wrapper
 
-A frpc wrapper written in Go. The frps it connects to is configured by you in `server.toml`.
-One-click switching between two roles.
+A Go frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with other operators remotely:
+the host shares targets with one click, the client connects by pasting one share code.
+Works with your own frps server (`server.toml`).
 
 - **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names hash the local egress IP and target, so reruns on the same machine/target reuse names; keys are cached per target, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
 - **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc-visitor.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:

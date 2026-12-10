@@ -1,7 +1,8 @@
 # AGENTS.md — xfrp developer notes
 
-An frpc wrapper: the frps it talks to comes from the user-configured `server.toml`.
-One-click switching between controlled/client roles.
+An frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with other operators
+remotely via STCP/XTCP tunnels; works with a user-configured frps server (`server.toml`).
+One-click switching between host (share) and client (connect).
 Windows native GUI (windigo), Linux CLI/interactive menu.
 
 English is the primary language for this repo (source code, README.md, this file);

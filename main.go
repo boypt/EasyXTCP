@@ -1,4 +1,4 @@
-// Command xfrp: a wrapper terminal for frpc.
+// Command xfrp: share local service ports (SSH, RDP, MySQL...) with other operators remotely through frpc.
 // Usage:
 //
 //	xfrp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)

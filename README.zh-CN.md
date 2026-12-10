@@ -1,6 +1,7 @@
 # xfrp — frpc 包装终端
 
-Go 编写的 frpc 包装工具，连哪台 frps 由你写在 `server.toml` 里配置，支持两种角色一键切换。
+Go 编写的 frpc 包装工具，方便把本机服务端口（SSH、RDP、MySQL 等）远程分享给其他操作者：
+受控端一键分享目标，控制端粘贴一段分享码即连；支持自定义 frps 服务器（`server.toml`）。
 
 English version: [README.md](README.md).
 
