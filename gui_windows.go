@@ -128,6 +128,12 @@ func runGui() {
 	}()
 	runtime.LockOSThread()
 
+	// SysLink ("SysLink" class) needs ICC_LINK_CLASS: windigo's initalGuiSetup only
+	// calls legacy InitCommonControls (Win95 set: up-down/progress/status/toolbar/tab...
+	// but NOT link). Without this, CreateWindowEx("SysLink") fails and the later
+	// installSubclass on a null handle panics during window creation.
+	_ = win.InitCommonControlsEx(co.ICC_LINK_CLASS)
+
 	// Create the main window first (single creation path, avoiding rendering differences caused by multiple Main windows);
 	// with no initial server.toml, automatically open the config dialog after the main window first shows, to guide filling it in.
 	var srv config.ServerConf
