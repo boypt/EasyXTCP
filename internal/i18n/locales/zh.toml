@@ -627,3 +627,24 @@ other = "共 %d 个目标"
 
 ["Idle"]
 other = "空闲"
+
+["%s copied to clipboard"]
+other = "%s 已复制到剪贴板"
+
+["Connection info"]
+other = "连接信息"
+
+["Copy connection info"]
+other = "复制连接信息"
+
+["Copy share code"]
+other = "复制分享码"
+
+["Delete selected"]
+other = "删除选中"
+
+["Nothing to copy yet"]
+other = "暂无可复制内容"
+
+["Select all"]
+other = "全选"

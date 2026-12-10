@@ -97,10 +97,11 @@
 
 ### C2. 表格右键菜单（自建 popup + `WmCommand`）
 
-- **做法**：
-  1. `win.CreatePopupMenu()` 自建 popup，**必须含至少一个 submenu**（windigo `showContextMenu` 取 `GetSubMenu(0)` 再 `ShowAtPoint`，无 submenu 则无显示）。条目经 `InsertMenuItemByPos/ByCmd` + `MENUITEMINFO` 填入，命令 ID 自分配（建议 `≥1000` 避开控件 ID）。
-  2. `ui.OptsListView().ContextMenu(hMENU)` 或 `lv.ContextMenu()` 挂载；命令路由用父窗口 `WmCommand(cmdId, ...)`，handler 提成小函数与现有 Add/Delete 按钮共用，不 duplicate 逻辑。
-  3. 菜单项：复制分享码（Host）/ 复制连接信息（Client）/ 删除选中 / 全选。空表右键不崩（`HitTest` 无命中时 `SelectAllItems(false)`，已有逻辑）；选中多行时按现有 `SelectedItems/Index/2` 映射。
+- **做法**（已落地，与初版有差，原因见下）：
+  1. `win.CreatePopupMenu()` 自建一级 popup，条目经 `InsertMenuItemByPos` + `MENUITEMINFO`（`MIIM_STRING|MIIM_ID`，`wstr.BufEncoder.Slice` 编码，逐条同步插入）填入；命令经 `TrackPopupMenu(TPM_RETURNCMD)` 直接取回 ID，**无需 `WM_COMMAND` 路由、无需分配控件 ID**。
+  2. 右键经 `lv.On().NmRClick` 自行弹菜单（不走 windigo `showContextMenu`：该路径要求 `OptsListView().ContextMenu` 在创建期挂载且 popup 至少一层 submenu，而两表现已创建；`hContextMenu` 无公开 setter）。右键先按 `IItem` 选中行下条目（未选中才动），菜单按选择/文本状态灰显条目（`MFS_GRAYED`）；命令复用已提取的 `delShare/delVisit` 小函数 + 共享的 `copyText`（clipboard 依赖提前到本任务引入，C3a 只加按钮）。
+  3. 菜单项：复制分享码（Host）/ 复制连接信息（Client）/ 删除选中 / 全选。空表右键菜单仍弹出、动作走提示，不崩；键盘菜单键是 `NmRClick` 覆盖不到的已知缺口（`Ctrl+A` + Delete 按钮仍可用）。
+  > 偏差说明：初版“`OptsListView().ContextMenu` + `WmCommand`”在创建期后无法追加，改走 `NmRClick + RETURNCMD`，效果等价、代码更少。
 - **验收**：右键弹出、命令与按钮等效；空表右键无崩；键盘菜单键（`followCursor=false` 分支）也能弹出。
 - **风险/回滚**：中。
 

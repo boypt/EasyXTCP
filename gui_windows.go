@@ -11,9 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/atotto/clipboard"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
+	"github.com/rodrigocfd/windigo/wstr"
 	"xfrp/internal/config"
 	"xfrp/internal/frpc"
 	"xfrp/internal/i18n"
@@ -665,7 +667,7 @@ func runGui() {
 		}
 	})
 
-	btnDel.On().BnClicked(func() {
+	delShare := func() {
 		hotShare := role == "share"
 		if role == "visit" {
 			wnd.Hwnd().MessageBox(i18n.T("Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
@@ -713,7 +715,8 @@ func runGui() {
 		rebuildShareList()
 		txtShareCode.SetText(encodeShareCode(codeSrv, dests, codeP2P))
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
-	})
+	}
+	btnDel.On().BnClicked(delShare)
 
 	btnShareStart.On().BnClicked(func() {
 		if srvPath == "" {
@@ -903,7 +906,7 @@ func runGui() {
 		setStatus(i18n.Tf("Added %d connection(s) (%d total). Click Start to apply.", len(plans), len(visits)))
 	})
 
-	btnDelVisit.On().BnClicked(func() {
+	delVisit := func() {
 		hotVisit := role == "visit"
 		if role == "share" {
 			wnd.Hwnd().MessageBox(i18n.T("Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
@@ -951,6 +954,109 @@ func runGui() {
 		rebuildVisitList()
 		txtVisitMap.SetText("")
 		setStatus(i18n.Tf("Deleted %d, %d remaining", len(drop), len(visits)))
+	}
+	btnDelVisit.On().BnClicked(delVisit)
+
+	// ===== ListView right-click menus (C2) =====
+	// Built fresh per click with win.CreatePopupMenu + TPM_RETURNCMD, so no WM_COMMAND
+	// routing or control-ID allocation is needed (windigo's showContextMenu path would
+	// require OptsListView().ContextMenu at creation time; the lists already exist).
+	// copyText is shared with the C3a Copy button.
+	copyText := func(s, what string) {
+		if strings.TrimSpace(s) == "" {
+			wnd.Hwnd().MessageBox(i18n.T("Nothing to copy yet"), "xfrp", co.MB_ICONWARNING)
+			return
+		}
+		if err := clipboard.WriteAll(s); err != nil {
+			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			return
+		}
+		setStatus(i18n.Tf("%s copied to clipboard", what))
+	}
+	type popupItem struct {
+		id      int
+		text    string
+		enabled bool
+	}
+	popup := func(items []popupItem) int {
+		hMenu, err := win.CreatePopupMenu()
+		if err != nil {
+			return 0
+		}
+		defer hMenu.DestroyMenu()
+		var enc wstr.BufEncoder // reused: each InsertMenuItem copies synchronously
+		for i, it := range items {
+			s := enc.Slice(it.text)
+			var mii win.MENUITEMINFO
+			mii.SetCbSize()
+			mii.FMask = co.MIIM_STRING | co.MIIM_ID
+			mii.FType = co.MFT_STRING
+			if it.enabled {
+				mii.FState = co.MFS_ENABLED
+			} else {
+				mii.FState = co.MFS_GRAYED
+			}
+			mii.WId = uint32(it.id)
+			mii.DwTypeData = &s[0]
+			mii.Cch = uint32(len(s))
+			if err := hMenu.InsertMenuItemByPos(i, &mii); err != nil {
+				return 0
+			}
+		}
+		pos, err := win.GetCursorPos()
+		if err != nil {
+			return 0
+		}
+		wnd.Hwnd().SetForegroundWindow()
+		cmd, _ := hMenu.TrackPopupMenu(co.TPM_LEFTBUTTON|co.TPM_RETURNCMD, int(pos.X), int(pos.Y), wnd.Hwnd())
+		return cmd
+	}
+	// Right-click selects the row under the cursor when it is not selected yet,
+	// so the menu acts on what the user pointed at. Keyboard menu key is not
+	// covered (NmRClick is mouse-only); Ctrl+A + Delete buttons remain the path there.
+	lvDests.On().NmRClick(func(prm *win.NMITEMACTIVATE) {
+		if idx := int(prm.IItem); idx >= 0 && idx < lvDests.ItemCount() {
+			if !lvDests.Item(idx).IsSelected() {
+				lvDests.SelectAllItems(false)
+				lvDests.Item(idx).Select(true)
+				lvDests.Item(idx).Focus()
+			}
+		}
+		hasSel := len(lvDests.SelectedItems()) > 0
+		switch popup([]popupItem{
+			{1, i18n.T("Copy share code"), strings.TrimSpace(txtShareCode.Text()) != ""},
+			{2, i18n.T("Delete selected"), hasSel},
+			{3, i18n.T("Select all"), lvDests.ItemCount() > 0},
+		}) {
+		case 1:
+			copyText(txtShareCode.Text(), i18n.T("Share code"))
+		case 2:
+			delShare()
+		case 3:
+			lvDests.SelectAllItems(true)
+		}
+	})
+	lvVisits.On().NmRClick(func(prm *win.NMITEMACTIVATE) {
+		if idx := int(prm.IItem); idx >= 0 && idx < lvVisits.ItemCount() {
+			if !lvVisits.Item(idx).IsSelected() {
+				lvVisits.SelectAllItems(false)
+				lvVisits.Item(idx).Select(true)
+				lvVisits.Item(idx).Focus()
+			}
+		}
+		hasSel := len(lvVisits.SelectedItems()) > 0
+		switch popup([]popupItem{
+			{1, i18n.T("Copy connection info"), strings.TrimSpace(txtVisitMap.Text()) != ""},
+			{2, i18n.T("Delete selected"), hasSel},
+			{3, i18n.T("Select all"), lvVisits.ItemCount() > 0},
+		}) {
+		case 1:
+			copyText(txtVisitMap.Text(), i18n.T("Connection info"))
+		case 2:
+			delVisit()
+		case 3:
+			lvVisits.SelectAllItems(true)
+		}
 	})
 
 	btnConnect.On().BnClicked(func() {
