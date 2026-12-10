@@ -661,3 +661,6 @@ other = "连接列表"
 
 ["Targets"]
 other = "目标列表"
+
+["Server: "]
+other = "服务器："

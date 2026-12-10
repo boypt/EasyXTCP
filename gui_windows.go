@@ -149,6 +149,8 @@ func runGui() {
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
+	var linkSrv *ui.SysLink
+	var linkAddr string // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
 	var sbar *ui.StatusBar
 	var logLines []string
@@ -568,8 +570,39 @@ func runGui() {
 	})
 
 	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Links")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(100)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
+	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
+	// rect, so no parent strip is left behind when the text shrinks; control is fully
+	// invalidated with erase on every update against grayPage smearing).
+	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(20, 248)).Size(ui.DpiX(300), ui.DpiY(18)))
+	linkSrv.On().NmClick(func(_ *win.NMLINK) {
+		if linkAddr != "" {
+			copyText(linkAddr, i18n.T("Server address"))
+		}
+	})
 	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyLinks.On().BnClicked(func() { copyText(txtVisitMap.Text(), i18n.T("Connection info")) })
+	// Follows the list selection (same source as the Links box below it).
+	syncServerLink := func() {
+		var ap string
+		if sel := lvVisits.SelectedItems(); len(sel) > 0 {
+			if i := sel[0].Index() / 2; i >= 0 && i < len(visits) {
+				ap = fmt.Sprintf("%s:%d", visits[i].addr, visits[i].port)
+			}
+		}
+		linkAddr = ap
+		var txt string
+		if ap == "" {
+			txt = i18n.T("Server: ") + "—"
+		} else {
+			txt = i18n.T("Server: ") + "<a>" + ap + "</a>"
+		}
+		if linkSrv.Hwnd() == 0 {
+			return
+		}
+		linkSrv.Hwnd().SetWindowText(txt)
+		_ = linkSrv.Hwnd().InvalidateRect(nil, true)
+		linkSrv.Hwnd().UpdateWindow()
+	}
 	// D3: XTCP probing progress (marquee while probers run, hidden otherwise).
 	// Created without WS_VISIBLE; shown/hidden from probeVisitPairs via UiThread.
 	pbProbe = ui.NewProgressBar(visitPage, ui.OptsProgressBar().
@@ -827,6 +860,7 @@ func runGui() {
 		if i := sel[0].Index() / 2; i >= 0 && i < len(visits) {
 			txtVisitMap.SetText(visitMapText(visits[i]))
 		}
+		syncServerLink()
 	})
 
 	delShare := func() {
@@ -1035,6 +1069,7 @@ func runGui() {
 		}
 		fitLastCol(lvVisits, 4)
 		txtCode.SetText("")
+		syncServerLink()
 		if hotVisit {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
 			if err := writeVisitFile(visitSrv); err != nil {
@@ -1053,6 +1088,7 @@ func runGui() {
 			_, pairs := buildVisitData()
 			mgr.Pairs = pairs
 			rebuildVisitList()
+			syncServerLink()
 			refreshVisitTable()
 			go probeVisitPairs(base, len(plans))
 			txtBind.SetText(strconv.Itoa(next))
@@ -1111,6 +1147,7 @@ func runGui() {
 		}
 		rebuildVisitList()
 		txtVisitMap.SetText("")
+		syncServerLink()
 		setStatus(i18n.Tf("Deleted %d, %d remaining", len(drop), len(visits)))
 	}
 	// ===== ListView right-click menus (C2) =====
