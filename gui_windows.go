@@ -118,7 +118,7 @@ func runGui() {
 		ui.OptsMain().
 			Title(mainTitle(srv, srvPath)).
 			Center(true).
-			Size(ui.Dpi(640, 640)),
+			Size(ui.Dpi(640, 616)),
 	)
 
 	mgr := &frpc.Manager{}
