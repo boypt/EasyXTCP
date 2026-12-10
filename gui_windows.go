@@ -326,7 +326,7 @@ func runGui() {
 	attachPortSpinner(upTargetPort, txtTargetPort)
 	// Add + Start share the input row (add feeds the table, toggle runs it).
 	// Wired below. Positioned clear of the full-width toolbar strip below.
-	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
 	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
 
 
@@ -450,7 +450,7 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
-	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
 	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
@@ -1306,20 +1306,6 @@ func runGui() {
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
-	// Enter in a single-line input triggers its row's Add directly (the dialog
-	// manager's default-button path is unreliable on the raw main window, so
-	// don't depend on DEFPUSHBUTTON alone). Multiline boxes are left alone.
-	enterAdds := func(ed *ui.Edit, add func()) {
-		ed.OnSubclass().WmKeyDown(func(p ui.WmKey) {
-			if p.VirtualKeyCode() == co.VK_RETURN {
-				add()
-			}
-		})
-	}
-	enterAdds(txtTarget, addShare)
-	enterAdds(txtTargetPort, addShare)
-	enterAdds(txtCode, addVisit)
-	enterAdds(txtBind, addVisit)
 	toggleShare := func() {
 		if role == "share" {
 			stopAll()
