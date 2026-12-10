@@ -610,7 +610,9 @@ func runGui() {
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
 	// invalidated with erase on every update against grayPage smearing).
-	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(20, 248)).Size(ui.DpiX(300), ui.DpiY(18)))
+	// Sits right of the "Links" label on the header row: clear of the label (~20-60),
+	// the Copy button (502+) and the edit box below (top 252).
+	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(70, 234)).Size(ui.DpiX(300), ui.DpiY(18)))
 	linkSrv.On().NmClick(func(_ *win.NMLINK) {
 		if linkAddr != "" {
 			copyText(linkAddr, i18n.T("Server address"))
