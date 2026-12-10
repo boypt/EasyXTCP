@@ -21,6 +21,9 @@ func TestEnglishStrings(t *testing.T) {
 	if got := (PairState{Name: "a", StcpReady: true, BindAddr: "x"}).StcpRowText(); got != "● Configured" {
 		t.Fatalf("en stcp: %q", got)
 	}
+	if got := (PairState{Name: "a", StcpReady: true, StcpErr: "Peer missing"}).StcpRowText(); got != "× Peer missing" {
+		t.Fatalf("en stcp err: %q", got)
+	}
 	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● Running" {
 		t.Fatalf("en proxy: %q", got)
 	}
@@ -196,6 +199,49 @@ func TestPairStates(t *testing.T) {
 	}
 }
 
+func TestPairStatesReportsLoggedErrors(t *testing.T) {
+	m := testManagerWithWeb(t, []VisitorPair{
+		{Name: "stcp_v_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_v_visitor", XtcpBind: "127.0.0.1:6001"},
+	}, "stcp_v_visitor", "xtcp_v_visitor")
+	if states := m.PairStates(); states[0].StcpErr != "" || states[0].XtcpErr != "" {
+		t.Fatalf("no errors expected yet: %+v", states[0])
+	}
+	// frpc 日志刷出针对性报错后，表格应展示出来；成功行与无关行不受影响。
+	m.pump(strings.NewReader("2026-12-10 [W] [visitor/stcp.go:70] [abc] [stcp_v_visitor] dialRawVisitorConn error: custom listener for [stcp_v] doesn't exist\n"))
+	m.pump(strings.NewReader("2026-12-10 [I] [visitor/visitor_manager.go:135] [abc] start visitor success\n2026-12-10 [I] something else happened\n"))
+	states := m.PairStates()
+	if len(states) != 1 {
+		t.Fatalf("expected 1 state: %+v", states)
+	}
+	if got := states[0].StcpErr; got != "对端不存在" {
+		t.Fatalf("stcp err = %q, want 对端不存在", got)
+	}
+	if states[0].XtcpErr != "" {
+		t.Fatalf("xtcp should have no error: %+v", states[0])
+	}
+	if got := states[0].StcpRowText(); got != "× 对端不存在" {
+		t.Fatalf("stcp row = %q", got)
+	}
+}
+
+func TestShortVisitorErr(t *testing.T) {
+	for raw, want := range map[string]string{
+		`[s_visitor] dialRawVisitorConn error: custom listener for [s] doesn't exist`: "对端不存在",
+		`[x_visitor] nathole precheck error: xtcp server for [x] doesn't exist`:       "对端不存在",
+		`[v_visitor] open tunnel timeout`:                                             "连接超时",
+		`[v_visitor] authorization failed`:                                            "鉴权失败",
+		`[v_visitor] dial error: connect: refused`:                                    "隧道异常",
+	} {
+		if got := shortVisitorErr(raw); got != want {
+			t.Fatalf("shortVisitorErr(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	// 成功行与无关行不映射（调用方只在关键词命中时才调）。
+	if got := shortVisitorErr("[v_visitor] start visitor success"); got != "隧道异常" {
+		t.Fatalf("unexpected mapping: %q", got)
+	}
+}
+
 func TestPairStateRowText(t *testing.T) {
 	full := PairState{Name: "a", BindAddr: "x", StcpReady: true,
 		XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
@@ -211,6 +257,14 @@ func TestPairStateRowText(t *testing.T) {
 	half := PairState{Name: "a", StcpReady: true, XtcpName: "xn", XtcpBind: "y", XtcpReady: true}
 	if got := half.XtcpRowText(); got != "● 已配置" {
 		t.Fatalf("xtcp configured: %q", got)
+	}
+	bad := PairState{Name: "a", StcpReady: true, StcpErr: "对端不存在",
+		XtcpName: "xn", XtcpBind: "y", XtcpReady: true, XtcpErr: "连接超时"}
+	if got := bad.StcpRowText(); got != "× 对端不存在" {
+		t.Fatalf("stcp err: %q", got)
+	}
+	if got := bad.XtcpRowText(); got != "× 连接超时" {
+		t.Fatalf("xtcp err: %q", got)
 	}
 	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● 运行中" {
 		t.Fatalf("proxy running: %q", got)

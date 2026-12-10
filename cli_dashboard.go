@@ -98,10 +98,13 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
-// dashCell 监听点状态格：● 已配置 / × 未就绪（只摆 API 事实，不做死活判断）。
-func dashCell(ready bool, addr string) string {
+// dashCell 监听点状态格：● 已配置 / × 报错 / × 未就绪（配置 + 日志报错，不实拨）。
+func dashCell(ready bool, addr, err string) string {
 	if !ready {
 		return i18n.T("× 未就绪", "× Not ready")
+	}
+	if err != "" {
+		return i18n.T("× ", "× ") + err
 	}
 	return "● " + addr
 }
@@ -113,9 +116,9 @@ func (d *dashModel) refresh() {
 		for _, s := range states {
 			xtcp := "—"
 			if s.XtcpName != "" {
-				xtcp = dashCell(s.XtcpReady, s.XtcpBind)
+				xtcp = dashCell(s.XtcpReady, s.XtcpBind, s.XtcpErr)
 			}
-			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.BindAddr), xtcp})
+			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("未登录", "Not logged in")

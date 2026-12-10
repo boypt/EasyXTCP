@@ -27,8 +27,10 @@ make test vet        # 单测 / 静态检查
 2. **`transport.*` 原样透传**：`server.toml` 里 `transport.tls.enable / wireProtocol / serverName` 等
    dotted key 直接写入生成的 frpc.toml；`tlsEnable` 平键仅作无透传行时的回退。
 3. **frp 没有 visitor 运行态接口**（已用 deepwiki 向 fatedier/frp 源码 + 实测双重确认，
-   `/api/status` 永远只返回 proxies）。控制端状态 = `GET /api/visitor/{name}/config` 存在
-   + 本地监听端口实拨 + frpc 日志登录态三合一（双协议逐个校验），不要再去找新接口。
+   `/api/status` 永远只返回 proxies）。控制端表格 = `GET /api/visitor/{name}/config` 存在与否
+   + frpc 日志里的隧道报错（`[xxx_visitor]` + 关键词，3 分钟有效；`recordVisitorErr`），
+   不实拨（裸 Dial 接通的是本地监听，隧道死了一样通，曾长期误报“可连接”，已踩坑）。
+   XTCP 拨号探测只留后台（`Recommend` 自带，并含 STCP 速关锚定），结论只进状态栏文字/CLI `[Probe]` 行。
 4. **GUI 只连 server.toml 里的一台服务器**，无服务器选择；**关闭窗口即停转发**
   （`wnd.On().WmClose → mgr.Stop()`），不驻留后台、不做托盘。
 5. **windigo 文件有 `//go:build windows`**，Linux 下 `go vet/test` 会跳过它；

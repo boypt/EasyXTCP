@@ -49,6 +49,16 @@ type Manager struct {
 	ShowAPILog bool
 	running    atomic.Bool
 	loggedIn   atomic.Bool
+	// visitorErr frpc 日志里抓到的针对某 visitor 的报错（key 为 visitor 名），
+	// 表格展示用；pump 写、各查询读，3 分钟过期。
+	visitorErrMu sync.Mutex
+	visitorErr   map[string]visitorErrEntry
+}
+
+// visitorErrEntry 一条 visitor 报错及抓到时间。
+type visitorErrEntry struct {
+	msg string
+	at  time.Time
 }
 
 // FindBinary 按优先级找 frpc：
@@ -103,6 +113,7 @@ func (m *Manager) Start() error {
 		return err
 	}
 	m.running.Store(true)
+	m.clearVisitorErr() // 新进程，旧报错作废
 	go m.pump(stdout)
 	go m.pump(stderr)
 	go func() {
@@ -124,12 +135,80 @@ func (m *Manager) pump(r io.Reader) {
 			strings.Contains(line, "login to server failed") {
 			m.loggedIn.Store(false)
 		}
+		m.recordVisitorErr(line)
 		if !m.ShowAPILog && isSelfPollNoise(line) {
 			continue
 		}
 		if m.OnLog != nil {
 			m.OnLog(line)
 		}
+	}
+}
+
+// visitorErrNameRe 匹配日志里的 [xxx_visitor] 名。
+var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-]+_visitor)\]`)
+
+// visitorErrKeywords 报错关键词（小写匹配）：命中才记为隧道报错，
+// 普通信息行（含 start visitor success）不受影响。
+var visitorErrKeywords = []string{"doesn't exist", "not exist", "timeout", "error", "failed", "failure", "refused"}
+
+// recordVisitorErr 从 frpc 日志里提取针对某 visitor 的报错（供表格展示隧道异常）。
+// 调用方 pump 线程；成功类行不含关键词，自然跳过。
+func (m *Manager) recordVisitorErr(line string) {
+	name := visitorErrNameRe.FindStringSubmatch(line)
+	if len(name) < 2 {
+		return
+	}
+	low := strings.ToLower(line)
+	for _, kw := range visitorErrKeywords {
+		if strings.Contains(low, kw) {
+			m.visitorErrMu.Lock()
+			if m.visitorErr == nil {
+				m.visitorErr = map[string]visitorErrEntry{}
+			}
+			// 顺手清过期条目，map 不膨胀。
+			for k, e := range m.visitorErr {
+				if time.Since(e.at) > visitorErrTTL {
+					delete(m.visitorErr, k)
+				}
+			}
+			m.visitorErr[name[1]] = visitorErrEntry{msg: line, at: time.Now()}
+			m.visitorErrMu.Unlock()
+			return
+		}
+	}
+}
+
+// visitorErrFor 取某 visitor 未过期的报错原文，没有返回 ""。
+func (m *Manager) visitorErrFor(name string) (string, bool) {
+	m.visitorErrMu.Lock()
+	defer m.visitorErrMu.Unlock()
+	e, ok := m.visitorErr[name]
+	if !ok || time.Since(e.at) > visitorErrTTL {
+		return "", false
+	}
+	return e.msg, true
+}
+
+// clearVisitorErr 清空报错记录：启停/热加载成功后旧错已无意义，新错会重刷。
+func (m *Manager) clearVisitorErr() {
+	m.visitorErrMu.Lock()
+	m.visitorErr = nil
+	m.visitorErrMu.Unlock()
+}
+
+// shortVisitorErr 报错原文映射为表格短标签。
+func shortVisitorErr(raw string) string {
+	low := strings.ToLower(raw)
+	switch {
+	case strings.Contains(low, "doesn't exist") || strings.Contains(low, "not exist"):
+		return i18n.T("对端不存在", "Peer missing")
+	case strings.Contains(low, "auth") || strings.Contains(low, "secret") || strings.Contains(low, "unauthorized"):
+		return i18n.T("鉴权失败", "Auth failed")
+	case strings.Contains(low, "timeout"):
+		return i18n.T("连接超时", "Timeout")
+	default:
+		return i18n.T("隧道异常", "Tunnel error")
 	}
 }
 
@@ -179,19 +258,28 @@ func (m *Manager) QueryStatus() (string, error) {
 		}
 		return "", fmt.Errorf(i18n.T("状态未知（%s）", "Unknown status (%s)"), m.loginText())
 	}
-	// 控制端：每个连接只校验 visitor 配置是否存在（只摆 API 事实，不做死活判断）。
+	// 控制端：每个连接只校验 visitor 配置是否存在（只摆 API 事实，不做死活判断），
+	// 另附 frpc 日志里的隧道报错（3 分钟有效）。
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
 		if !st.StcpReady {
 			return "", fmt.Errorf(i18n.T("visitor %q 未就绪（%s）", "visitor %q not ready (%s)"), st.Name, m.loginText())
 		}
-		parts = append(parts, fmt.Sprintf(i18n.T("STCP %q 已配置，本地 %s", "STCP %q configured, local %s"), st.Name, st.BindAddr))
+		s := fmt.Sprintf(i18n.T("STCP %q 已配置，本地 %s", "STCP %q configured, local %s"), st.Name, st.BindAddr)
+		if st.StcpErr != "" {
+			s += "（" + st.StcpErr + "）"
+		}
+		parts = append(parts, s)
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
 				parts = append(parts, fmt.Sprintf(i18n.T("XTCP visitor %q 未就绪", "XTCP visitor %q not ready"), st.XtcpName))
 			} else {
-				parts = append(parts, fmt.Sprintf(i18n.T("XTCP/P2P %q 已配置，本地 %s", "XTCP/P2P %q configured, local %s"), st.XtcpName, st.XtcpBind))
+				x := fmt.Sprintf(i18n.T("XTCP/P2P %q 已配置，本地 %s", "XTCP/P2P %q configured, local %s"), st.XtcpName, st.XtcpBind)
+				if st.XtcpErr != "" {
+					x += "（" + st.XtcpErr + "）"
+				}
+				parts = append(parts, x)
 			}
 		}
 	}
@@ -199,21 +287,27 @@ func (m *Manager) QueryStatus() (string, error) {
 }
 
 // PairState 控制端单个连接的实时状态（供 CLI 仪表盘分行展示）。
-// 表格展示只用 Ready（API 事实：visitor 配置是否存在）；
-// StcpOK/XtcpOK 仅后台探测（Recommend）填充，给状态栏建议文本用，展示层禁用。
+// 表格展示只用 Ready（API：visitor 配置是否存在）+ Err（frpc 日志报错，3 分钟有效）；
+// StcpOK/XtcpOK 仅后台 Recommend 探测填充，给状态栏建议文本用，展示层禁用。
 type PairState struct {
 	Name      string
 	BindAddr  string
-	StcpReady bool // visitor 配置存在
-	StcpOK    bool // 后台实拨可用（展示层不用）
+	StcpReady bool   // visitor 配置存在
+	StcpOK    bool   // 后台实拨可用（展示层禁用）
+	StcpErr   string // frpc 日志里的隧道报错（短标签，"" 表示无）
 	XtcpName  string
 	XtcpBind  string
 	XtcpReady bool
-	XtcpOK    bool // 后台实拨可用（展示层不用）
+	XtcpOK    bool // 后台实拨可用（展示层禁用）
+	XtcpErr   string
 }
 
-// PairStates 逐个连接校验 visitor 配置是否存在（只读 API，不实拨，无阻塞）。
-// 表格/仪表盘行展示只用 Ready；XTCP 打洞探测走后台 Recommend，结果只进状态栏文字。
+// visitorErrTTL 日志报错展示有效期：隧道坏了有人连就会反复刷错，
+// 无人连时过期回落为“已配置”（不断言没见过的死活）。
+const visitorErrTTL = 3 * time.Minute
+
+// PairStates 逐个连接校验 visitor 配置是否存在，并附上 frpc 日志里的隧道报错。
+// 只读 API + 内存标记，不实拨（表格刷新零等待）。
 func (m *Manager) PairStates() []PairState {
 	out := make([]PairState, len(m.Pairs))
 	for i, p := range m.Pairs {
@@ -221,28 +315,40 @@ func (m *Manager) PairStates() []PairState {
 		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err == nil {
 			out[i].StcpReady = true
 		}
+		if msg, ok := m.visitorErrFor(p.Name); ok {
+			out[i].StcpErr = shortVisitorErr(msg)
+		}
 		if p.XtcpName != "" {
 			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err == nil {
 				out[i].XtcpReady = true
+			}
+			if msg, ok := m.visitorErrFor(p.XtcpName); ok {
+				out[i].XtcpErr = shortVisitorErr(msg)
 			}
 		}
 	}
 	return out
 }
 
-// StcpRowText 单个连接 STCP 行的状态格：只摆 API 事实（配置是否存在），不做死活判断。
+// StcpRowText 单个连接 STCP 行的状态格：配置 + 日志报错，不做死活探测。
 func (s PairState) StcpRowText() string {
 	if !s.StcpReady {
 		return i18n.T("× 未就绪", "× Not ready")
 	}
+	if s.StcpErr != "" {
+		return "× " + s.StcpErr
+	}
 	return i18n.T("● 已配置", "● Configured")
 }
 
-// XtcpRowText 单个连接 XTCP 行的状态格：只摆 API 事实（配置是否存在），不做死活判断。
+// XtcpRowText 单个连接 XTCP 行的状态格：配置 + 日志报错，不做死活探测。
 // 打洞探测走后台，结果只进状态栏文字。
 func (s PairState) XtcpRowText() string {
 	if !s.XtcpReady {
 		return i18n.T("× 未就绪", "× Not ready")
+	}
+	if s.XtcpErr != "" {
+		return "× " + s.XtcpErr
 	}
 	return i18n.T("● 已配置", "● Configured")
 }
@@ -398,23 +504,42 @@ func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 const probeTimeout = 500 * time.Millisecond
 
 // Recommend 后台调用：逐个实拨 XTCP 并发探测，给出二选一建议文本。
-// 结果只进状态栏文字，不进表格。
+// 结果只进状态栏文字，不进表格。STCP 同步实拨只做锚定：
+// STCP 速关说明服务端无此代理，XTCP 接通保持只是打洞等待的假象，一并判不通。
 func (m *Manager) Recommend() string {
 	states := m.PairStates()
+	stcpDead := make([]bool, len(states))
 	var wg sync.WaitGroup
 	for i := range states {
-		if !states[i].XtcpReady {
-			continue
+		if states[i].StcpReady {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				switch ProbeTunnel(states[i].BindAddr, probeTimeout) {
+				case ProbeAlive:
+					states[i].StcpOK = true
+				case ProbeDead:
+					stcpDead[i] = true
+				}
+			}(i)
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			if ProbeTunnel(states[i].XtcpBind, probeTimeout) == ProbeAlive {
-				states[i].XtcpOK = true
-			}
-		}(i)
+		if states[i].XtcpReady {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				if ProbeTunnel(states[i].XtcpBind, probeTimeout) == ProbeAlive {
+					states[i].XtcpOK = true
+				}
+			}(i)
+		}
 	}
 	wg.Wait()
+	for i := range states {
+		if stcpDead[i] {
+			states[i].StcpOK = false
+			states[i].XtcpOK = false
+		}
+	}
 	return RecommendFor(states)
 }
 
@@ -448,6 +573,7 @@ func (m *Manager) Reload() error {
 		}
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
+	m.clearVisitorErr() // 配置已应用，旧报错作废，新错会重刷
 	return nil
 }
 
