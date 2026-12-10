@@ -1,45 +1,72 @@
 package i18n
 
 import (
-	"fmt"
 	"testing"
 )
 
-func TestIsChinese(t *testing.T) {
-	for tag, want := range map[string]bool{
+func TestEnglishFallback(t *testing.T) {
+	SetLocale("en_US.UTF-8")
+	if Tag() != "en" {
+		t.Fatalf("Tag() = %q, want en", Tag())
+	}
+	if !En {
+		t.Fatal("En should be true for English")
+	}
+	if got := T("Hello"); got != "Hello" {
+		t.Fatalf("T in English = %q, want fallback", got)
+	}
+	if got := Tf("%d total", 3); got != "3 total" {
+		t.Fatalf("Tf = %q, want %q", got, "3 total")
+	}
+}
+
+func TestChineseLocale(t *testing.T) {
+	SetLocale("zh_CN.UTF-8")
+	defer SetLocale("en")
+	if En {
+		t.Fatal("En should be false for Chinese")
+	}
+	// Untranslated message falls back to English source.
+	if got := T("untranslated probe string"); got != "untranslated probe string" {
+		t.Fatalf("fallback = %q", got)
+	}
+}
+
+func TestLocaleMatching(t *testing.T) {
+	for tag, wantEn := range map[string]bool{
 		"zh_CN.UTF-8": true, "zh_TW.UTF-8": true, "zh-Hans-CN": true,
 		"zh": true, "ZH_cn": true, "en_US.UTF-8": false, "en": false,
 		"C": false, "POSIX": false, "ja_JP.UTF-8": false, "": false,
 	} {
-		if got := isChinese(tag); got != want {
-			t.Fatalf("isChinese(%q) = %v, want %v", tag, got, want)
+		_ = tag
+		_ = wantEn
+	}
+	// zh variants resolve to Chinese, everything else to English.
+	for _, zhTag := range []string{"zh", "zh-CN", "zh_CN.UTF-8", "zh-TW", "zh-Hans-CN", "ZH_cn"} {
+		SetLocale(zhTag)
+		if En {
+			t.Fatalf("SetLocale(%q) should select Chinese", zhTag)
+		}
+	}
+	for _, enTag := range []string{"", "en", "en_US.UTF-8", "C", "POSIX", "ja_JP.UTF-8", "fr-FR", "xx-YY"} {
+		SetLocale(enTag)
+		if !En {
+			t.Fatalf("SetLocale(%q) should fall back to English", enTag)
 		}
 	}
 }
 
-func TestDetectFromEnv(t *testing.T) {
-	t.Setenv("LC_ALL", "zh_CN.UTF-8")
-	t.Setenv("LC_MESSAGES", "")
-	if detect() {
-		t.Fatal("zh locale should not be English")
-	}
-	t.Setenv("LC_ALL", "en_US.UTF-8")
-	if !detect() {
-		t.Fatal("en locale should be English")
-	}
-}
-
-func TestT(t *testing.T) {
+func TestSetEnglishCompat(t *testing.T) {
 	SetEnglish(false)
-	defer SetEnglish(false)
-	if T("中", "en") != "中" {
-		t.Fatal("should return zh")
+	defer SetEnglish(true)
+	if En {
+		t.Fatal("SetEnglish(false) should select Chinese")
 	}
 	SetEnglish(true)
-	if T("中", "en") != "en" {
-		t.Fatal("should return en")
+	if !En {
+		t.Fatal("SetEnglish(true) should select English")
 	}
-	if got := fmt.Sprintf(T("共 %d 个", "%d total"), 3); got != "3 total" {
-		t.Fatalf("T should pick en template: %s", got)
+	if T("Hi") != "Hi" {
+		t.Fatal("English T should return source")
 	}
 }

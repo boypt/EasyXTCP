@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// DefaultShareTTL 同一目标密钥复用的默认有效期。
+// DefaultShareTTL is the default validity for reusing a key for the same target.
 const DefaultShareTTL = 24 * time.Hour
 
-// CacheFileName 旧版单文件缓存名（现仅用于迁移读取，不再写入）。
+// CacheFileName is the legacy single-file cache name (now only read for migration, no longer written).
 const CacheFileName = "xfrp-share.cache"
 
 type cacheEntry struct {
@@ -20,19 +20,19 @@ type cacheEntry struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// legacyCacheFile 旧版单文件多目标格式（仅用于迁移读取）。
+// legacyCacheFile is the legacy single-file multi-target format (only read for migration).
 type legacyCacheFile struct {
 	Entries map[string]cacheEntry `json:"entries"`
 }
 
-// CacheFilePath 某目标分享密钥的缓存路径：系统临时目录（Linux /tmp，
-// Windows %TEMP%）下以“用户名-连接名”区分的单文件，一目标一文件
-// （如 xfrp-share-alice-stcp_f5982f85.cache）。
-// 连接名（STCP 代理名）自带本机出口 IP 与目标的 hash 后缀，不同机器、
-// 不同目标天然不撞；用户名再隔离同机多用户（Windows 域账号的反斜杠等
-// 非文件名字符会转成下划线）。用户名从环境变量读取（USER/USERNAME），
-// 读不到则回退 uid，保证永不为空。
-// 另顺手清理 30 天前的僵尸文件。
+// CacheFilePath is the cache path of a target's share key: a single file under the system temp directory
+// (Linux /tmp, Windows %TEMP%) distinguished by "user name-connection name", one file per target
+// (e.g. xfrp-share-alice-stcp_f5982f85.cache).
+// The connection name (STCP proxy name) carries the hash suffix of the local egress IP and the target, so different machines
+// and different targets never collide; the user name further isolates users on the same machine (non-file-name characters
+// such as the backslash of Windows domain accounts become underscores). The user name is read from environment variables (USER/USERNAME),
+// falling back to uid when unreadable, so it is never empty.
+// It also cleans up zombie files older than 30 days along the way.
 func CacheFilePath(stcpName string) string {
 	base := "xfrp-share-" + cacheUserTag() + "-" + stcpName + ".cache"
 	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "xfrp-share-*.cache")); matches != nil {
@@ -45,7 +45,7 @@ func CacheFilePath(stcpName string) string {
 	return filepath.Join(os.TempDir(), base)
 }
 
-// cacheUserTag 当前用户标识：环境变量优先，缺失回退 uid。
+// cacheUserTag is the current user tag: environment variables first, falling back to uid when missing.
 func cacheUserTag() string {
 	if u := os.Getenv("USER"); u != "" {
 		return sanitizeCacheTag(u)
@@ -56,8 +56,8 @@ func cacheUserTag() string {
 	return "uid" + strconv.Itoa(os.Getuid())
 }
 
-// sanitizeCacheTag 用户名可能含非文件名字符（Windows 域账号的反斜杠等），
-// 仅保留安全字符，其余转成下划线。
+// sanitizeCacheTag handles user names that may contain non-file-name characters (the backslash of Windows domain accounts, etc.):
+// only safe characters are kept, the rest become underscores.
 func sanitizeCacheTag(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
@@ -68,10 +68,10 @@ func sanitizeCacheTag(s string) string {
 	}, s)
 }
 
-// LoadOrCreateSecret 取目标的分享密钥：缓存文件未过期则沿用（分享码不变），
-// 否则生成新随机密钥并写回。ttl<=0 时强制换新。
-// 旧版单文件多目标缓存（用户缓存目录、当前目录）里有该目标未过期的密钥时
-// 自动迁移（新文件尚不存在才迁；旧文件保留，里面可能还有别目标的条目）。
+// LoadOrCreateSecret gets the share key of a target: reuse it while the cache file has not expired (the share code stays the same),
+// otherwise generate a new random key and write it back. ttl<=0 forces a new key.
+// When the legacy single-file multi-target cache (user cache dir, current dir) holds an unexpired key for the target,
+// it is migrated automatically (only when the new file does not exist yet; the old file is kept, it may still hold entries for other targets).
 func LoadOrCreateSecret(path, target string, ttl time.Duration) (secret string, reused bool, err error) {
 	if ttl > 0 {
 		if raw, rerr := os.ReadFile(path); rerr == nil {
@@ -93,7 +93,7 @@ func LoadOrCreateSecret(path, target string, ttl time.Duration) (secret string, 
 	return secret, false, nil
 }
 
-// migrateLegacy 从旧版缓存里找该目标未过期的密钥，找到则写入新路径并返回 true。
+// migrateLegacy looks for an unexpired key of the target in the legacy cache; if found it writes it to the new path and returns true.
 func migrateLegacy(path, target string, ttl time.Duration) (string, bool) {
 	paths := []string{CacheFileName}
 	if base, err := os.UserCacheDir(); err == nil && base != "" {

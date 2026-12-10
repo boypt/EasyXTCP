@@ -1,0 +1,620 @@
+# Chinese translations for xfrp. ID = English source text.
+# Generated from code; do not hand-edit IDs. Edit `other` values only.
+
+[" ("]
+other = "（"
+
+[" (STCP only on peer)"]
+other = "（对端仅 STCP）"
+
+[" (key reused, code unchanged)"]
+other = "（密钥沿用，分享码不变）"
+
+[" (preferred once punched)\n"]
+other = "（打洞成功后优先用）\n"
+
+[" is already in the list"]
+other = " 已在列表中"
+
+["# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"]
+other = "# xfrp 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n"
+
+["%d connection(s), %s"]
+other = "共 %d 个连接，%s"
+
+["%d proxies, %s"]
+other = "共 %d 个代理，%s"
+
+["%s: P2P via %s first"]
+other = "%s：P2P %s 优先"
+
+["%s: relay via %s"]
+other = "%s：中转 %s"
+
+["(one per line)"]
+other = "(一行一条)"
+
+[")"]
+other = "）"
+
+["--- Connection %d: peer %s (user %s) STCP %s"]
+other = "--- 连接 %d: 对端 %s（用户 %s）STCP %s"
+
+["--- Target %d: %s (STCP %s / XTCP %s)%s\n"]
+other = "--- 目标 %d: %s（STCP %s / XTCP %s）%s\n"
+
+["1) Host: specify target address/port, generate STCP+XTCP + share code"]
+other = "1) 受控端：指定目标地址端口，生成 STCP+XTCP + 分享码"
+
+["2) Client: paste share code, generate local listeners (auto P2P/relay probe)"]
+other = "2) 控制端：贴入分享码，生成本地监听 visitor（自动探测 P2P/中转二选一）"
+
+["; "]
+other = "；"
+
+["; XTCP %s"]
+other = "；XTCP %s"
+
+["=== Client config ready ==="]
+other = "=== 控制端配置已生成 ==="
+
+["=== Share config ready ==="]
+other = "=== 受控端配置已生成 ==="
+
+["=== xfrp Port Mapper ==="]
+other = "=== xfrp端口远程映射 ==="
+
+["Add"]
+other = "添加"
+
+["Add at least one share code first"]
+other = "请先添加至少一个分享码"
+
+["Add at least one target first"]
+other = "请先添加至少一个目标"
+
+["Added %d connection(s) (%d total). Click Start to apply."]
+other = "已添加 %d 个连接（共 %d 个），点“启动”生效"
+
+["Added %d connection(s) (%d total). Hot-reloaded."]
+other = "已添加 %d 个连接（共 %d 个），已热加载生效"
+
+["Added %s (%d total). %s. Click Start to apply."]
+other = "已添加 %s（共 %d 个），%s，点“启动”生效"
+
+["Added %s (%d total). %s. Hot-reloaded."]
+other = "已添加 %s（共 %d 个），%s，已热加载生效"
+
+["Address cannot be empty: %s"]
+other = "地址不能为空: %s"
+
+["Address format: host:port"]
+other = "地址格式应为 host:port"
+
+["Address format: host:port, e.g. 127.0.0.1:3389 (%v)"]
+other = "地址格式应为 host:port，如 127.0.0.1:3389（%v）"
+
+["All share codes must come from the same frps server"]
+other = "多个分享码须来自同一台 frps 服务器"
+
+["All targets reuse unexpired keys: this code is identical, no client update needed."]
+other = "全部目标均沿用未过期密钥：下面这段分享码与之前一致，控制端无需更换。"
+
+["Auth failed"]
+other = "鉴权失败"
+
+["Bad share code: %w"]
+other = "分享码格式错误: %w"
+
+["Cancel"]
+other = "取消"
+
+["Client"]
+other = "控制端"
+
+["Client is running. Stop it before adding/removing targets."]
+other = "控制端运行中，请先停止再增删目标。"
+
+["Client running with %d connection(s), probing P2P…"]
+other = "控制端运行中 %d 个连接，正在逐个探测P2P…"
+
+["Client running: STCP %d/%d configured, XTCP %d/%d configured"]
+other = "控制端运行中：STCP %d/%d 已配置，XTCP %d/%d 已配置"
+
+["Client: %d connection(s) not ready"]
+other = "控制端：%d 个连接未就绪"
+
+["Client: connect to shared targets"]
+other = "控制端：连接对端分享"
+
+["Config"]
+other = "服务器配置"
+
+["Default: distilled status only"]
+other = "默认只显示提炼后的状态"
+
+["Delete"]
+other = "删除所选"
+
+["Deleted %d, %d remaining"]
+other = "已删除 %d 个，剩余 %d 个"
+
+["Deleted %d, %d remaining. Share code updated."]
+other = "已删除 %d 个，剩余 %d 个，分享码已更新"
+
+["Detecting local NAT type (nathole discover)…"]
+other = "正在检测本机 NAT 类型（nathole discover）…"
+
+["Detecting local NAT type…"]
+other = "正在检测本机 NAT 类型…"
+
+["Enable TLS (match frps)"]
+other = "启用 TLS(与 frps 保持一致)"
+
+["Enter for auto (STCP port+1)"]
+other = "回车自动（取 STCP 端口+1）"
+
+["Error:"]
+other = "错误:"
+
+["Extra transport lines"]
+other = "透传行 transport.*"
+
+["Fill in the frps address/port/token per comments, then rerun."]
+other = "请按注释填入 frps 地址/端口/token 后重新运行。"
+
+["First connection STCP relay listen"]
+other = "首个连接的 STCP 中转监听"
+
+["First connection STCP relay listen host:port, later connections auto +2"]
+other = "首个连接的 STCP 中转监听 host:port，后续连接端口自动 +2"
+
+["First connection XTCP direct listen"]
+other = "首个连接的 XTCP 直连监听"
+
+["First connection XTCP direct listen host:port (default bind port+1, or another free port; later connections auto +2)"]
+other = "首个连接的 XTCP 直连监听 host:port（默认取 bind 端口+1，占用则另找空闲端口；后续连接自动 +2）"
+
+["Hide"]
+other = "不显示"
+
+["Host"]
+other = "受控端"
+
+["Host is running. Stop it before adding/removing connections."]
+other = "受控端运行中，请先停止再增删连接。"
+
+["Host running with %d target(s). %s"]
+other = "受控端运行中 %d 个目标。%s"
+
+["Host running: %d/%d proxies running (%s)"]
+other = "受控端运行中：%d/%d 个代理运行中（%s）"
+
+["Host target host:port, comma-separated for multiple"]
+other = "受控端目标地址 host:port，多个用逗号分隔"
+
+["Host user: "]
+other = "受控端用户："
+
+["Host: share local targets"]
+other = "受控端：分享本地目标"
+
+["Invalid address or port"]
+other = "地址或端口无效"
+
+["Invalid port: %s"]
+other = "端口无效: %s"
+
+["Invalid share code content: %w"]
+other = "分享码内容错误: %w"
+
+["Invalid ttl (e.g. 24h, 30m, 0): %v"]
+other = "ttl 格式无效（如 24h、30m、0）：%v"
+
+["Key reused, share code unchanged"]
+other = "密钥沿用，分享码不变"
+
+["Later connections auto +2"]
+other = "后续连接端口自动 +2"
+
+["Links"]
+other = "链接信息"
+
+["Listen"]
+other = "本地监听"
+
+["Listen port"]
+other = "本地监听端口"
+
+["Local NAT type %s (%s), good for punching"]
+other = "本机 NAT 类型 %s（%s），适合打洞"
+
+["Local NAT type %s (%s), punching unlikely; STCP relay only"]
+other = "本机 NAT 类型 %s（%s），打洞成功率低，仅启用 STCP 中转"
+
+["Local STCP listen (default 127.0.0.1:6000): "]
+other = "本地监听 STCP (默认 127.0.0.1:6000): "
+
+["Local XTCP/P2P listen (default auto: previous port+1, Enter for auto): "]
+other = "本地监听 XTCP/P2P (默认自动取上者端口+1，回车自动): "
+
+["Local listen port must be 1-65535"]
+other = "本地监听端口应为 1-65535"
+
+["Logged in"]
+other = "已登录"
+
+["Logged in. Waiting for peer."]
+other = "已登录服务器，等待对端连接"
+
+["Missing --code. Paste the share code from the host"]
+other = "缺少 --code，请贴入受控端生成的分享码"
+
+["NAT check incomplete, trying dual-protocol anyway ("]
+other = "NAT 检测未完成，仍尝试双协议（"
+
+["NAT type not recognized (output: %s)"]
+other = "未识别出 NAT 类型（输出：%s）"
+
+["Name"]
+other = "名称"
+
+["New key, share code updated"]
+other = "新密钥，分享码已更新"
+
+["No free ports available from the start port"]
+other = "起始端口之后无空闲端口可用"
+
+["No valid target. Use --target host:port (comma-separated for multiple)"]
+other = "未指定有效目标，用 --target host:port（多个用逗号分隔）"
+
+["Not logged in"]
+other = "未登录"
+
+["Not running"]
+other = "未运行"
+
+["Options"]
+other = "连接开关"
+
+["Paste share code: "]
+other = "贴入分享码: "
+
+["Peer missing"]
+other = "对端不存在"
+
+["Peer target: "]
+other = "对端目标："
+
+["Pending"]
+other = "待连接"
+
+["Please configure the frps server in Server settings first"]
+other = "请先通过「服务器配置」填写 frps 服务器信息"
+
+["Please stop the current session first"]
+other = "请先停止当前转发再启动"
+
+["Port"]
+other = "目标端口"
+
+["Probing NAT for each connection…"]
+other = "正在探测各连接打洞结果…"
+
+["Proto"]
+other = "协议"
+
+["Proxy"]
+other = "代理名"
+
+["Query failed: "]
+other = "查询失败："
+
+["Ready"]
+other = "就绪"
+
+["Refresh"]
+other = "刷新状态"
+
+["Refreshes every 5s · q to quit"]
+other = "每 5 秒刷新 · q 退出"
+
+["STCP %q configured, local %s"]
+other = "STCP %q 已配置，本地 %s"
+
+["STCP relay"]
+other = "STCP 中转"
+
+["STCP relay: "]
+other = "STCP 中转监听："
+
+["STUN (optional)"]
+other = "STUN(可空)"
+
+["STUN format: host:port"]
+other = "STUN 格式应为 host:port"
+
+["Save"]
+other = "保存"
+
+["Select [1/2]: "]
+other = "请选择 [1/2]: "
+
+["Select connection(s) in the list first (multi-select / Ctrl+A supported)"]
+other = "请先在列表中选中连接（可多选/Ctrl+A 全选）"
+
+["Select target(s) in the list first (multi-select / Ctrl+A supported)"]
+other = "请先在列表中选中目标（可多选/Ctrl+A 全选）"
+
+["Select working mode"]
+other = "选择工作模式"
+
+["Send this share code to the client (paste once for all targets):"]
+other = "请把下面这一段分享码发给控制端（一次贴入全部目标）："
+
+["Server address"]
+other = "服务器地址"
+
+["Server address is required"]
+other = "服务器地址不能为空"
+
+["Server config saved to "]
+other = "服务器配置已保存到 "
+
+["Server config saved to %s. Takes effect after restarting host forwarding."]
+other = "服务器配置已保存到 %s，重启受控端转发后生效"
+
+["Server port"]
+other = "服务器端口"
+
+["Server port must be 1-65535"]
+other = "服务器端口应为 1-65535"
+
+["Server: %s:%d\n"]
+other = "指向服务器：%s:%d\n"
+
+["Share code"]
+other = "分享码"
+
+["Share code "]
+other = "分享码中的 "
+
+["Share code from the host (covers all targets)"]
+other = "受控端给出的一段分享码（含全部目标）"
+
+["Share code from the host (required, one code covers all targets)"]
+other = "受控端给出的分享码（必填，一码含全部目标）"
+
+["Share code missing fields"]
+other = "分享码字段缺失"
+
+["Share code target %d missing fields"]
+other = "分享码第 %d 个目标字段缺失"
+
+["Share code: "]
+other = "分享码："
+
+["Share-key reuse TTL per target (e.g. 24h; 0 forces rotation)"]
+other = "同目标分享密钥复用有效期（如 24h；0 强制换新）"
+
+["Show"]
+other = "显示"
+
+["Show full frpc logs (default: distilled status only)"]
+other = "显示 frpc 完整运行日志（默认只显示提炼后的状态）"
+
+["Show full frpc logs?"]
+other = "显示 frpc 完整日志？"
+
+["Show full frpc logs? [y/N]: "]
+other = "显示 frpc 完整日志? [y/N]: "
+
+["Start"]
+other = "启动"
+
+["Starting frpc…"]
+other = "frpc 启动中…"
+
+["Status"]
+other = "状态"
+
+["Status unknown (not logged in)"]
+other = "状态未知（未登录）"
+
+["Status: "]
+other = "状态: "
+
+["Stop"]
+other = "停止"
+
+["Stopped"]
+other = "已停止"
+
+["Target"]
+other = "目标"
+
+["Target (default 127.0.0.1:3389, comma-separated for multiple): "]
+other = "目标地址 (默认 127.0.0.1:3389，多个用逗号分隔): "
+
+["Target address"]
+other = "目标地址"
+
+["Target address cannot be empty"]
+other = "目标地址不能为空"
+
+["Target port must be 1-65535"]
+other = "目标端口应为 1-65535"
+
+["This share code points to a different frps than the running session. Stop it first."]
+other = "该分享码与运行中的 frps 不是同一台，请先停止当前转发"
+
+["This target is already in the list"]
+other = "该目标已在列表中"
+
+["Timeout"]
+other = "连接超时"
+
+["Token (optional)"]
+other = "Token(无鉴权留空)"
+
+["Tunnel error"]
+other = "隧道异常"
+
+["Type"]
+other = "类型"
+
+["Unknown (webServer unreachable): "]
+other = "未知（webServer 暂不可达）："
+
+["Unknown option"]
+other = "未知选项"
+
+["Unknown status (%s)"]
+other = "状态未知（%s）"
+
+["Unknown: "]
+other = "未知: "
+
+["User"]
+other = "用户"
+
+["XTCP direct"]
+other = "XTCP 直连"
+
+["XTCP direct: "]
+other = "XTCP 直连监听："
+
+["XTCP direct: — (STCP only on peer)"]
+other = "XTCP 直连监听：—（对端仅 STCP）"
+
+["XTCP visitor %q not ready"]
+other = "XTCP visitor %q 未就绪"
+
+["XTCP/P2P %q configured, local %s"]
+other = "XTCP/P2P %q 已配置，本地 %s"
+
+["[Probe] "]
+other = "[探测] "
+
+["[Probe] frpc not logged in yet. XTCP probing deferred; use STCP relay for now."]
+other = "[探测] frpc 尚未登录服务器，XTCP 探测延后到状态轮询；先用 STCP 中转地址。"
+
+["[Status]"]
+other = "[状态]"
+
+["[Status] "]
+other = "[状态] "
+
+["disabled"]
+other = "未启用"
+
+["frpc admin API unreachable, will retry."]
+other = "frpc 管理接口暂不可达，稍后自动重试。"
+
+["frpc binary not found. Put it next to this program (%s)"]
+other = "找不到 frpc 二进制，请把它放在本程序同目录下（%s）"
+
+["frpc config:"]
+other = "frpc 配置:"
+
+["frpc is already running"]
+other = "frpc 已在运行"
+
+["frpc not logged in. XTCP probing deferred; use STCP relay for now."]
+other = "frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。"
+
+["frpc started. Status refreshes every 5s. Ctrl+C to quit."]
+other = "frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"
+
+["frps Server Settings"]
+other = "frps 服务器配置"
+
+["host:port, comma-separated for multiple"]
+other = "host:port，多个用逗号分隔"
+
+["nathole discover failed: %v"]
+other = "nathole discover 执行失败: %v"
+
+["nathole discover failed: %v (output: %s)"]
+other = "nathole discover 失败: %v（输出：%s）"
+
+["server.toml missing required serverAddr / serverPort"]
+other = "server.toml 缺少必填项 serverAddr / serverPort"
+
+["server.toml not found (searched: %s). Put it in the working directory, see server.toml.example: %v"]
+other = "找不到 server.toml（已查找：%s），请把它放在程序运行的当前目录下，格式见 server.toml.example：%v"
+
+["server.toml not found, blank template created at %s.\n"]
+other = "未找到 server.toml，已在 %s 生成空白模板。\n"
+
+["server.toml not found. Please configure the frps server first."]
+other = "未找到 server.toml，请先配置 frps 服务器信息。"
+
+["server.toml: failed to parse %s: %v"]
+other = "server.toml: %s 解析失败: %v"
+
+["server.toml: serverAddr is empty, set the frps address"]
+other = "server.toml: serverAddr 为空，请填入 frps 地址"
+
+["server.toml: serverPort must be 1-65535"]
+other = "server.toml: serverPort 应为 1-65535"
+
+["server.toml: serverPort must be a number"]
+other = "server.toml: serverPort 必须是数字"
+
+["server.toml: tlsEnable must be true/false"]
+other = "server.toml: tlsEnable 必须是 true/false"
+
+["string must be quoted: %s"]
+other = "字符串需用引号包裹：%s"
+
+["target"]
+other = "对端目标"
+
+["unknown"]
+other = "未知"
+
+["visitor %q not ready (%s)"]
+other = "visitor %q 未就绪（%s）"
+
+["webServer not configured"]
+other = "未配置 webServer"
+
+["xfrp Client"]
+other = "xfrp 控制端"
+
+["xfrp Host"]
+other = "xfrp 受控端"
+
+["xfrp Port Mapper"]
+other = "xfrp端口远程映射"
+
+["xfrp Port Mapper (server not configured)"]
+other = "xfrp端口远程映射（未配置服务器）"
+
+["xfrp Port Mapper - %s:%d"]
+other = "xfrp端口远程映射 - %s:%d"
+
+["xfrp Setup"]
+other = "xfrp 首次配置"
+
+["× "]
+other = "× "
+
+["× Not ready"]
+other = "× 未就绪"
+
+["○ Waiting"]
+other = "○ 等待中"
+
+["● Configured"]
+other = "● 已配置"
+
+["● Running"]
+other = "● 运行中"
+
+["path.list.separator"]
+other = "、"
+
+["status.suffix.separator"]
+other = "，"

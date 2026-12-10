@@ -6,19 +6,19 @@ import (
 	"strings"
 )
 
-// WebUI 为每次生成的 frpc.toml 配一个本地 webServer，用于 GUI 轮询状态。
+// WebUI configures a local webServer for every generated frpc.toml, used by the GUI to poll status.
 type WebUI struct {
 	Port     int
 	User     string
 	Password string
 }
 
-// writeCommon 写 frpc 顶部公共段：服务器 + 鉴权 + transport 透传 + webServer。
+// writeCommon writes the shared top section of the frpc config: server + auth + transport passthrough + webServer.
 func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
-	// 常驻进程扛服务端掉线/重启：登录失败只重试不退出（GUI 关窗/CLI Ctrl+C 照常杀进程）。
+	// The long-running process copes with server disconnects/restarts: a login failure only retries, never exits (closing the GUI window / CLI Ctrl+C still kills the process as usual).
 	b.WriteString("loginFailExit = false\n")
-	// 关掉 frpc 日志颜色码：Windows GUI 日志窗是纯文本 Edit，直接显示 ANSI 转义序列会乱码。
+	// Disable frpc log color codes: the Windows GUI log window is a plain-text Edit, so ANSI escape sequences shown directly would be garbled.
 	b.WriteString("log.disablePrintColor = true\n")
 	if s.Token != "" {
 		b.WriteString(fmt.Sprintf("auth.token = %q\n", s.Token))
@@ -41,16 +41,16 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 		"127.0.0.1", w.Port, w.User, w.Password))
 }
 
-// ShareDest 受控端一个目标：一组 STCP+XTCP 共用密钥与本地目标。
+// ShareDest is one target on the controlled side: one STCP+XTCP pair sharing a secret key and a local target.
 type ShareDest struct {
 	StcpName  string
-	XtcpName  string // 可为空：NAT 不适合打洞时只建 STCP
+	XtcpName  string // may be empty: only create STCP when NAT is not suitable for hole punching
 	SecretKey string
 	LocalIP   string
 	LocalPort int
 }
 
-// FrpcTomlShareMulti 生成受控端多目标配置：每个目标一组 STCP+XTCP，共用一个 frpc 进程。
+// FrpcTomlShareMulti generates the multi-target config for the controlled side: one STCP+XTCP pair per target, sharing one frpc process.
 func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w)
@@ -67,7 +67,7 @@ func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
 	return b.String()
 }
 
-// VisitEntry 控制端一个连接：STCP visitor（保底中转）+ XTCP visitor（P2P 优先）。
+// VisitEntry is one connection on the controlling side: STCP visitor (guaranteed relay) + XTCP visitor (P2P preferred).
 type VisitEntry struct {
 	StcpVisitor string
 	XtcpVisitor string
@@ -80,7 +80,7 @@ type VisitEntry struct {
 	XtcpPort    int
 }
 
-// FrpcTomlVisitMulti 生成控制端多连接配置：每个分享码一对 visitor，共用一个 frpc 进程。
+// FrpcTomlVisitMulti generates the multi-connection config for the controlling side: one visitor pair per share code, sharing one frpc process.
 func FrpcTomlVisitMulti(s ServerConf, entries []VisitEntry, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w)
@@ -101,7 +101,7 @@ func FrpcTomlVisitMulti(s ServerConf, entries []VisitEntry, w WebUI) string {
 	return b.String()
 }
 
-// WriteFile 写 frpc.toml 到工作目录。
+// WriteFile writes frpc.toml to the working directory.
 func WriteFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0600)
 }

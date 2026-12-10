@@ -1,11 +1,11 @@
-# xfrp 内置 frps 服务器信息：复制为 server.toml，放在 xfrp 运行时的当前目录下。
+# xfrp built-in frps info: copy to server.toml next to the xfrp working directory.
 serverAddr = "frps.example.com"
 serverPort = 7000
-# 有鉴权才写，无鉴权可删掉下面这行
-token = "请替换为真实token"
-# transport.* 原样透传进生成的 frpc.toml，按你的 frps 实际情况写
+# Only needed with auth; delete otherwise
+token = "replace-with-real-token"
+# transport.* lines pass through verbatim into the generated frpc.toml; match your frps
 transport.tls.enable = true
 transport.tls.serverName = "frps.example.com"
 transport.wireProtocol = "v2"
-# XTCP 打洞用 STUN，可选；不写用 frp 默认 stun.easyvoip.com:3478
+# STUN server for XTCP hole punching, optional; defaults to frp's stun.easyvoip.com:3478
 # natHoleStunServer = "stun.example.com:3478"

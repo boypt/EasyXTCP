@@ -21,48 +21,48 @@ import (
 	"xfrp/internal/i18n"
 )
 
-// VisitorPair 控制端一个连接：STCP visitor（保底中转）+ 可选 XTCP visitor（P2P 优先）。
-// XtcpName/XtcpBind 为空表示 V1 分享码（纯 STCP）。
+// VisitorPair is one connection on the controlling side: STCP visitor (relay fallback) + optional XTCP visitor (P2P first).
+// Empty XtcpName/XtcpBind means a V1 share code (pure STCP).
 type VisitorPair struct {
-	Name     string // STCP visitor，如 stcp_xxx_visitor
-	BindAddr string // STCP 本地监听地址，如 127.0.0.1:6000
-	XtcpName string // XTCP visitor，如 xtcp_xxx_visitor
-	XtcpBind string // XTCP 本地监听地址，如 127.0.0.1:6001
+	Name     string // STCP visitor, e.g. stcp_xxx_visitor
+	BindAddr string // STCP local listen address, e.g. 127.0.0.1:6000
+	XtcpName string // XTCP visitor, e.g. xtcp_xxx_visitor
+	XtcpBind string // XTCP local listen address, e.g. 127.0.0.1:6001
 }
 
-// Manager 管理一个 frpc 子进程：同目录二进制 + 生成的 toml + webServer 状态查询。
+// Manager manages one frpc child process: binary in the same directory + generated toml + webServer status queries.
 type Manager struct {
 	BinPath  string
 	ConfPath string
-	WebAddr  string // 如 127.0.0.1:7400
+	WebAddr  string // e.g. 127.0.0.1:7400
 	WebUser  string
 	WebPass  string
-	// visitor 模式下设置（控制端，可多连接），用于状态查询
-	//（frp 的 /api/status 只返回 proxies）。
+	// Set in visitor mode (controlling side, multiple connections allowed), used for status queries
+	// (frp's /api/status only returns proxies).
 	Pairs []VisitorPair
 
 	cmd   *exec.Cmd
 	OnLog func(line string)
-	// ShowAPILog 是否透出 webServer 自轮询的访问日志（http request/response [/api/...]）。
-	// 默认 false：这些行全是我们每 5 秒的状态轮询制造的，刷屏且无信息量；
-	// CLI --debug 置 true 以便排障。
+	// ShowAPILog controls whether the access logs of our own webServer polling are surfaced (http request/response [/api/...]).
+	// Default false: these lines are all produced by our 5-second status polling, they flood the screen and carry no information;
+	// CLI --debug sets it to true for troubleshooting.
 	ShowAPILog bool
 	running    atomic.Bool
 	loggedIn   atomic.Bool
-	// visitorErr frpc 日志里抓到的针对某 visitor 的报错（key 为 visitor 名），
-	// 表格展示用；pump 写、各查询读，3 分钟过期。
+	// visitorErr holds errors caught in the frpc log for a specific visitor (key is the visitor name),
+	// for table display; pump writes, the queries read, expires after 3 minutes.
 	visitorErrMu sync.Mutex
 	visitorErr   map[string]visitorErrEntry
 }
 
-// visitorErrEntry 一条 visitor 报错及抓到时间。
+// visitorErrEntry is one visitor error and the time it was caught.
 type visitorErrEntry struct {
 	msg string
 	at  time.Time
 }
 
-// FindBinary 按优先级找 frpc：
-// 1. 本程序所在目录 2. 当前工作目录 3. PATH。
+// FindBinary looks for frpc in priority order:
+// 1. the directory of this program 2. the current working directory 3. PATH.
 func FindBinary() (string, error) {
 	names := []string{"frpc"}
 	if runtime.GOOS == "windows" {
@@ -88,13 +88,13 @@ func FindBinary() (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf(i18n.T("找不到 frpc 二进制，请把它放在本程序同目录下（%s）", "frpc binary not found. Put it next to this program (%s)"), names[0])
+	return "", fmt.Errorf(i18n.T("frpc binary not found. Put it next to this program (%s)"), names[0])
 }
 
-// Start 启动 frpc -c ConfPath。
+// Start launches frpc -c ConfPath.
 func (m *Manager) Start() error {
 	if m.running.Load() {
-		return errors.New(i18n.T("frpc 已在运行", "frpc is already running"))
+		return errors.New(i18n.T("frpc is already running"))
 	}
 	bin := m.BinPath
 	if bin == "" {
@@ -106,14 +106,14 @@ func (m *Manager) Start() error {
 		m.BinPath = bin
 	}
 	m.cmd = exec.Command(bin, "-c", m.ConfPath)
-	hideWindow(m.cmd) // Windows 下不弹 frpc 控制台窗口
+	hideWindow(m.cmd) // on Windows, do not pop up an frpc console window
 	stdout, _ := m.cmd.StdoutPipe()
 	stderr, _ := m.cmd.StderrPipe()
 	if err := m.cmd.Start(); err != nil {
 		return err
 	}
 	m.running.Store(true)
-	m.clearVisitorErr() // 新进程，旧报错作废
+	m.clearVisitorErr() // new process, old errors are void
 	go m.pump(stdout)
 	go m.pump(stderr)
 	go func() {
@@ -128,7 +128,7 @@ func (m *Manager) pump(r io.Reader) {
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line := sc.Text()
-		// 从 frpc 日志里提取登录态：GUI/CLI 的状态显示不只依赖 API。
+		// Extract login state from the frpc log: GUI/CLI status display does not rely on the API alone.
 		if strings.Contains(line, "login to server success") {
 			m.loggedIn.Store(true)
 		} else if strings.Contains(line, "login to the server failed") ||
@@ -145,15 +145,15 @@ func (m *Manager) pump(r io.Reader) {
 	}
 }
 
-// visitorErrNameRe 匹配日志里的 [xxx_visitor] 名。
+// visitorErrNameRe matches the [xxx_visitor] name in the log.
 var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-]+_visitor)\]`)
 
-// visitorErrKeywords 报错关键词（小写匹配）：命中才记为隧道报错，
-// 普通信息行（含 start visitor success）不受影响。
+// visitorErrKeywords are error keywords (matched lowercase): only a hit is recorded as a tunnel error,
+// ordinary informational lines (including start visitor success) are unaffected.
 var visitorErrKeywords = []string{"doesn't exist", "not exist", "timeout", "error", "failed", "failure", "refused"}
 
-// recordVisitorErr 从 frpc 日志里提取针对某 visitor 的报错（供表格展示隧道异常）。
-// 调用方 pump 线程；成功类行不含关键词，自然跳过。
+// recordVisitorErr extracts errors for a specific visitor from the frpc log (for table display of tunnel problems).
+// Called on the pump thread; success lines contain no keyword and are skipped naturally.
 func (m *Manager) recordVisitorErr(line string) {
 	name := visitorErrNameRe.FindStringSubmatch(line)
 	if len(name) < 2 {
@@ -166,7 +166,7 @@ func (m *Manager) recordVisitorErr(line string) {
 			if m.visitorErr == nil {
 				m.visitorErr = map[string]visitorErrEntry{}
 			}
-			// 顺手清过期条目，map 不膨胀。
+			// Also drop expired entries so the map does not grow.
 			for k, e := range m.visitorErr {
 				if time.Since(e.at) > visitorErrTTL {
 					delete(m.visitorErr, k)
@@ -179,7 +179,7 @@ func (m *Manager) recordVisitorErr(line string) {
 	}
 }
 
-// visitorErrFor 取某 visitor 未过期的报错原文，没有返回 ""。
+// visitorErrFor returns the unexpired raw error for a visitor, or "" when there is none.
 func (m *Manager) visitorErrFor(name string) (string, bool) {
 	m.visitorErrMu.Lock()
 	defer m.visitorErrMu.Unlock()
@@ -190,39 +190,39 @@ func (m *Manager) visitorErrFor(name string) (string, bool) {
 	return e.msg, true
 }
 
-// clearVisitorErr 清空报错记录：启停/热加载成功后旧错已无意义，新错会重刷。
+// clearVisitorErr clears recorded errors: after start/stop or a successful hot reload the old errors are meaningless, new ones will be recorded again.
 func (m *Manager) clearVisitorErr() {
 	m.visitorErrMu.Lock()
 	m.visitorErr = nil
 	m.visitorErrMu.Unlock()
 }
 
-// shortVisitorErr 报错原文映射为表格短标签。
+// shortVisitorErr maps the raw error to a short table label.
 func shortVisitorErr(raw string) string {
 	low := strings.ToLower(raw)
 	switch {
 	case strings.Contains(low, "doesn't exist") || strings.Contains(low, "not exist"):
-		return i18n.T("对端不存在", "Peer missing")
+		return i18n.T("Peer missing")
 	case strings.Contains(low, "auth") || strings.Contains(low, "secret") || strings.Contains(low, "unauthorized"):
-		return i18n.T("鉴权失败", "Auth failed")
+		return i18n.T("Auth failed")
 	case strings.Contains(low, "timeout"):
-		return i18n.T("连接超时", "Timeout")
+		return i18n.T("Timeout")
 	default:
-		return i18n.T("隧道异常", "Tunnel error")
+		return i18n.T("Tunnel error")
 	}
 }
 
-// isSelfPollNoise 是否我们自己状态轮询制造的 webServer 访问日志。
-// frpc 的 http 中间件对每次 API 访问打两行（http request/response [/api/...]），
-// 而我们每 5 秒轮询 /api/status 及各 visitor config，日志窗会被 200 行淹没。
-// webServer 只对本机开放且只有我们在调，[/api/] 行全是自产噪音；
-// 其它行（含 [W] 错误）一律保留。
+// isSelfPollNoise reports whether a webServer access log line was produced by our own status polling.
+// frpc's http middleware logs two lines per API access (http request/response [/api/...]),
+// and we poll /api/status plus each visitor config every 5 seconds, so the log window would drown in 200 lines.
+// The webServer is only exposed locally and only we call it, so [/api/] lines are all our own noise;
+// every other line (including [W] errors) is always kept.
 func isSelfPollNoise(line string) bool {
 	return strings.Contains(line, "http request: [/api/") ||
 		strings.Contains(line, "http response [/api/")
 }
 
-// Stop 终止 frpc。
+// Stop terminates frpc.
 func (m *Manager) Stop() {
 	if m.cmd != nil && m.cmd.Process != nil {
 		_ = m.cmd.Process.Kill()
@@ -231,21 +231,21 @@ func (m *Manager) Stop() {
 	m.loggedIn.Store(false)
 }
 
-// Running 是否在运行。
+// Running reports whether it is running.
 func (m *Manager) Running() bool { return m.running.Load() }
 
-// LoggedIn 是否已登录 frps（从 frpc 日志判定）。
+// LoggedIn reports whether we have logged in to frps (judged from the frpc log).
 func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 
-// QueryStatus 调 frpc 自带的 webServer API，返回人类可读的状态摘要。
-// 受控端（proxies）：GET /api/status 有结构化运行状态；
-// 控制端（visitors）：frp 未提供 visitor 运行状态接口，只校验
-// /api/visitor/{name}/config 是否存在（只摆 API 事实，不做死活判断）。
-// XTCP 打洞探测走后台 Recommend，结果只进状态栏文字。
-// 失败时返回 err，调用方显示为"状态未知"，不影响隧道本身。
+// QueryStatus calls frpc's built-in webServer API and returns a human-readable status summary.
+// Controlled side (proxies): GET /api/status has structured runtime status;
+// controlling side (visitors): frp provides no visitor runtime status API, so we only check whether
+// /api/visitor/{name}/config exists (state API facts only, no up/down judgement).
+// XTCP hole punching probes run in the background via Recommend, results only go to the status bar text.
+// On failure it returns err and the caller displays "status unknown"; the tunnel itself is unaffected.
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
-		return "", errors.New(i18n.T("未配置 webServer", "webServer not configured"))
+		return "", errors.New(i18n.T("webServer not configured"))
 	}
 	if len(m.Pairs) == 0 {
 		if body, err := m.get("/api/status"); err == nil {
@@ -254,60 +254,60 @@ func (m *Manager) QueryStatus() (string, error) {
 			}
 		}
 		if m.LoggedIn() {
-			return i18n.T("已登录服务器，等待对端连接", "Logged in. Waiting for peer."), nil
+			return i18n.T("Logged in. Waiting for peer."), nil
 		}
-		return "", fmt.Errorf(i18n.T("状态未知（%s）", "Unknown status (%s)"), m.loginText())
+		return "", fmt.Errorf(i18n.T("Unknown status (%s)"), m.loginText())
 	}
-	// 控制端：每个连接只校验 visitor 配置是否存在（只摆 API 事实，不做死活判断），
-	// 另附 frpc 日志里的隧道报错（3 分钟有效）。
+	// Controlling side: for each connection only check whether the visitor config exists (API facts only, no up/down judgement),
+	// plus tunnel errors from the frpc log (valid for 3 minutes).
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
 		if !st.StcpReady {
-			return "", fmt.Errorf(i18n.T("visitor %q 未就绪（%s）", "visitor %q not ready (%s)"), st.Name, m.loginText())
+			return "", fmt.Errorf(i18n.T("visitor %q not ready (%s)"), st.Name, m.loginText())
 		}
-		s := fmt.Sprintf(i18n.T("STCP %q 已配置，本地 %s", "STCP %q configured, local %s"), st.Name, st.BindAddr)
+		s := i18n.Tf("STCP %q configured, local %s", st.Name, st.BindAddr)
 		if st.StcpErr != "" {
-			s += "（" + st.StcpErr + "）"
+			s += i18n.T(" (") + st.StcpErr + i18n.T(")")
 		}
 		parts = append(parts, s)
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
-				parts = append(parts, fmt.Sprintf(i18n.T("XTCP visitor %q 未就绪", "XTCP visitor %q not ready"), st.XtcpName))
+				parts = append(parts, i18n.Tf("XTCP visitor %q not ready", st.XtcpName))
 			} else {
-				x := fmt.Sprintf(i18n.T("XTCP/P2P %q 已配置，本地 %s", "XTCP/P2P %q configured, local %s"), st.XtcpName, st.XtcpBind)
+				x := i18n.Tf("XTCP/P2P %q configured, local %s", st.XtcpName, st.XtcpBind)
 				if st.XtcpErr != "" {
-					x += "（" + st.XtcpErr + "）"
+					x += i18n.T(" (") + st.XtcpErr + i18n.T(")")
 				}
 				parts = append(parts, x)
 			}
 		}
 	}
-	return strings.Join(parts, i18n.T("；", "; ")) + i18n.T("，", ", ") + m.loginText(), nil
+	return strings.Join(parts, i18n.T("; ")) + i18n.TID("status.suffix.separator", ", ") + m.loginText(), nil
 }
 
-// PairState 控制端单个连接的实时状态（供 CLI 仪表盘分行展示）。
-// 表格展示只用 Ready（API：visitor 配置是否存在）+ Err（frpc 日志报错，3 分钟有效）；
-// StcpOK/XtcpOK 仅后台 Recommend 探测填充，给状态栏建议文本用，展示层禁用。
+// PairState is the live state of a single connection on the controlling side (for per-row display in the CLI dashboard).
+// Table display uses only Ready (API: whether the visitor config exists) + Err (frpc log error, valid for 3 minutes);
+// StcpOK/XtcpOK are filled only by the background Recommend probes, used for the status bar recommendation text, forbidden in the display layer.
 type PairState struct {
 	Name      string
 	BindAddr  string
-	StcpReady bool   // visitor 配置存在
-	StcpOK    bool   // 后台实拨可用（展示层禁用）
-	StcpErr   string // frpc 日志里的隧道报错（短标签，"" 表示无）
+	StcpReady bool   // visitor config exists
+	StcpOK    bool   // usable per the background real dial (forbidden in the display layer)
+	StcpErr   string // tunnel error from the frpc log (short label, "" means none)
 	XtcpName  string
 	XtcpBind  string
 	XtcpReady bool
-	XtcpOK    bool // 后台实拨可用（展示层禁用）
+	XtcpOK    bool // usable per the background real dial (forbidden in the display layer)
 	XtcpErr   string
 }
 
-// visitorErrTTL 日志报错展示有效期：隧道坏了有人连就会反复刷错，
-// 无人连时过期回落为“已配置”（不断言没见过的死活）。
+// visitorErrTTL is how long a logged error is displayed: if the tunnel is broken, every connection keeps re-logging the error;
+// when nobody connects it expires and falls back to "configured" (never assert liveness we have not seen).
 const visitorErrTTL = 3 * time.Minute
 
-// PairStates 逐个连接校验 visitor 配置是否存在，并附上 frpc 日志里的隧道报错。
-// 只读 API + 内存标记，不实拨（表格刷新零等待）。
+// PairStates checks whether the visitor config exists for each connection and attaches the tunnel errors from the frpc log.
+// It only reads the API + in-memory flags, no real dialing (zero-wait table refresh).
 func (m *Manager) PairStates() []PairState {
 	out := make([]PairState, len(m.Pairs))
 	for i, p := range m.Pairs {
@@ -330,33 +330,33 @@ func (m *Manager) PairStates() []PairState {
 	return out
 }
 
-// StcpRowText 单个连接 STCP 行的状态格：配置 + 日志报错，不做死活探测。
+// StcpRowText is the status cell of the STCP row for one connection: config + logged errors, no liveness probing.
 func (s PairState) StcpRowText() string {
 	if !s.StcpReady {
-		return i18n.T("× 未就绪", "× Not ready")
+		return i18n.T("× Not ready")
 	}
 	if s.StcpErr != "" {
 		return "× " + s.StcpErr
 	}
-	return i18n.T("● 已配置", "● Configured")
+	return i18n.T("● Configured")
 }
 
-// XtcpRowText 单个连接 XTCP 行的状态格：配置 + 日志报错，不做死活探测。
-// 打洞探测走后台，结果只进状态栏文字。
+// XtcpRowText is the status cell of the XTCP row for one connection: config + logged errors, no liveness probing.
+// Hole punching probes run in the background, results only go to the status bar text.
 func (s PairState) XtcpRowText() string {
 	if !s.XtcpReady {
-		return i18n.T("× 未就绪", "× Not ready")
+		return i18n.T("× Not ready")
 	}
 	if s.XtcpErr != "" {
 		return "× " + s.XtcpErr
 	}
-	return i18n.T("● 已配置", "● Configured")
+	return i18n.T("● Configured")
 }
 
-// RowText 单个代理的状态格（受控端表格用）。
+// RowText is the status cell of a single proxy (for the controlled-side table).
 func (p ProxyState) RowText() string {
 	if p.Status == "running" {
-		return i18n.T("● 运行中", "● Running")
+		return i18n.T("● Running")
 	}
 	if p.Err != "" {
 		return "× " + p.Err
@@ -364,10 +364,10 @@ func (p ProxyState) RowText() string {
 	if p.Status != "" {
 		return "○ " + p.Status
 	}
-	return i18n.T("○ 等待中", "○ Waiting")
+	return i18n.T("○ Waiting")
 }
 
-// ProxyState 受控端单个 proxy 的运行态（/api/status 条目）。
+// ProxyState is the runtime state of a single proxy on the controlled side (an /api/status entry).
 type ProxyState struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
@@ -375,7 +375,7 @@ type ProxyState struct {
 	Err    string `json:"err"`
 }
 
-// ProxyStates 解析 /api/status 为结构化列表（供 CLI 仪表盘分行展示）。
+// ProxyStates parses /api/status into a structured list (for per-row display in the CLI dashboard).
 func (m *Manager) ProxyStates() ([]ProxyState, error) {
 	body, err := m.get("/api/status")
 	if err != nil {
@@ -398,24 +398,24 @@ func (m *Manager) ProxyStates() ([]ProxyState, error) {
 	return out, nil
 }
 
-// RecommendFor 按已探测的各连接状态给出二选一建议（纯展示，不再实拨）。
+// RecommendFor gives the two-way recommendation from the already probed per-connection states (display only, no further dialing).
 func RecommendFor(states []PairState) string {
 	if len(states) == 0 {
-		return i18n.T("未运行", "Not running")
+		return i18n.T("Not running")
 	}
 	lines := make([]string, 0, len(states))
 	for _, s := range states {
 		if s.XtcpBind != "" && s.XtcpOK {
-			lines = append(lines, fmt.Sprintf(i18n.T("%s：P2P %s 优先", "%s: P2P via %s first"), s.Name, s.XtcpBind))
+			lines = append(lines, i18n.Tf("%s: P2P via %s first", s.Name, s.XtcpBind))
 		} else if s.BindAddr != "" {
-			lines = append(lines, fmt.Sprintf(i18n.T("%s：中转 %s", "%s: relay via %s"), s.Name, s.BindAddr))
+			lines = append(lines, i18n.Tf("%s: relay via %s", s.Name, s.BindAddr))
 		}
 	}
-	return strings.Join(lines, i18n.T("；", "; "))
+	return strings.Join(lines, i18n.T("; "))
 }
 
-// WaitReady 等待 frpc 自带的 webServer 可达（管理接口 200 即算就绪，
-// 与登录态无关），避免冷启动时状态查询刷出连接错误。超时返回 false。
+// WaitReady waits for frpc's built-in webServer to be reachable (a 200 from the management API counts as ready,
+// independent of login state), avoiding connection errors from status queries during cold start. Returns false on timeout.
 func (m *Manager) WaitReady(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -427,7 +427,7 @@ func (m *Manager) WaitReady(timeout time.Duration) bool {
 	return false
 }
 
-// WaitLogin 等待 frpc 日志出现登录成功，超时返回 false。
+// WaitLogin waits for a login success line in the frpc log; returns false on timeout.
 func (m *Manager) WaitLogin(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -441,23 +441,23 @@ func (m *Manager) WaitLogin(timeout time.Duration) bool {
 
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
 
-// StripANSI 去掉 frpc 日志里的 ANSI 颜色/控制序列（GUI 纯文本展示用）。
+// StripANSI strips ANSI color/control sequences from frpc logs (for plain-text GUI display).
 func StripANSI(s string) string {
 	return ansiRe.ReplaceAllString(s, "")
 }
 
-// ProbeResult 隧道实拨结论：光 Dial 通不算数（frpc 本地监听一起就接得上），
-// 必须接通后保持才算隧道可用。
+// ProbeResult is the conclusion of a real tunnel dial: a successful Dial alone does not count (as soon as the frpc local listener is up it accepts),
+// the connection must stay up after being established for the tunnel to count as usable.
 type ProbeResult int
 
 const (
-	ProbeUnready ProbeResult = iota // 监听都没起（未配置/未登录/进程挂）
-	ProbeDead                       // 接通后秒关：隧道不通（对端不存在/密钥错/对端离线）
-	ProbeAlive                      // 接通并保持：隧道可用
+	ProbeUnready ProbeResult = iota // listener not even up (not configured / not logged in / process dead)
+	ProbeDead                       // connects then closes immediately: tunnel is down (peer missing / wrong key / peer offline)
+	ProbeAlive                      // connects and stays: tunnel is usable
 )
 
-// ProbeTunnel 实拨 addr（如 127.0.0.1:6001）：先 Dial，通了再读——
-// 秒关（EOF/重置）判隧道不通，一直保持（有数据或读超时）判可用。
+// ProbeTunnel really dials addr (e.g. 127.0.0.1:6001): Dial first, then read once connected —
+// an immediate close (EOF/reset) means the tunnel is down, staying up (data or read timeout) means usable.
 func ProbeTunnel(addr string, timeout time.Duration) ProbeResult {
 	if addr == "" {
 		return ProbeUnready
@@ -486,12 +486,12 @@ func isTimeout(err error) bool {
 	return false
 }
 
-// ProbeTCP 实拨 addr，隧道可用才 true。Alive 语义的布尔包装，供打洞循环等调用方。
+// ProbeTCP really dials addr and returns true only if the tunnel is usable. Boolean wrapper around the Alive semantics, for callers such as the hole punching loop.
 func ProbeTCP(addr string, timeout time.Duration) bool {
 	return ProbeTunnel(addr, timeout) == ProbeAlive
 }
 
-// ProbePairXtcp 实拨第 i 个连接的 XTCP 监听端口（无 XTCP 时返回 false）。
+// ProbePairXtcp really dials the XTCP listen port of connection i (returns false when there is no XTCP).
 func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 	if i < 0 || i >= len(m.Pairs) {
 		return false
@@ -499,13 +499,13 @@ func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 	return ProbeTCP(m.Pairs[i].XtcpBind, timeout)
 }
 
-// probeTimeout 单次隧道实拨的拨号+读取时限。死隧道秒关（实测约 10ms），
-// 活隧道会等满此时限；后台探测并发跑，单次建议最多阻塞这么久。
+// probeTimeout is the dial + read limit of one real tunnel dial. A dead tunnel closes immediately (measured at about 10ms),
+// a live tunnel waits out the full limit; background probes run concurrently, so one probe should block at most this long.
 const probeTimeout = 500 * time.Millisecond
 
-// Recommend 后台调用：逐个实拨 XTCP 并发探测，给出二选一建议文本。
-// 结果只进状态栏文字，不进表格。STCP 同步实拨只做锚定：
-// STCP 速关说明服务端无此代理，XTCP 接通保持只是打洞等待的假象，一并判不通。
+// Recommend is called in the background: really dials each XTCP concurrently and produces the two-way recommendation text.
+// Results only go to the status bar text, never the table. The synchronous STCP real dial only serves as an anchor:
+// an immediate STCP close means the server has no such proxy, and an XTCP connection that stays up is only the illusion of waiting for hole punching, so it is judged down as well.
 func (m *Manager) Recommend() string {
 	states := m.PairStates()
 	stcpDead := make([]bool, len(states))
@@ -545,16 +545,16 @@ func (m *Manager) Recommend() string {
 
 func (m *Manager) loginText() string {
 	if m.LoggedIn() {
-		return i18n.T("已登录", "Logged in")
+		return i18n.T("Logged in")
 	}
-	return i18n.T("未登录", "Not logged in")
+	return i18n.T("Not logged in")
 }
 
-// Reload 热加载：让运行中的 frpc 重读 ConfPath（GET /api/reload）。
-// 增删代理/访客不重启进程、不重登录；配置非法时 frpc 报 400 且原配置继续跑。
+// Reload hot-reloads: makes the running frpc re-read ConfPath (GET /api/reload).
+// Adding/removing proxies/visitors does not restart the process or log in again; if the config is invalid frpc returns 400 and the original config keeps running.
 func (m *Manager) Reload() error {
 	if m.WebAddr == "" {
-		return errors.New(i18n.T("未配置 webServer", "webServer not configured"))
+		return errors.New(i18n.T("webServer not configured"))
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
 	req, _ := http.NewRequest("GET", "http://"+m.WebAddr+"/api/reload", nil)
@@ -573,11 +573,11 @@ func (m *Manager) Reload() error {
 		}
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
-	m.clearVisitorErr() // 配置已应用，旧报错作废，新错会重刷
+	m.clearVisitorErr() // config applied, old errors are void, new ones will be recorded again
 	return nil
 }
 
-// get 调 webServer 上某 API 路径，200 才算成功。
+// get calls an API path on the webServer; only 200 counts as success.
 func (m *Manager) get(path string) (string, error) {
 	client := &http.Client{Timeout: 2 * time.Second}
 	req, _ := http.NewRequest("GET", "http://"+m.WebAddr+path, nil)

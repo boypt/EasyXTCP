@@ -1,11 +1,14 @@
 bin/
 dist/
-# 真实服务器信息与本地生成的配置不进版本控制
+# Real server info and locally generated configs stay out of version control
 server.toml
 frpc-share.toml
 frpc-visitor.toml
 xfrp
 xfrp.exe
-frpc
-frpc.exe
+# frpc binaries under bin/ (reference archives) stay out of version control
+# (the bare `bin/` line above already covers them; scoped here to document intent —
+# never match source paths like internal/frpc/)
+bin/**/frpc
+bin/**/frpc.exe
 xfrp-share.cache

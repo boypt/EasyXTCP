@@ -9,7 +9,7 @@ import (
 	"xfrp/internal/i18n"
 )
 
-// ServerTomlPaths 按优先级返回 server.toml 查找路径：运行当前目录 → 程序所在目录。
+// ServerTomlPaths returns the server.toml lookup paths in priority order: current working directory → program directory.
 func ServerTomlPaths() []string {
 	paths := []string{filepath.Join(".", "server.toml")}
 	if exe, err := os.Executable(); err == nil {
@@ -18,7 +18,7 @@ func ServerTomlPaths() []string {
 	return paths
 }
 
-// LoadServerWithPath 读取 server.toml，并返回实际命中的文件路径。
+// LoadServerWithPath reads server.toml and returns the path of the file that actually matched.
 func LoadServerWithPath() (ServerConf, string, error) {
 	var firstErr error
 	for _, p := range ServerTomlPaths() {
@@ -35,15 +35,14 @@ func LoadServerWithPath() (ServerConf, string, error) {
 		}
 		return s, p, nil
 	}
-	return ServerConf{}, "", fmt.Errorf(i18n.T("找不到 server.toml（已查找：%s），请把它放在程序运行的当前目录下，格式见 server.toml.example：%v",
-		"server.toml not found (searched: %s). Put it in the working directory, see server.toml.example: %v"),
-		strings.Join(ServerTomlPaths(), i18n.T("、", ", ")), firstErr)
+	return ServerConf{}, "", fmt.Errorf(i18n.T("server.toml not found (searched: %s). Put it in the working directory, see server.toml.example: %v"),
+		strings.Join(ServerTomlPaths(), i18n.TID("path.list.separator", ", ")), firstErr)
 }
 
-// ParseServerToml 解析 server.toml 文本（供配置界面先校验用户输入再落盘）。
+// ParseServerToml parses server.toml text (so the config UI can validate user input before writing to disk).
 func ParseServerToml(raw string) (ServerConf, error) { return parseServerToml(raw) }
 
-// BlankTemplate 空白配置模板：启动时缺文件则生成，用户按注释填入即可用。
+// BlankTemplate blank config template: generated at startup when the file is missing, users just fill in the comments to use it.
 func BlankTemplate() string {
 	if i18n.En {
 		return `# xfrp server config: fill in your frps info and save as server.toml next to xfrp.
@@ -75,8 +74,8 @@ transport.tls.enable = true
 `
 }
 
-// EnsureServerToml 确保 server.toml 存在：缺文件时在当前目录生成空白模板。
-// 返回 (命中的实际路径, 是否新建了模板, 错误)。
+// EnsureServerToml ensures server.toml exists: generates a blank template in the current directory when the file is missing.
+// Returns (the actual matched path, whether a template was newly created, error).
 func EnsureServerToml() (string, bool, error) {
 	for _, p := range ServerTomlPaths() {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
@@ -90,10 +89,10 @@ func EnsureServerToml() (string, bool, error) {
 	return target, true, nil
 }
 
-// FormatServer 把配置序列化为 server.toml 文本（字段 + Extra 透传行 + 可选 STUN）。
+// FormatServer serializes the config into server.toml text (fields + Extra passthrough lines + optional STUN).
 func FormatServer(s ServerConf) string {
 	var b strings.Builder
-	b.WriteString(i18n.T("# xfrp 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n", "# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"))
+	b.WriteString(i18n.T("# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"))
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
 	if s.Token != "" {
 		b.WriteString(fmt.Sprintf("token = %q\n", s.Token))
@@ -114,8 +113,8 @@ func FormatServer(s ServerConf) string {
 	return b.String()
 }
 
-// EffectiveTLS 界面勾选框应显示的有效 TLS 开关：
-// Extra 里若有 transport.tls.enable 行以它为准，否则用 TLSEnable。
+// EffectiveTLS the effective TLS switch that the UI checkbox should display:
+// if Extra contains a transport.tls.enable line, it wins; otherwise TLSEnable is used.
 func EffectiveTLS(s ServerConf) bool {
 	for _, line := range s.Extra {
 		if strings.HasPrefix(line, "transport.tls.enable") {
@@ -130,7 +129,7 @@ func EffectiveTLS(s ServerConf) bool {
 	return s.TLSEnable
 }
 
-// ApplyTLS 把界面勾选值写回：Extra 里有该行则改行值，否则记入 TLSEnable。
+// ApplyTLS writes the checkbox value from the UI back: if Extra contains that line, change its value; otherwise record it into TLSEnable.
 func ApplyTLS(s *ServerConf, enabled bool) {
 	for i, line := range s.Extra {
 		if strings.HasPrefix(line, "transport.tls.enable") {

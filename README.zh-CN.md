@@ -1,0 +1,88 @@
+# xfrp — frpc 包装终端
+
+Go 编写的 frpc 包装工具，内置 frps 连接信息，支持两种角色一键切换。
+
+English version: [README.md](README.md).
+
+- **受控端**：界面指定目标地址和端口（可多个）→ 每个目标一组 STCP+XTCP（代理名取本机出口 IP 与目标哈希，同机同目标重跑同名；密钥按目标缓存复用，见下）→ 输出 `frpc-share.toml` + **一段**分享码（含全部目标，一次贴入）。
+- **控制端**：贴入**一段**分享码 → 自动拆成多行（每行一对本地端口，顺序+2）→ 生成本地多监听的 STCP+XTCP visitors（`frpc-visitor.toml`，单 frpc 进程）→ 启动后逐个自动探测 XTCP 打洞，
+  通则提示优先用 P2P 端口（XTCP 低延迟），不通则提示用 STCP 中转端口；多码混用时须同源（同一台 frps）。
+- 分享码为 V3 一码多目标；**不兼容旧版单目标分享码**（旧码作废，用新版重发）。
+- 受控端启动前用 `frpc nathole discover` 检测本机 NAT：EasyNAT/公网走双协议；
+  HardNAT 打洞成功率低，只建 STCP（分享码对应目标无 XTCP，控制端自动只连中转）。
+  STUN 不可达等检测失败时 fail-open，仍尝试双协议。
+- 每次生成配置都会启用 frpc 自带 `webServer`，程序轮询其 API 在界面上反映连接状态：
+  受控端读 `GET /api/status`（STCP/XTCP 运行态）；控制端因 frp 未提供 visitor 运行态接口（已用 deepwiki 向 fatedier/frp 源码确认），
+  改为校验 `GET /api/visitor/{name}/config` + 本地监听端口实拨 + frpc 日志登录态三合一判定（STCP 与 XTCP 逐个校验）。
+- XTCP 打洞用 STUN 默认 `stun.easyvoip.com:3478`；如需自建，在 `server.toml` 加 `natHoleStunServer = "host:port"`，会透传进生成的 frpc 配置。
+- frpc 二进制分发：放在本程序**同目录**（`frpc` / `frpc.exe`），程序按“程序目录 → 当前目录 → PATH”查找执行。
+
+## 平台
+
+- **Windows**：原生 GUI（windigo），双击运行。Tab 分页隔离「受控端/控制端」（界面跟随系统语言：中文系统显示中文，其他语言显示英文，见下）。
+  受控端页可添加多个目标（列表按目标×协议分行展示，全部目标共用一段分享码），
+  「启动」共用一个 frpc 进程；运行中增删改自动热加载（不断现有隧道、不重登录），停止=杀进程；
+  控制端页可添加多个连接（多段分享码须同源），每个连接独立本地端口对，
+  「启动」共用一个 frpc 进程，启动后逐个自动探测 P2P/中转二选一，运行中增删同样热加载。
+  点 X 关闭窗口即停转发并退出程序。
+- **Linux**：命令行/交互式菜单（charmbracelet/huh 表单：选择模式→填表→确认；无 TTY 时自动回退行读取，管道/脚本可用）。
+  状态行用 lipgloss 着色展示（管道重定向时自动退化纯文本）。
+
+## 国际化
+
+界面语言跟随系统：中文系统显示中文，其他语言显示英文（`internal/i18n` 按 `LANG`/`LC_*` 或 Windows 显示语言判定）。
+英文原文写在代码里（`T("...")`），中文翻译在 `internal/i18n/locales/zh.toml`（内嵌，缺翻译时回退英文）。
+英文下按钮等固定文案做了精简适配（如 Config/Refresh/Save），布局不变。
+
+## 构建
+
+```bash
+# Linux
+go build -o xfrp .
+
+# Windows（在 Windows 上执行，生成无控制台窗口的 GUI）
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
+```
+
+## 使用
+
+```bash
+# 受控端（多目标用逗号分隔，共用一段分享码）
+./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
+
+# 同目标 24 小时内重分享会沿用密钥、分享码不变（控制端不用换码）；
+# 缓存按目标分文件记在系统临时目录（Linux /tmp，Windows %TEMP%），文件名带用户名与连接 hash
+# （如 xfrp-share-alice-stcp_f5982f85.cache，0600）；--ttl 0 强制换新，或直接删对应文件
+# （旧版遗留文件会自动迁移；重启系统清空临时目录后会换新）
+./xfrp share --target 127.0.0.1:3389 --ttl 0
+
+# CLI 默认只显示提炼后的状态（名称: 状态），frpc 原始日志不刷屏；
+# 加 --debug 才显示完整日志（visit 同理）
+./xfrp share --target 127.0.0.1:3389 --debug
+
+# 状态行在终端下原地刷新（管道重定向时自动改逐行）；Ctrl+C 退出并停止 frpc
+
+# 终端下默认进入 Bubble Tea 仪表盘：按目标分行（名称/类型/状态，或 STCP/XTCP 监听），
+# 每 5 秒原地刷新，q 退出；--debug 或管道重定向时退回逐行 [状态] 输出
+
+# 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口）
+./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
+
+# 交互式（Linux 无参数）
+./xfrp
+```
+
+## 服务器配置（server.toml）
+
+- 首次启动若找不到 `server.toml`：Linux CLI 会在当前目录生成一份**空白模板并提示填入**后退出；
+  Windows GUI 会弹出**首次配置窗口**，填好保存后自动进入主界面。
+- 主界面新增**「服务器配置」按钮**，随时打开编辑框修改：服务器地址/端口、Token、
+  TLS 开关（勾选）、STUN 服务器、以及 `transport.*` 透传行（一行一条），保存后标题栏与后续生成即生效。
+
+## 发布前必做
+
+1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `xfrp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
+   `transport.*` 行会原样透传进生成的 frpc 配置。
+2. 把对应平台的 frpc 二进制与 `xfrp` 放在同一目录分发（仓库 `bin/` 下已有 frp 0.72.0 的 linux/windows 包备查）。
+3. 在 Windows 上编译验证 GUI（本机为 Linux，仅保证 CLI 与交叉编译通过）。
+4. 关闭窗口即停止转发，不驻留后台；分享码为 `xfrp1.` + base64 文本。

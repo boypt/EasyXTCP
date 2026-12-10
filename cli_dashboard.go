@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -17,9 +16,9 @@ import (
 	"xfrp/internal/frpc"
 )
 
-// maybeDashboard 在 TTY 且非 debug 时接管状态展示：Bubble Tea 仪表盘，
-// 按目标分行、多行原地刷新（q/Ctrl+C 退出）。
-// 返回 true 表示已接管（调用方直接返回，defer 的 Stop 照常执行），false 走逐行模式。
+// maybeDashboard takes over status display on a TTY and when not in debug: a Bubble Tea dashboard,
+// one row per target, multi-line refresh in place (q/Ctrl+C to quit).
+// Returns true if it took over (the caller returns directly; the deferred Stop still runs); false means line-by-line mode.
 func maybeDashboard(m *frpc.Manager, debug bool) bool {
 	if debug || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return false
@@ -32,10 +31,10 @@ func maybeDashboard(m *frpc.Manager, debug bool) bool {
 
 type dashTickMsg time.Time
 
-// dashModel CLI 仪表盘：标题 + 目标表格 + 建议行。
+// dashModel is the CLI dashboard: title + target table + recommendation line.
 type dashModel struct {
 	m      *frpc.Manager
-	ctrl   bool // 控制端（多连接）vs 受控端（多 proxy）
+	ctrl   bool // client side (multiple connections) vs host side (multiple proxies)
 	tbl    table.Model
 	note   string
 	noteOK bool
@@ -54,15 +53,15 @@ func newDashModel(m *frpc.Manager) dashModel {
 	var cols []table.Column
 	if ctrl {
 		cols = []table.Column{
-			{Title: i18n.T("目标", "Target"), Width: 22},
-			{Title: i18n.T("STCP 中转", "STCP relay"), Width: 32},
-			{Title: i18n.T("XTCP 直连", "XTCP direct"), Width: 32},
+			{Title: i18n.T("Target"), Width: 22},
+			{Title: i18n.T("STCP relay"), Width: 32},
+			{Title: i18n.T("XTCP direct"), Width: 32},
 		}
 	} else {
 		cols = []table.Column{
-			{Title: i18n.T("名称", "Name"), Width: 24},
-			{Title: i18n.T("类型", "Type"), Width: 8},
-			{Title: i18n.T("运行态", "Status"), Width: 40},
+			{Title: i18n.T("Name"), Width: 24},
+			{Title: i18n.T("Type"), Width: 8},
+			{Title: i18n.T("Status"), Width: 40},
 		}
 	}
 	t := table.New(
@@ -98,13 +97,13 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
-// dashCell 监听点状态格：● 已配置 / × 报错 / × 未就绪（配置 + 日志报错，不实拨）。
+// dashCell is a listen-point status cell: ● configured / × error / × not ready (config + log errors, no actual dialing).
 func dashCell(ready bool, addr, err string) string {
 	if !ready {
-		return i18n.T("× 未就绪", "× Not ready")
+		return i18n.T("× Not ready")
 	}
 	if err != "" {
-		return i18n.T("× ", "× ") + err
+		return i18n.T("× ") + err
 	}
 	return "● " + addr
 }
@@ -121,11 +120,11 @@ func (d *dashModel) refresh() {
 			rows = append(rows, table.Row{s.Name, dashCell(s.StcpReady, s.BindAddr, s.StcpErr), xtcp})
 		}
 		d.tbl.SetRows(rows)
-		login := i18n.T("未登录", "Not logged in")
+		login := i18n.T("Not logged in")
 		if d.m.LoggedIn() {
-			login = i18n.T("已登录", "Logged in")
+			login = i18n.T("Logged in")
 		}
-		d.note = fmt.Sprintf(i18n.T("共 %d 个连接，%s", "%d connection(s), %s"), len(states), login)
+		d.note = i18n.Tf("%d connection(s), %s", len(states), login)
 		d.noteOK = true
 		d.err = ""
 		return
@@ -133,9 +132,9 @@ func (d *dashModel) refresh() {
 	states, err := d.m.ProxyStates()
 	if err != nil {
 		if d.m.LoggedIn() {
-			d.note = i18n.T("已登录服务器，等待对端连接", "Logged in. Waiting for peer.")
+			d.note = i18n.T("Logged in. Waiting for peer.")
 		} else {
-			d.note = i18n.T("状态未知（未登录）", "Status unknown (not logged in)")
+			d.note = i18n.T("Status unknown (not logged in)")
 		}
 		d.noteOK = false
 		d.err = err.Error()
@@ -145,7 +144,7 @@ func (d *dashModel) refresh() {
 	for _, p := range states {
 		st := p.Status
 		if st == "" {
-			st = i18n.T("未知", "unknown")
+			st = i18n.T("unknown")
 		}
 		if p.Err != "" {
 			st += "（" + p.Err + "）"
@@ -153,11 +152,11 @@ func (d *dashModel) refresh() {
 		rows = append(rows, table.Row{p.Name, p.Type, st})
 	}
 	d.tbl.SetRows(rows)
-	login := i18n.T("未登录", "Not logged in")
+	login := i18n.T("Not logged in")
 	if d.m.LoggedIn() {
-		login = i18n.T("已登录", "Logged in")
+		login = i18n.T("Logged in")
 	}
-	d.note = fmt.Sprintf(i18n.T("共 %d 个代理，%s", "%d proxies, %s"), len(states), login)
+	d.note = i18n.Tf("%d proxies, %s", len(states), login)
 	d.noteOK = true
 	d.err = ""
 }
@@ -165,15 +164,15 @@ func (d *dashModel) refresh() {
 func (d dashModel) View() string {
 	var b strings.Builder
 	if d.ctrl {
-		b.WriteString(dashTitle.Render(i18n.T("xfrp 控制端", "xfrp Client")) + "\n")
+		b.WriteString(dashTitle.Render(i18n.T("xfrp Client")) + "\n")
 	} else {
-		b.WriteString(dashTitle.Render(i18n.T("xfrp 受控端", "xfrp Host")) + "\n")
+		b.WriteString(dashTitle.Render(i18n.T("xfrp Host")) + "\n")
 	}
-	// 表高 = 内容区 + header（标题行 + 下边框共 2 行）：SetHeight 内部会减掉 header 高度。
+	// Table height = content area + header (title row + bottom border, 2 lines total): SetHeight subtracts the header height internally.
 	d.tbl.SetHeight(len(d.tbl.Rows()) + 2)
 	b.WriteString(d.tbl.View() + "\n")
 	if d.err != "" {
-		b.WriteString(dashBad.Render(i18n.T("查询失败：", "Query failed: ")+d.err) + "\n")
+		b.WriteString(dashBad.Render(i18n.T("Query failed: ")+d.err) + "\n")
 	}
 	note := d.note
 	if d.noteOK {
@@ -182,6 +181,6 @@ func (d dashModel) View() string {
 		note = dashBad.Render(note)
 	}
 	b.WriteString(note + "\n")
-	b.WriteString(dashHint.Render(i18n.T("每 5 秒刷新 · q 退出", "Refreshes every 5s · q to quit")) + "\n")
+	b.WriteString(dashHint.Render(i18n.T("Refreshes every 5s · q to quit")) + "\n")
 	return b.String()
 }

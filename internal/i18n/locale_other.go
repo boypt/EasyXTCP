@@ -2,5 +2,5 @@
 
 package i18n
 
-// systemLocale 非 Windows 下走环境变量，返回空。
+// systemLocale uses environment variables on non-Windows, returns empty.
 func systemLocale() string { return "" }
