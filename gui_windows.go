@@ -214,6 +214,11 @@ func runGui() {
 		setStatus(i18n.Tf("%s copied to clipboard", what))
 	}
 
+	// tbText strips the & mnemonic marker for toolbar buttons (ToolbarWindow32 shows
+	// no Alt underline; keeping & would render literally). Alt+letter access to page
+	// actions is lost with D1; Tab/arrows + Enter still work (toolbar has WS_TABSTOP).
+	tbText := func(s string) string { return strings.ReplaceAll(s, "&", "") }
+
 	// Closing the window stops forwarding and exits: the window must be destroyed explicitly,
 	// otherwise after registering WmClose windigo no longer routes DefWindowProc, and clicking X does nothing.
 	wnd.On().WmClose(func() {
@@ -266,7 +271,6 @@ func runGui() {
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(400, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389))
 
-	btnAdd := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(440, 18)))
 
 	ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Targets")).Position(ui.Dpi(10, 48)).Width(ui.DpiX(590)).Height(ui.DpiY(188)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -337,9 +341,27 @@ func runGui() {
 		}
 	}
 
-	btnDel := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Delete")).Position(ui.Dpi(20, 208)))
-	btnShareStart := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)))
-	btnShareStop := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 208)))
+	// D1: page actions on a flat text toolbar (replaces the scattered buttons).
+	// ToolbarWindow32 takes no position at creation; buttons are added and the bar is
+	// parked at the old row on first show (HWND rule, see WmShowWindow).
+	tbShare := ui.NewToolbar(sharePage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
+	var tbVisit *ui.Toolbar // assigned in the Client section below; filled on first show
+	tbShareTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete")), tbText(i18n.T("&Start")), tbText(i18n.T("St&op"))}
+	tbShare.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
+		if i := int(p.IItem); i >= 0 && i < len(tbShareTips) {
+			var enc wstr.BufEncoder
+			s := enc.Slice(tbShareTips[i])
+			dst := p.PszText()
+			n := len(s)
+			if n > len(dst) {
+				n = len(dst)
+			}
+			copy(dst[:n], s[:n])
+			if n == len(dst) {
+				dst[n-1] = 0
+			}
+		}
+	})
 
 	ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("Share code")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(110)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
@@ -353,7 +375,6 @@ func runGui() {
 	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Connection")).Position(ui.Dpi(10, 8)).Width(ui.DpiX(590)).Height(ui.DpiY(72)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(380)))
-	btnAddVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(495, 18)))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(20, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(130, 54)).Width(ui.DpiX(60)).Text("6000"))
@@ -407,6 +428,20 @@ func runGui() {
 		}
 		if !shownOnce {
 			shownOnce = true
+			// D1: toolbar buttons need a live HWND (TB_ADDBUTTONS); ToolbarWindow32 takes no
+			// position at creation, so park each bar at its old button row (-1 = I_IMAGENONE, text only).
+			tbShare.AddButton(101, tbText(i18n.T("&Add")), -1)
+			tbShare.AddButton(102, tbText(i18n.T("&Delete")), -1)
+			tbShare.AddButton(103, tbText(i18n.T("&Start")), -1)
+			tbShare.AddButton(104, tbText(i18n.T("St&op")), -1)
+			sx, sy := ui.Dpi(20, 206)
+			_ = tbShare.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+			tbVisit.AddButton(201, tbText(i18n.T("&Add")), -1)
+			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
+			tbVisit.AddButton(203, tbText(i18n.T("&Start")), -1)
+			tbVisit.AddButton(204, tbText(i18n.T("St&op")), -1)
+			vx, vy := ui.Dpi(20, 196)
+			_ = tbVisit.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(vx), Y: int32(vy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
@@ -455,9 +490,23 @@ func runGui() {
 		}
 	}
 
-	btnDelVisit := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Delete")).Position(ui.Dpi(20, 198)))
-	btnConnect := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)))
-	btnVisitStop := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("St&op")).Position(ui.Dpi(502, 198)))
+	tbVisit = ui.NewToolbar(visitPage, ui.OptsToolbar().WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
+	tbVisitTips := []string{tbText(i18n.T("&Add")), tbText(i18n.T("&Delete")), tbText(i18n.T("&Start")), tbText(i18n.T("St&op"))}
+	tbVisit.On().TbnGetInfoTip(func(p *win.NMTBGETINFOTIP) {
+		if i := int(p.IItem); i >= 0 && i < len(tbVisitTips) {
+			var enc wstr.BufEncoder
+			s := enc.Slice(tbVisitTips[i])
+			dst := p.PszText()
+			n := len(s)
+			if n > len(dst) {
+				n = len(dst)
+			}
+			copy(dst[:n], s[:n])
+			if n == len(dst) {
+				dst[n-1] = 0
+			}
+		}
+	})
 
 	ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("Links")).Position(ui.Dpi(10, 238)).Width(ui.DpiX(590)).Height(ui.DpiY(100)).CtrlStyle(co.BS_GROUPBOX).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	btnCopyLinks := ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
@@ -582,7 +631,7 @@ func runGui() {
 		setStatus(mgr.Recommend())
 	}
 
-	btnAdd.On().BnClicked(func() {
+	addShare := func() {
 		hotShare := role == "share"
 		if role == "visit" {
 			wnd.Hwnd().MessageBox(i18n.T("Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
@@ -651,7 +700,7 @@ func runGui() {
 		fitLastCol(lvDests, 3)
 		txtShareCode.SetText(encodeShareCode(srv, dests, true))
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
-	})
+	}
 
 	// visitMapText joins the selected connection's "config ↔ local port" mapping into multiline text.
 	visitMapText := func(v guiVisitEntry) string {
@@ -742,9 +791,7 @@ func runGui() {
 		txtShareCode.SetText(encodeShareCode(codeSrv, dests, codeP2P))
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
 	}
-	btnDel.On().BnClicked(delShare)
-
-	btnShareStart.On().BnClicked(func() {
+	startShare := func() {
 		if srvPath == "" {
 			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
 			return
@@ -799,11 +846,9 @@ func runGui() {
 				}
 			}
 		}()
-	})
+	}
 
-	btnShareStop.On().BnClicked(func() { stopAll() })
-
-	btnAddVisit.On().BnClicked(func() {
+	addVisit := func() {
 		hotVisit := role == "visit"
 		if role == "share" {
 			wnd.Hwnd().MessageBox(i18n.T("Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
@@ -930,7 +975,7 @@ func runGui() {
 		// Advance the input box to the next port so the next add keeps incrementing; it can be edited manually.
 		txtBind.SetText(strconv.Itoa(next))
 		setStatus(i18n.Tf("Added %d connection(s) (%d total). Click Start to apply.", len(plans), len(visits)))
-	})
+	}
 
 	delVisit := func() {
 		hotVisit := role == "visit"
@@ -981,8 +1026,6 @@ func runGui() {
 		txtVisitMap.SetText("")
 		setStatus(i18n.Tf("Deleted %d, %d remaining", len(drop), len(visits)))
 	}
-	btnDelVisit.On().BnClicked(delVisit)
-
 	// ===== ListView right-click menus (C2) =====
 	// Built fresh per click with win.CreatePopupMenu + TPM_RETURNCMD, so no WM_COMMAND
 	// routing or control-ID allocation is needed (windigo's showContextMenu path would
@@ -1074,7 +1117,7 @@ func runGui() {
 		}
 	})
 
-	btnConnect.On().BnClicked(func() {
+	startVisit := func() {
 		if srvPath == "" {
 			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
 			return
@@ -1136,9 +1179,18 @@ func runGui() {
 		}()
 		// Probe XTCP hole punching one by one in the background: multiple live dials after login; conclusions only go to the status bar + table.
 		go probeVisitPairs(0, len(pairs))
-	})
+	}
 
-	btnVisitStop.On().BnClicked(func() { stopAll() })
+	// D1 routing: toolbar clicks arrive as WM_COMMAND with HIWORD 0 (co.CMD_MENU).
+	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
+	sharePage.On().WmCommand(101, co.CMD_MENU, addShare)
+	sharePage.On().WmCommand(102, co.CMD_MENU, delShare)
+	sharePage.On().WmCommand(103, co.CMD_MENU, startShare)
+	sharePage.On().WmCommand(104, co.CMD_MENU, stopAll)
+	visitPage.On().WmCommand(201, co.CMD_MENU, addVisit)
+	visitPage.On().WmCommand(202, co.CMD_MENU, delVisit)
+	visitPage.On().WmCommand(203, co.CMD_MENU, startVisit)
+	visitPage.On().WmCommand(204, co.CMD_MENU, stopAll)
 
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
