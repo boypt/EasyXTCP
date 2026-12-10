@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
 
 	"github.com/atotto/clipboard"
 	"github.com/rodrigocfd/windigo/co"
@@ -63,14 +62,6 @@ type guiVisitEntry struct {
 	xtcpBind    string // may be empty
 	stcpVisitor string
 	xtcpVisitor string // may be empty
-}
-
-// buttonImageList mirrors Win32 BUTTON_IMAGELIST for BCM_SETIMAGELIST
-// (windigo exposes the message but not the struct). UAlign 0 = left of text.
-type buttonImageList struct {
-	Himl   win.HIMAGELIST
-	Margin win.RECT
-	UAlign uint32
 }
 
 // display is the name shown in the list: prefer the peer target address; old codes fall back to the proxy name.
@@ -178,7 +169,6 @@ func runGui() {
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
 	var btnShareToggle, btnVisitToggle *ui.Button
-	var toggleImgs []win.HIMAGELIST // owned imagelists for the toggle logos; destroyed in WmClose
 	var linkSrv *ui.SysLink
 	var linkAddr string // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
@@ -289,10 +279,6 @@ func runGui() {
 			_ = hLogFont.DeleteObject()
 			hLogFont = 0
 		}
-		for _, himl := range toggleImgs {
-			_ = himl.Destroy()
-		}
-		toggleImgs = nil
 		_ = wnd.Hwnd().DestroyWindow()
 	})
 
@@ -482,7 +468,7 @@ func runGui() {
 	// Start/Stop stay as prominent push buttons at the old row (Start is the default
 	// button); only Add/Delete live on the toolbar. Wired below next to startShare.
 	// Single Start/Stop toggle (Stop occupied the far right before; that slot stays empty).
-	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 208)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 244)))
 	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 238)))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
@@ -576,26 +562,6 @@ func runGui() {
 			_ = tbShare.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{}, co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 			tbVisit.AddButton(201, tbText(i18n.T("&Add")), -1)
 			tbVisit.AddButton(202, tbText(i18n.T("&Delete")), -1)
-			// Toggle logos: our own app icon (RT_GROUP_ICON=2, already in the syso),
-			// left-aligned next to the text. The HICON is a shared resource (never
-			// freed); each imagelist owns its copy and is destroyed in WmClose.
-			if hInst, err := win.GetModuleHandle(""); err == nil {
-				if hIcon, err := hInst.LoadIcon(win.IconResId(2)); err == nil {
-					for _, b := range []*ui.Button{btnShareToggle, btnVisitToggle} {
-						himl, err := win.ImageListCreate(16, 16, co.ILC_COLOR32, 1, 1)
-						if err != nil {
-							continue
-						}
-						if err := himl.AddIcon(hIcon); err != nil {
-							_ = himl.Destroy()
-							continue
-						}
-						bil := buttonImageList{Himl: himl, UAlign: 0}
-						_, _ = b.Hwnd().SendMessage(co.BCM_SETIMAGELIST, 0, win.LPARAM(unsafe.Pointer(&bil)))
-						toggleImgs = append(toggleImgs, himl)
-					}
-				}
-			}
 			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
 			// hard fallback needed - a CreateFont error simply keeps the default font).
 			// Height -12px ~= 9pt at 96dpi via DpiY scaling; FIXED_PITCH|MODERN requests monospace.
@@ -676,7 +642,7 @@ func runGui() {
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
 
-	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(140, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
+	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 198)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Links")).Position(ui.Dpi(20, 234)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
 	// rect, so no parent strip is left behind when the text shrinks; control is fully
