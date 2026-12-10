@@ -131,8 +131,11 @@
 ### D1. Toolbar 替代散装按钮
 
 - **现状**：Start/Stop/Add/Delete/Config/Refresh 六个文本按钮散放。
-- **做法**：`ui.Toolbar`（flat 风格 + 文字标签 + tooltip）。`AddButton(cmdId,text,iconIndex)` 要求先建 imagelist，stock 图标也要自己装配，不是零成本；事件从 `BnClicked` 迁到 toolbar command，需重排布局。
-- **成本**：中高。图标来源二选一：复用 A1 `IcoId` 或 `IcoExt` 系统图标，先定再做。英文放长后又触发一次 `zh.toml` 全量变更（见 C3b），建议与 C3b 合并评估。
+- **做法**（已落地，与初版有差）：
+  1. 每页一条 `ui.Toolbar`（默认即 `TBSTYLE_BUTTON|FLAT|LIST`），替换该页 Add/Delete/Start/Stop 四键；顶部输入行旁的 Add 并入工具栏。`Config`/`Refresh` 保留为普通按钮（主窗口底部无空间放第三条栏，不做全窗口重排）。
+  2. `ToolbarWindow32` 创建期不接受坐标，按钮（`AddButton` 发 `TB_ADDBUTTONS`）必须等 HWND 有效：8 个按钮在 `WmShowWindow` 首秀块里加，随后 `SetWindowPos` 停到旧按钮行（share y206 / client y196，原 F2 组框内）。命令经 `page.On().WmCommand(id, co.CMD_MENU, fn)` 路由（HIWORD 为 0；ID 取 101-104/201-204，自动控件 ID 从 0xdfff 往下，无碰撞）。原 `BnClicked` 闭包提为命名函数复用。
+  3. tooltip 经 `TbnGetInfoTip` 接（内容暂与标签同文）。图标暂用**纯文本**（`iconIndex -1 = I_IMAGENONE`）：shell 扩展图标语义不对，stock `IDI_*` 同理；等有按动作设计的 ico 资产再上 imagelist。
+- **已知取舍**：工具栏文本去 `&`（原生栏不画 Alt 下划线）；页内动作的 Alt+ 快捷键随之失效，Tab/方向键 + 回车仍可用（栏带 `WS_TABSTOP`）。若不能接受，回滚本提交。**Windows 实机截图必验**（栏位置/宽度自适应、tooltip、命令等效、Tab 焦点）。
 - **不做**：自绘按钮/换肤。
 
 ### D2. ListView 行状态着色（CustomDraw）
