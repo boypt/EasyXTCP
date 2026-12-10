@@ -155,7 +155,6 @@ func runGui() {
 
 	mgr := &frpc.Manager{}
 	var closed atomic.Bool
-	var statusLevel atomic.Int32 // 0=default, 1=running(green), 2=error(red): tab-label tint only, background untouched
 	var probeBarCount atomic.Int32 // active XTCP probers; bar shows while > 0
 	var role string // "" | "share" | "visit": one frpc process runs only one role at a time
 	var dests []guiShareDest
@@ -300,10 +299,6 @@ func runGui() {
 					lv.lv.Item(i).SetText(lv.statusCol, "—")
 				}
 			}
-		}
-		statusLevel.Store(0)
-		if wnd.Hwnd() != 0 {
-			_ = wnd.Hwnd().InvalidateRect(nil, true)
 		}
 		setStatus(i18n.T("Stopped"))
 	}
@@ -475,22 +470,6 @@ func runGui() {
 	grayPage(sharePage)
 	grayPage(visitPage)
 	// B3: status tint for tab labels (foreground only; opaque BTNFACE brush unchanged, no smearing).
-	// NOTE: windigo runs only the last-registered handler per message, so this replaces grayPage's
-	// WmCtlColorStatic on these two pages (same brush behavior + text color). The modal keeps plain staticBg.
-	tintStatic := func(p ui.WmCtlColor) win.HBRUSH {
-		_, _ = p.Hdc().SetBkMode(co.BKMODE_TRANSPARENT)
-		switch statusLevel.Load() {
-		case 1:
-			_, _ = p.Hdc().SetTextColor(win.RGB(0, 128, 0))
-		case 2:
-			_, _ = p.Hdc().SetTextColor(win.RGB(192, 0, 0))
-		default:
-			_, _ = p.Hdc().SetTextColor(win.GetSysColor(co.COLOR_WINDOWTEXT))
-		}
-		return win.HBRUSH(co.COLOR_BTNFACE + 1)
-	}
-	sharePage.On().WmCtlColorStatic(tintStatic)
-	visitPage.On().WmCtlColorStatic(tintStatic)
 	// Tab switches otherwise accumulate ghosts: transparent groupbox interiors are
 	// never erased (parent FillRect skips child rects), so hidden-page pixels persist
 	// under the newly shown page. Force a full erase+repaint of both pages on every
@@ -512,16 +491,6 @@ func runGui() {
 			_ = pg.Hwnd().UpdateWindow()
 		}
 	})
-	setLevel := func(v int32) {
-		if statusLevel.Swap(v) == v {
-			return
-		}
-		for _, pg := range []*ui.Control{sharePage, visitPage} {
-			if pg.Hwnd() != 0 {
-				_ = pg.Hwnd().InvalidateRect(nil, true)
-			}
-		}
-	}
 	// On first show, clamp the window on screen and automatically open the server config dialog (when there is no initial server.toml).
 	// Note windigo executes only the last-registered handler per message, so this WmShowWindow is registered exactly once.
 	shownOnce := false
@@ -962,7 +931,6 @@ func runGui() {
 		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
 		txtShareCode.SetText(encodeShareCode(srv, dests, p2pOK))
 		btnShareToggle.SetText(i18n.T("St&op"))
-		setLevel(1)
 		setStatus(i18n.Tf("Host running with %d target(s). %s", len(dests), natNote))
 		refreshShareTable()
 		go func() {
@@ -1310,7 +1278,6 @@ func runGui() {
 		role = "visit"
 		visitRunning.Store(true)
 		btnVisitToggle.SetText(i18n.T("St&op"))
-		setLevel(1)
 		setStatus(i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs)))
 		refreshVisitTable()
 		// Table state refreshes every 5 seconds (updated on the UI thread; stops on exit or stop).
@@ -1373,7 +1340,6 @@ func runGui() {
 	// Refresh status: the table already shows each proxy's runtime state row by row, so the status bar keeps only aggregate counts and no longer piles up long text.
 	btnStatus.On().BnClicked(func() {
 		if role == "" {
-			setLevel(0)
 			setStatus(i18n.T("Not running"))
 			return
 		}
@@ -1395,18 +1361,15 @@ func runGui() {
 				}
 			}
 			if notReady > 0 {
-				setLevel(2)
 				setStatus(i18n.Tf("Client: %d connection(s) not ready", notReady))
 				return
 			}
-			setLevel(1)
 			setStatus(i18n.Tf("Client running: STCP %d/%d configured, XTCP %d/%d configured", stcpCfg, len(states), xtcpCfg, xtcpTotal))
 			return
 		}
 		refreshShareTable()
 		states, err := mgr.ProxyStates()
 		if err != nil {
-			setLevel(2)
 			setStatus(i18n.T("Unknown: ") + err.Error())
 			return
 		}
@@ -1419,11 +1382,6 @@ func runGui() {
 		login := i18n.T("Not logged in")
 		if mgr.LoggedIn() {
 			login = i18n.T("Logged in")
-		}
-		if running == len(states) && mgr.LoggedIn() {
-			setLevel(1)
-		} else {
-			setLevel(2)
 		}
 		setStatus(i18n.Tf("Host running: %d/%d proxies running (%s)", running, len(states), login))
 	})
