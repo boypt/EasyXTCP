@@ -32,6 +32,8 @@ EasyXTCP 还需要对应平台的 `frpc` 程序（Windows 下为 `frpc.exe`）�
 2. 在 **Client** 页粘贴 share code，按需设置本地监听端口并启动。
 3. 连接 Client 页显示的本地地址（默认是 `127.0.0.1`）。
 
+Windows 发行版特意使用兼容 Windows 7 及更高版本的 Go 工具链构建。
+
 ### Linux
 
 在终端运行 EasyXTCP。Host 可用逗号分隔多个目标：

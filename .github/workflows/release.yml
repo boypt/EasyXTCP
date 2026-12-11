@@ -1,0 +1,89 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release archives
+    runs-on: ubuntu-latest
+    env:
+      FRP_VERSION: "0.72.0"
+      FRP_WIN7_RELEASE: "v0.1.0"
+      GO_WIN7_RELEASE: "patched-1.26.0"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set release version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag must contain a semantic version, got: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test and vet
+        run: make test vet
+
+      - name: Download release build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bin "$RUNNER_TEMP/go-win7"
+
+          FRP_LINUX_ARCHIVE="$RUNNER_TEMP/frp_${FRP_VERSION}_linux_amd64.tar.gz"
+          curl --fail --location --retry 3 \
+            "https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/frp_${FRP_VERSION}_linux_amd64.tar.gz" \
+            --output "$FRP_LINUX_ARCHIVE"
+          echo "daf719b32ca2778770bb92955e231a07414d754378b9af328aa2642862479804  $FRP_LINUX_ARCHIVE" | sha256sum --check
+          tar -xzf "$FRP_LINUX_ARCHIVE" -C bin
+
+          FRP_WIN7_ARCHIVE="$RUNNER_TEMP/frp_v${FRP_VERSION}_windows_amd64_win7.zip"
+          curl --fail --location --retry 3 \
+            "https://github.com/boypt/frp-win7/releases/download/${FRP_WIN7_RELEASE}/frp_v${FRP_VERSION}_windows_amd64_win7.zip" \
+            --output "$FRP_WIN7_ARCHIVE"
+          echo "6d4e4812da31e236e15c726e84af4272e73fae8c4432eabaea84f86f2dc6467d  $FRP_WIN7_ARCHIVE" | sha256sum --check
+          unzip -q "$FRP_WIN7_ARCHIVE" -d bin
+
+          GO_WIN7_ARCHIVE="$RUNNER_TEMP/go-for-win7-linux-amd64.zip"
+          curl --fail --location --retry 3 \
+            "https://github.com/XTLS/go-win7/releases/download/${GO_WIN7_RELEASE}/go-for-win7-linux-amd64.zip" \
+            --output "$GO_WIN7_ARCHIVE"
+          echo "b833d6909f2ab7382f3187d33914b99155020407c12ed5ce73a249620029c438  $GO_WIN7_ARCHIVE" | sha256sum --check
+          unzip -q "$GO_WIN7_ARCHIVE" -d "$RUNNER_TEMP/go-win7"
+          test -x "$RUNNER_TEMP/go-win7/bin/go"
+
+      - name: Build distribution archives
+        run: make dist VERSION="$VERSION" GOWIN7="$RUNNER_TEMP/go-win7/bin/go"
+
+      - name: Verify distribution archives
+        run: |
+          unzip -t dist/easyxtcp-linux-amd64.zip
+          unzip -t dist/easyxtcp-windows-amd64.zip
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: EasyXTCP ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/easyxtcp-linux-amd64.zip
+            dist/easyxtcp-windows-amd64.zip

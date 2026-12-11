@@ -12,7 +12,7 @@ Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-
 
 ```bash
 make linux windows   # cross-compiled amd64 builds (verified to cross-compile)
-make dist            # create dist/linux-amd64.zip and dist/windows-amd64.zip (Win7 Go build + matching frpc + templates + README)
+make dist            # create dist/easyxtcp-linux-amd64.zip and dist/easyxtcp-windows-amd64.zip (Win7 Go build + matching frpc + templates + README)
 make test vet        # unit tests / static checks
 ./easyxtcp share --target 127.0.0.1:3389        # host side
 ./easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000  # client side

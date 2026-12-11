@@ -32,6 +32,8 @@ Run EasyXTCP to open the GUI:
 2. On the **Client** tab, paste the share code, set the local listening port if needed, and start.
 3. Connect to the local address shown on the Client tab (by default, `127.0.0.1`).
 
+The Windows release is built with a Go toolchain compatible with Windows 7 and later.
+
 ### Linux
 
 Run EasyXTCP from a terminal. On the Host, specify one or more comma-separated targets:

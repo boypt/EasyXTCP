@@ -44,11 +44,11 @@ dist: linux windows-win7
 	stage=$$(mktemp -d "$(DIST)/.dist.XXXXXX"); \
 	trap 'rm -rf "$$stage"' EXIT; \
 	mkdir -p "$$stage/linux-amd64" "$$stage/windows-amd64"; \
-	cp "$(DIST)/$(APP)-linux-amd64" "$(FRPC_LIN)" server.toml.example README.md README.zh-CN.md "$$stage/linux-amd64/"; \
-	cp "$(DIST)/$(APP)-windows-amd64-win7.exe" "$(FRPC_WIN)" server.toml.example README.md README.zh-CN.md "$$stage/windows-amd64/"; \
-	rm -f "$(DIST)/linux-amd64.zip" "$(DIST)/windows-amd64.zip"; \
-	(cd "$$stage" && zip -qr "$(CURDIR)/$(DIST)/linux-amd64.zip" linux-amd64 && zip -qr "$(CURDIR)/$(DIST)/windows-amd64.zip" windows-amd64); \
-	echo "dist ready: $(DIST)/linux-amd64.zip $(DIST)/windows-amd64.zip"
+	cp "$(DIST)/$(APP)-linux-amd64" "$(FRPC_LIN)" server.toml.example README.md README.zh-CN.md LICENSE "$$stage/linux-amd64/"; \
+	cp "$(DIST)/$(APP)-windows-amd64-win7.exe" "$(FRPC_WIN)" server.toml.example README.md README.zh-CN.md LICENSE "$$stage/windows-amd64/"; \
+	rm -f "$(DIST)/$(APP)-linux-amd64.zip" "$(DIST)/$(APP)-windows-amd64.zip"; \
+	(cd "$$stage" && zip -qr "$(CURDIR)/$(DIST)/$(APP)-linux-amd64.zip" linux-amd64 && zip -qr "$(CURDIR)/$(DIST)/$(APP)-windows-amd64.zip" windows-amd64); \
+	echo "dist ready: $(DIST)/$(APP)-linux-amd64.zip $(DIST)/$(APP)-windows-amd64.zip"
 
 # win7 release: easyxtcp(amd64) + template + docs; build the win7 frpc in the other repo and copy it next to easyxtcp
 dist-win7: windows-win7
