@@ -64,7 +64,7 @@ Host 分享多个服务时，用逗号分隔目标：
 
 ## 构建
 
-内置版本号为 `0.1.0`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
+内置版本号为 `0.1.1`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
 
 ```bash
 # Linux

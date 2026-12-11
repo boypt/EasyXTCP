@@ -73,11 +73,11 @@ func (v guiVisitEntry) display() string {
 }
 
 // Button icons come from shell32.dll by ordinal (no embedded resources needed):
-// 300 for Add, 137 (play) while the toggle shows Start, 131 (prohibit) while it shows Stop, 54 for Copy,
+// 17 for Add, 137 (play) while the toggle shows Start, 131 (prohibit) while it shows Stop, 54 for Copy,
 // 273 for STCP rows and 272 for XTCP rows in the tables.
 // If a future Windows build renumbers them, only these constants change.
 const (
-	shellIconAdd   = 300
+	shellIconAdd   = 17
 	shellIconStart = 137
 	shellIconStop  = 131
 	shellIconCopy  = 54

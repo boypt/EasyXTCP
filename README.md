@@ -64,7 +64,7 @@ Press `Ctrl+C` in the terminal to stop a CLI session. Closing the Windows window
 
 ## Build
 
-The built-in version is `0.1.0`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
+The built-in version is `0.1.1`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
 
 ```bash
 # Linux
