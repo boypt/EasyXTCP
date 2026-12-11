@@ -36,8 +36,10 @@ make test vet        # unit tests / static checks
    + frpc log tunnel errors (`[xxx_visitor]` + keywords, 3-minute validity; `recordVisitorErr`),
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
    XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
-4. **The GUI only talks to the one server in server.toml**, no server selection; **closing the window stops forwarding**
-  (`wnd.On().WmClose → mgr.Stop()`), no background persistence, no tray.
+4. **The GUI runs a single frpc process for both roles** (one merged frpc.toml: host proxies + client visitors, one webServer :7400, one global Start/Stop in the bottom bar);
+  tabs only edit their lists, every change while running rewrites the toml + `GET /api/reload`, deleting everything stops the process.
+  When hosting, the process talks to the one server in server.toml (visits must share its origin); pure visiting follows the codes' shared origin.
+  **Closing the window stops forwarding** (`wnd.On().WmClose → mgr.Stop()`), no background persistence, no tray.
 5. **windigo files carry `//go:build windows`**; Linux `go vet/test` skips them;
    Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
    module cache (`go env GOMODCACHE/.../windigo@*/ui`) and deepwiki, don't guess
@@ -51,19 +53,20 @@ make test vet        # unit tests / static checks
    `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback),
    the host runs `frpc nathole discover` before starting (`internal/frpc/nathole.go`): EasyNAT/public → dual-protocol,
    HardNAT → STCP only (empty XName, client auto-degrades), detection failure fails open to dual-protocol.
-   Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes the same
-   top-level `user` on host and visitor (no per-proxy user field exists in frp; no `serverUser`/`allowUsers` needed —
-   verified live: same-user visits work by default, frps tells groups apart by the `user.proxy` prefix, same proxy names
-   from different users coexist). The user is `<os-user>-<8 hex random>` (never bare OS names, never dots). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
+   Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
+   top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
+   and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
+   verified live: same-user visits work by default AND cross-user visits work given allowUsers, frps tells groups apart
+   by the `user.proxy` prefix). The user is `<os-user>-<8 hex random>` (never bare OS names, never dots). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
     Extra lines win); GUI "Server config" button opens a modal editor, with a first-run mini window when no file exists,
     CLI generates a blank template and asks you to fill it in when the file is missing; empty `serverAddr`/invalid port now fail parsing.
 11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView),
-    one shared frpc process per role (`FrpcTomlShareMulti` one toml with multiple proxy groups,
-    `FrpcTomlVisitMulti` one toml with multiple visitors; each target/connection has its own share code and local port pair,
-    `Manager.Pairs` carries multiple connections, states/probes/recommendations merged per item; multiple share codes must share origin, checked on connect).
+    one shared frpc process for both roles (`FrpcToml` merges multiple proxy groups + multiple visitors into one toml;
+    each target/connection has its own local port pair,
+    `Manager.Pairs` carries multiple connections, states/probes/recommendations merged per item; multiple share codes must share origin, checked on add/connect).
     The frpc process lives for the whole GUI lifetime: adding/removing/editing while running only rewrites the toml + `GET /api/reload`
     (`Manager.Reload`; hot add/remove without dropping existing tunnels or re-login; bad toml returns 400 and the running config keeps going,
     caller rolls back the list); "Stop" = kill the process, same for closing the window.
@@ -73,12 +76,12 @@ make test vet        # unit tests / static checks
     but not adopted: misplaced fields are silently dropped (still 200), and the file dual-source is mutually exclusive (same name: store wins,
     mixing gets shadowed); reload already covers "hot update without dropping tunnels", switching gains nothing.
     Session snapshot (server/NAT conclusions/web credentials) is frozen at startup; `server.toml` edits while running only affect the next launch;
-    client hot-add is limited to same-origin AND same-user share codes (one frpc process carries one top-level frp user). Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
+    visiting share codes must share origin (and user; enforced on add). Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
     After registering `WmClose` you must call `DestroyWindow()` explicitly, otherwise windigo no longer routes `DefWindowProc`
     and clicking X does nothing (learned the hard way); background probe goroutines check the `closed` atomic flag before touching UI;
     tab page controls use `tabs.Item(i).Child()` as parent; ListView uses
     `AddCol/AddItem/SelectedItems/Index` for row IO. Status column indices must equal the `Column()` count minus one
-    (both lists have 4 columns, status index 3): `SetText` panics on an out-of-range column (`LVM_SETITEMTEXT i/col failed`,
+    (Host has 3 columns with status index 2, Client has 4 with status index 3): `SetText` panics on an out-of-range column (`LVM_SETITEMTEXT i/col failed`,
     learned the hard way: Stop with client rows crashed on `{lvVisits, 4}`), while `Text` silently returns "" (row tint just stops working).
     Buttons carry shell32.dll icons by ordinal via `BCM_SETIMAGELIST` + a cached `HIMAGELIST` (a plain `BS_ICON` button would drop the text);
     assign only after the HWND exists (first show), swap the Start/Stop icon together with the toggle text.

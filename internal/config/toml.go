@@ -57,20 +57,28 @@ type ShareDest struct {
 
 // FrpcTomlShareMulti generates the multi-target config for the controlled side: one STCP+XTCP pair per target, sharing one frpc process.
 // user is the frp user (ShareInfo.User), identical on the visitor side.
+// allowUsers ["*"] lets visitors from any frp user in with the right secretKey (the key stays the real credential;
+// the user prefix was never unspoofable, so this loses no real security), which is what makes
+// simultaneous host + cross-user client in one process possible.
 func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w, user)
+	writeProxySection(&b, dests)
+	return b.String()
+}
+
+// writeProxySection appends one STCP+XTCP pair per target.
+func writeProxySection(b *strings.Builder, dests []ShareDest) {
 	for _, d := range dests {
 		b.WriteString("\n[[proxies]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nallowUsers = [\"*\"]\nlocalIP = %q\nlocalPort = %d\n",
 			d.StcpName, "stcp", d.SecretKey, d.LocalIP, d.LocalPort))
 		if d.XtcpName != "" {
 			b.WriteString("\n[[proxies]]\n")
-			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
+			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nallowUsers = [\"*\"]\nlocalIP = %q\nlocalPort = %d\n",
 				d.XtcpName, "xtcp", d.SecretKey, d.LocalIP, d.LocalPort))
 		}
 	}
-	return b.String()
 }
 
 // VisitEntry is one connection on the controlling side: STCP visitor (guaranteed relay) + XTCP visitor (P2P preferred).
@@ -79,6 +87,7 @@ type VisitEntry struct {
 	XtcpVisitor string
 	StcpServer  string
 	XtcpServer  string
+	ServerUser  string // frp user that owns the proxy (ShareInfo.User of the code); always written explicitly
 	SecretKey   string // code-wide shared key (same value for every entry from one share code)
 	BindAddr    string
 	StcpPort    int
@@ -87,24 +96,40 @@ type VisitEntry struct {
 }
 
 // FrpcTomlVisitMulti generates the multi-connection config for the controlling side: one visitor pair per share code, sharing one frpc process.
-// user is the frp user (ShareInfo.User), identical to the host side that issued the code.
+// user is the top-level frp user of this process; each visitor carries its own explicit serverUser,
+// so codes from different users can share one process (given allowUsers on the host side).
 func FrpcTomlVisitMulti(s ServerConf, user string, entries []VisitEntry, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w, user)
+	writeVisitorSection(&b, entries)
+	return b.String()
+}
+
+// writeVisitorSection appends one STCP (+ optional XTCP) visitor per entry.
+func writeVisitorSection(b *strings.Builder, entries []VisitEntry) {
 	for _, e := range entries {
 		b.WriteString("\n[[visitors]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-			e.StcpVisitor, "stcp", e.StcpServer, e.SecretKey, e.BindAddr, e.StcpPort))
+		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nserverUser = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
+			e.StcpVisitor, "stcp", e.StcpServer, e.ServerUser, e.SecretKey, e.BindAddr, e.StcpPort))
 		if e.XtcpVisitor != "" && e.XtcpServer != "" && e.XtcpPort != 0 {
 			addr := e.XtcpAddr
 			if addr == "" {
 				addr = e.BindAddr
 			}
 			b.WriteString("\n[[visitors]]\n")
-			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-				e.XtcpVisitor, "xtcp", e.XtcpServer, e.SecretKey, addr, e.XtcpPort))
+			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nserverUser = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
+				e.XtcpVisitor, "xtcp", e.XtcpServer, e.ServerUser, e.SecretKey, addr, e.XtcpPort))
 		}
 	}
+}
+
+// FrpcToml generates one merged config for a single frpc process running both sides at once:
+// host proxies plus client visitors, one top-level user, one webServer.
+func FrpcToml(s ServerConf, user string, dests []ShareDest, entries []VisitEntry, w WebUI) string {
+	var b strings.Builder
+	writeCommon(&b, s, w, user)
+	writeProxySection(&b, dests)
+	writeVisitorSection(&b, entries)
 	return b.String()
 }
 

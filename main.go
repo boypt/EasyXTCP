@@ -255,7 +255,7 @@ func cmdVisit(args []string) {
 	for i, e := range entries {
 		stcpBind, stcpPort := takeFreePort(bindHost, stcpCursor)
 		stcpVisitor := e.Name + "_visitor"
-		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, SecretKey: info.Key,
+		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, ServerUser: info.User, SecretKey: info.Key,
 			BindAddr: bindHost, StcpPort: stcpPort}
 		xBind, xPort := "", 0
 		if e.XName != "" {

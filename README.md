@@ -4,10 +4,10 @@ A Go frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with othe
 the host shares targets with one click, the client connects by pasting one share code.
 Works with your own frps server (`server.toml`).
 
-- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names are the target address with an `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; one key is shared by the whole code, cached per user, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
-- **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc-visitor.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:
-  success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; mixing codes from different servers or users is not allowed (same frps and same user required).
-- Both sides write the same frp `user` (the host's login name plus a random suffix, e.g. `alice-3f9a2c1b`; dots become dashes so it never blurs with the `user.proxy` separator) into the generated configs, so frps tells groups apart by the `user.proxy` prefix and same-user visits work by default.
+- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names are the target address with an `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; one key is shared by the whole code, cached per user, see below) → emits `frpc.toml` plus **one** share code (covers all targets, paste it once).
+- **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:
+  success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; extra codes must share the process server's origin (one process talks to one frps).
+- The generated configs carry the frp `user`: top-level `user` is the host's login name plus a random suffix (e.g. `alice-3f9a2c1b`; dots become dashes so it never blurs with the `user.proxy` separator), every visitor carries its explicit `serverUser`, and every host proxy carries `allowUsers = ["*"]` (the key stays the real credential). frps tells groups apart by the `user.proxy` prefix; same-user visits work by default, cross-user visits work given `allowUsers`.
 - Share codes pack multiple targets into one code: one frp user plus one secretKey shared by all targets.
 - Before starting, the host runs `frpc nathole discover` to detect local NAT: EasyNAT/public IP uses dual-protocol;
   HardNAT has a low punching success rate, so only STCP is built (that target has no XTCP in the share code, and the client automatically uses relay only).
@@ -24,9 +24,9 @@ Works with your own frps server (`server.toml`).
 
 - **Windows**: native GUI (windigo), double-click to run. Tabs separate "Host"/"Client" (UI follows the system language: Chinese on Chinese systems, English otherwise, see below).
   The host tab supports multiple targets (list shows target×protocol rows, all targets share one share code);
-  "Start" uses one shared frpc process; adding/removing/editing while running hot-reloads automatically (existing tunnels keep running, no re-login); Stop kills the process.
-  The client tab supports multiple connections (codes must come from the same server and user), each with its own local port pair;
-  "Start" uses one shared frpc process and auto-probes P2P vs relay per connection after launch; hot-reload also applies while running.
+  the client tab supports multiple connections (codes must share the process server's origin and the same user), each with its own local port pair.
+  One global Start/Stop in the bottom bar drives a single frpc process for both roles at once;
+  adding/removing while running hot-reloads automatically (existing tunnels keep running, no re-login); deleting everything stops the process.
   Closing the window (X) stops forwarding and exits.
 - **Linux**: CLI/interactive menu (charmbracelet/huh form: pick mode → fill in → confirm; falls back to line reading without a TTY, pipe/script friendly).
   Status lines are colored with lipgloss (degrades to plain text when piped).

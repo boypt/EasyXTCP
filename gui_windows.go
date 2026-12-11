@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -282,18 +283,16 @@ func runGui() {
 	mgr := &frpc.Manager{}
 	var closed atomic.Bool
 	var probeBarCount atomic.Int32 // active XTCP probers; bar shows while > 0
-	var role string // "" | "share" | "visit": one frpc process runs only one role at a time
+	var running atomic.Bool        // one frpc process serves Host and Client at once (merged frpc.toml)
 	var dests []guiShareDest
 	var visits []guiVisitEntry
 	var lvDests *ui.ListView
 	var lvVisits *ui.ListView
-	var shareRunning atomic.Bool
-	var visitRunning atomic.Bool
 	var txtLog *ui.Edit
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
-	var btnShareToggle, btnVisitToggle *ui.Button
+	var btnToggle *ui.Button // single global Start/Stop for the one frpc process
 	var btnAddShare, btnVisitAdd *ui.Button
 	var linkSrv *ui.SysLink
 	var linkAddr string // current server shown in the link; copied on click
@@ -334,10 +333,15 @@ func runGui() {
 			}
 			roleText := i18n.T("Idle")
 			countText := "—"
-			if role == "share" {
+			hasDests, hasVisits := len(dests) > 0, len(visits) > 0
+			switch {
+			case hasDests && hasVisits:
+				roleText = i18n.T("Host+Client")
+				countText = i18n.Tf("%d target(s)", len(dests)) + ", " + i18n.Tf("%d connection(s)", len(visits))
+			case hasDests:
 				roleText = i18n.T("Host")
 				countText = i18n.Tf("%d target(s)", len(dests))
-			} else if role == "visit" {
+			case hasVisits:
 				roleText = i18n.T("Client")
 				countText = i18n.Tf("%d connection(s)", len(visits))
 			}
@@ -405,23 +409,17 @@ func runGui() {
 	})
 
 	stopAll := func() {
-		shareRunning.Store(false)
-		visitRunning.Store(false)
+		running.Store(false)
 		mgr.Stop()
 		mgr.Pairs = nil
-		role = ""
-		if btnShareToggle.Hwnd() != 0 {
-			btnShareToggle.SetText(i18n.T("&Start"))
-			setButtonIcon(btnShareToggle, shellIconStart)
-		}
-		if btnVisitToggle.Hwnd() != 0 {
-			btnVisitToggle.SetText(i18n.T("&Start"))
-			setButtonIcon(btnVisitToggle, shellIconStart)
+		if btnToggle.Hwnd() != 0 {
+			btnToggle.SetText(i18n.T("&Start"))
+			setButtonIcon(btnToggle, shellIconStart)
 		}
 		for _, lv := range []struct {
 			lv        *ui.ListView
 			statusCol int
-		}{{lvDests, 3}, {lvVisits, 3}} { // status column index: both lists have 4 columns (…/Status), index 3; a wrong index panics in SetText (LVM_SETITEMTEXT)
+		}{{lvDests, 2}, {lvVisits, 3}} { // status column index: Host has 3 columns (…/Status), Client has 4; a wrong index panics in SetText (LVM_SETITEMTEXT)
 			if lv.lv != nil && lv.lv.Hwnd() != 0 {
 				for i := 0; i < lv.lv.ItemCount(); i++ {
 					lv.lv.Item(i).SetText(lv.statusCol, "—")
@@ -452,17 +450,14 @@ func runGui() {
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK).WndStyle(co.WS_CHILD | co.WS_VISIBLE | co.WS_TABSTOP))
 	attachPortSpinner(upTargetPort, txtTargetPort)
-	// Add + Start share the input row (add feeds the table, toggle runs it).
-	// Wired below. Positioned clear of the full-width toolbar strip below.
-	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
-	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	// Add feeds the table below; the single global Start/Stop in the bottom bar runs everything.
+	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
 
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
-		Column(i18n.T("Target"), ui.DpiX(160)).
-		Column(i18n.T("Proto"), ui.DpiX(50)).
-		Column(i18n.T("Proxy"), ui.DpiX(180)).
+		Column(i18n.T("Target"), ui.DpiX(180)).
+		Column(i18n.T("Proto"), ui.DpiX(60)).
 		Column(i18n.T("Status"), ui.DpiX(180)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Columns are declared via opts (built in WM_CREATE, HWND valid by then);
@@ -540,10 +535,10 @@ func runGui() {
 		defer lvDests.SetRedraw(true)
 		lvDests.DeleteAllItems()
 		for _, d := range dests {
-			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "STCP", d.stcp, "—").Index(), protoImgStcp)
-			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "XTCP", d.xtcp, "—").Index(), protoImgXtcp)
+			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "STCP", "—").Index(), protoImgStcp)
+			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "XTCP", "—").Index(), protoImgXtcp)
 		}
-		fitLastCol(lvDests, 3)
+		fitLastCol(lvDests, 2)
 	}
 
 	// refreshShareTable refreshes each Host proxy's runtime state row by row (caller guarantees the UI thread).
@@ -559,10 +554,10 @@ func runGui() {
 		}
 		for i, d := range dests {
 			if ps, ok := byName[d.stcp]; ok && 2*i < lvDests.ItemCount() {
-				lvDests.Item(2*i).SetText(3, ps.RowText())
+				lvDests.Item(2*i).SetText(2, ps.RowText())
 			}
 			if ps, ok := byName[d.xtcp]; ok && 2*i+1 < lvDests.ItemCount() {
-				lvDests.Item(2*i+1).SetText(3, ps.RowText())
+				lvDests.Item(2*i+1).SetText(2, ps.RowText())
 			}
 		}
 	}
@@ -578,8 +573,7 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
-	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
-	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen IP")).Position(ui.Dpi(20, 56)))
 	txtListen := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 54)).Width(ui.DpiX(100)).Text("127.0.0.1"))
@@ -590,10 +584,10 @@ func runGui() {
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
 		Position(ui.Dpi(20, 86)).Size(ui.Dpi(570, 105)).
-		Column(i18n.T("Listen"), ui.DpiX(140)).
-		Column(i18n.T("Target"), ui.DpiX(160)).
+		Column(i18n.T("Listen"), ui.DpiX(130)).
+		Column(i18n.T("Target"), ui.DpiX(140)).
 		Column(i18n.T("Proto"), ui.DpiX(50)).
-		Column(i18n.T("Status"), ui.DpiX(220)).
+		Column(i18n.T("Status"), ui.DpiX(190)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
@@ -641,10 +635,9 @@ func runGui() {
 			ensureMainVisible(wnd.Hwnd())
 			// Button icons need valid HWNDs, so they are set here on first show, not at creation.
 			setButtonIcon(btnAddShare, shellIconAdd)
-			setButtonIcon(btnShareToggle, shellIconStart)
 			setButtonIcon(btnCopyCode, shellIconCopy)
 			setButtonIcon(btnVisitAdd, shellIconAdd)
-			setButtonIcon(btnVisitToggle, shellIconStart)
+			setButtonIcon(btnToggle, shellIconStart)
 		}
 		if !needSetup {
 			return
@@ -694,7 +687,7 @@ func runGui() {
 	}
 
 	// D2 registrations must come after lvVisits exists (nil before its NewListView above).
-	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
+	lvDests.On().NmCustomDraw(rowTint(lvDests, 2))
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 3)) // same 4-column layout as above, status index 3
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Link Info")).Position(ui.Dpi(20, 204)))
@@ -741,9 +734,11 @@ func runGui() {
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
-	// ===== Bottom of the main window: config / status / log =====
-	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Con&fig")).Position(ui.Dpi(10, 400)))
-	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Refresh")).Position(ui.Dpi(150, 400)))
+	// ===== Bottom of the main window: start/stop, config / status / log =====
+	// One global Start/Stop drives the single frpc process (Host + Client merged); tabs only edit their lists.
+	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Con&fig")).Position(ui.Dpi(150, 400)))
+	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Refresh")).Position(ui.Dpi(290, 400)))
 
 	// True status bar (msctls_statusbar32, auto-docked to the parent bottom): part 0 = status text, part 1 = role, part 2 = counts.
 	sbar = ui.NewStatusBar(wnd, ui.OptsStatusBar().
@@ -760,21 +755,39 @@ func runGui() {
 		_, _ = wnd.Hwnd().SetFocus()
 	})
 
-	// ===== Hot reload support: the frpc process lives for the whole GUI lifetime; config changes only rewrite the toml + /api/reload =====
+	// ===== Hot reload support: one frpc process lives for the whole GUI lifetime; config changes only rewrite the toml + /api/reload =====
 	// activeWeb holds this process's webServer credentials: reload does not touch the listen config,
 	// so rewriting the toml while running must reuse them verbatim, otherwise the admin API becomes unreachable.
 	var activeWeb config.WebUI
-	// shareSrv/shareP2POK is this Host session's snapshot: hot-add reuses it (avoids a repeated NAT pre-check,
+	// procSrv/shareP2POK is this session's snapshot: hot changes reuse it (avoids a repeated NAT pre-check,
 	// keeps share code and tunnel consistent); editing server.toml while running only affects the next launch.
+	// When hosting, the process server is server.toml; when only visiting, it is the codes' shared origin.
 	// shareSecret/shareUser is this Host session's group-wide identity: every target in one share code shares it.
-	var shareSrv config.ServerConf
+	var procSrv config.ServerConf
 	var shareP2POK = true
 	var shareSecret, shareUser string
-	// visitSrv is this Client session's snapshot: hot-add only allows same-origin share codes; changing servers requires stopping first.
-	var visitSrv config.ServerConf
 
-	// writeShareToml rewrites the Host toml from the current target list (server and web credentials reuse the session snapshot).
-	writeShareToml := func() error {
+	// buildVisitData assembles toml entries and runtime pairs from the current connection list.
+	// ServerUser is explicit per connection, so one process can serve codes from different users
+	// (given allowUsers on the host side).
+	buildVisitData := func() ([]config.VisitEntry, []frpc.VisitorPair) {
+		entries := make([]config.VisitEntry, 0, len(visits))
+		pairs := make([]frpc.VisitorPair, 0, len(visits))
+		for _, v := range visits {
+			bindHost, bindPort := splitHostPort(v.stcpBind)
+			xHost, xPort := splitHostPort(v.xtcpBind)
+			entries = append(entries, config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
+				StcpServer: v.name, XtcpServer: v.xtcpName, ServerUser: v.user, SecretKey: v.key,
+				BindAddr: bindHost, StcpPort: bindPort, XtcpAddr: xHost, XtcpPort: xPort})
+			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
+		}
+		return entries, pairs
+	}
+
+	// writeFrpcToml rewrites the single merged frpc.toml from the current targets + connections
+	// (server and web credentials reuse the session snapshot). Top-level user is the host identity
+	// when hosting, else the visits' shared user; every visitor carries its own explicit serverUser.
+	writeFrpcToml := func() error {
 		sd := make([]config.ShareDest, 0, len(dests))
 		for _, d := range dests {
 			xname := d.xtcp
@@ -783,33 +796,24 @@ func runGui() {
 			}
 			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: shareSecret, LocalIP: d.lip, LocalPort: d.lport})
 		}
-		return config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(shareSrv, shareUser, sd, activeWeb))
-	}
-
-	// buildVisitData assembles toml entries and runtime pairs from the current connection list.
-	buildVisitData := func() ([]config.VisitEntry, []frpc.VisitorPair) {
-		entries := make([]config.VisitEntry, 0, len(visits))
-		pairs := make([]frpc.VisitorPair, 0, len(visits))
-		for _, v := range visits {
-			bindHost, bindPort := splitHostPort(v.stcpBind)
-			xHost, xPort := splitHostPort(v.xtcpBind)
-			entries = append(entries, config.VisitEntry{StcpVisitor: v.stcpVisitor, XtcpVisitor: v.xtcpVisitor,
-				StcpServer: v.name, XtcpServer: v.xtcpName, SecretKey: v.key,
-				BindAddr: bindHost, StcpPort: bindPort, XtcpAddr: xHost, XtcpPort: xPort})
-			pairs = append(pairs, frpc.VisitorPair{Name: v.stcpVisitor, BindAddr: v.stcpBind, XtcpName: v.xtcpVisitor, XtcpBind: v.xtcpBind})
-		}
-		return entries, pairs
-	}
-
-	// writeVisitFile rewrites the Client toml from the current connection list (the server snapshot is passed in by the caller).
-	// All connections share one frp user (enforced on add), written as the top-level `user`, identical to the host side.
-	writeVisitFile := func(s config.ServerConf) error {
 		entries, _ := buildVisitData()
 		user := ""
-		if len(visits) > 0 {
+		if len(dests) > 0 {
+			user = shareUser
+		} else if len(visits) > 0 {
 			user = visits[0].user
 		}
-		return config.WriteFile("frpc-visitor.toml", config.FrpcTomlVisitMulti(s, user, entries, activeWeb))
+		return config.WriteFile("frpc.toml", config.FrpcToml(procSrv, user, sd, entries, activeWeb))
+	}
+
+	// refreshShareCodeText re-encodes the Host share code box from the current target list.
+	// An empty list clears the box: a code with no targets is invalid and must not linger.
+	refreshShareCodeText := func(srv config.ServerConf, p2pOK bool) {
+		if len(dests) == 0 {
+			txtShareCode.SetText("")
+			return
+		}
+		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, p2pOK))
 	}
 
 	// applyConfig hot-applies the current toml: reload if the process is alive, start it if dead;
@@ -887,11 +891,7 @@ func runGui() {
 	}
 
 	addShare := func() {
-		hotShare := role == "share"
-		if role == "visit" {
-			wnd.Hwnd().MessageBox(i18n.T("Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
-			return
-		}
+		hot := mgr.Running()
 		host := strings.TrimSpace(txtTarget.Text())
 		if host == "" {
 			wnd.Hwnd().MessageBox(i18n.T("Target address cannot be empty"), "xfrp", co.MB_ICONWARNING)
@@ -909,6 +909,13 @@ func runGui() {
 				return
 			}
 		}
+		// One process serves one frps: refuse targets while connections from other servers exist.
+		for _, v := range visits {
+			if v.addr != srv.ServerAddr || v.port != srv.ServerPort {
+				wnd.Hwnd().MessageBox(i18n.T("Remove connections from other servers before adding host targets."), "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		}
 		stcp, xtcp := share.ProxyPairFor(target)
 		secret, u, reused, err := share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 		if err != nil {
@@ -921,9 +928,9 @@ func runGui() {
 		if reused {
 			note = i18n.T("Key reused, share code unchanged")
 		}
-		if hotShare {
+		if hot {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
-			if err := writeShareToml(); err != nil {
+			if err := writeFrpcToml(); err != nil {
 				dests = dests[:len(dests)-1]
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -931,22 +938,22 @@ func runGui() {
 			if err := applyConfig(); err != nil {
 				dests = dests[:len(dests)-1]
 				rebuildShareList()
-				_ = writeShareToml()
-				txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
+				_ = writeFrpcToml()
+				refreshShareCodeText(procSrv, shareP2POK)
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 			rebuildShareList()
 			refreshShareTable()
-			txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
+			refreshShareCodeText(procSrv, shareP2POK)
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
 		ensureProtoIcons(lvDests)
-		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", stcp, "—").Index(), protoImgStcp)
-		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", xtcp, "—").Index(), protoImgXtcp)
-		fitLastCol(lvDests, 3)
-		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, true))
+		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", "—").Index(), protoImgStcp)
+		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", "—").Index(), protoImgXtcp)
+		fitLastCol(lvDests, 2)
+		refreshShareCodeText(srv, true)
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
 	}
 
@@ -993,11 +1000,7 @@ func runGui() {
 	})
 
 	delShare := func() {
-		hotShare := role == "share"
-		if role == "visit" {
-			wnd.Hwnd().MessageBox(i18n.T("Client is running. Stop it before adding/removing targets."), "xfrp", co.MB_ICONWARNING)
-			return
-		}
+		hot := mgr.Running()
 		sel := lvDests.SelectedItems()
 		if len(sel) == 0 {
 			wnd.Hwnd().MessageBox(i18n.T("Select target(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
@@ -1021,9 +1024,9 @@ func runGui() {
 		oldDests := dests
 		dests = kept
 		codeSrv, codeP2P := srv, true
-		if hotShare {
-			codeSrv, codeP2P = shareSrv, shareP2POK
-			if err := writeShareToml(); err != nil {
+		if hot {
+			codeSrv, codeP2P = procSrv, shareP2POK
+			if err := writeFrpcToml(); err != nil {
 				dests = oldDests
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -1031,36 +1034,59 @@ func runGui() {
 			if err := applyConfig(); err != nil {
 				dests = oldDests
 				rebuildShareList()
-				_ = writeShareToml()
-				txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
+				_ = writeFrpcToml()
+				refreshShareCodeText(procSrv, shareP2POK)
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 		}
 		rebuildShareList()
-		txtShareCode.SetText(encodeShareCode(codeSrv, shareUser, shareSecret, dests, codeP2P))
+		refreshShareCodeText(codeSrv, codeP2P)
+		// Nothing left to forward: stop instead of idling with an empty config.
+		if len(dests) == 0 && len(visits) == 0 {
+			stopAll()
+			return
+		}
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
 	}
-	startShare := func() {
+	startAll := func() {
 		if srvPath == "" {
 			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		if role != "" {
-			wnd.Hwnd().MessageBox(i18n.T("Please stop the current session first"), "xfrp", co.MB_ICONWARNING)
+		if len(dests) == 0 && len(visits) == 0 {
+			wnd.Hwnd().MessageBox(i18n.T("Add at least one target or share code first."), "xfrp", co.MB_ICONWARNING)
 			return
 		}
+		// One process, one frps: hosting pins the process server to server.toml (visits must match it);
+		// pure visiting follows the codes' shared origin (enforced on add).
+		procSrv = srv
 		if len(dests) == 0 {
-			wnd.Hwnd().MessageBox(i18n.T("Add at least one target first"), "xfrp", co.MB_ICONWARNING)
-			return
+			// Pure visiting follows the codes' shared origin.
+			for _, v := range visits[1:] {
+				if v.addr != visits[0].addr || v.port != visits[0].port {
+					wnd.Hwnd().MessageBox(i18n.T("All share codes must come from the same frps server"), "xfrp", co.MB_ICONWARNING)
+					return
+				}
+			}
+			procSrv.ServerAddr, procSrv.ServerPort = visits[0].addr, visits[0].port
+		} else {
+			for _, v := range visits {
+				if v.addr != procSrv.ServerAddr || v.port != procSrv.ServerPort {
+					wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "xfrp", co.MB_ICONWARNING)
+					return
+				}
+			}
 		}
-		// NAT pre-check: when this machine is unsuited to hole punching (HardNAT), create STCP only.
-		setStatus(i18n.T("Detecting local NAT type…"))
-		p2pOK, natNote := checkNAT(srv)
-		// Session snapshot: hot-add while running reuses it; editing server.toml while running does not affect this tunnel.
-		shareSrv = srv
+		// NAT pre-check only matters when hosting: when this machine is unsuited to hole punching (HardNAT), create STCP only.
+		p2pOK, natNote := true, ""
+		if len(dests) > 0 {
+			setStatus(i18n.T("Detecting local NAT type…"))
+			p2pOK, natNote = checkNAT(procSrv)
+		}
+		// Session snapshot: hot changes while running reuse it; editing server.toml while running does not affect this tunnel.
 		shareP2POK = p2pOK
-		if shareSecret == "" || shareUser == "" {
+		if len(dests) > 0 && (shareSecret == "" || shareUser == "") {
 			var err error
 			shareSecret, shareUser, _, err = share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 			if err != nil {
@@ -1069,59 +1095,83 @@ func runGui() {
 			}
 		}
 		activeWeb = config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
-		if err := writeShareToml(); err != nil {
+		if err := writeFrpcToml(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
-		mgr.ConfPath = "frpc-share.toml"
+		// Drop legacy split configs so a stale frpc-share.toml / frpc-visitor.toml is never mistaken for the live one.
+		_ = os.Remove("frpc-share.toml")
+		_ = os.Remove("frpc-visitor.toml")
+		mgr.ConfPath = "frpc.toml"
 		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7400", activeWeb.User, activeWeb.Password
-		mgr.Pairs = nil
+		_, pairs := buildVisitData()
+		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
-		role = "share"
-		shareRunning.Store(true)
+		running.Store(true)
 		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
-		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, p2pOK))
-		btnShareToggle.SetText(i18n.T("St&op"))
-		setButtonIcon(btnShareToggle, shellIconStop)
-		setStatus(i18n.Tf("Host running with %d target(s). %s", len(dests), natNote))
+		if len(dests) > 0 {
+			refreshShareCodeText(procSrv, p2pOK)
+		}
+		btnToggle.SetText(i18n.T("St&op"))
+		setButtonIcon(btnToggle, shellIconStop)
+		note := ""
+		if len(dests) > 0 {
+			note = i18n.Tf("Host running with %d target(s). %s", len(dests), natNote)
+		}
+		if len(visits) > 0 {
+			if note != "" {
+				note += " "
+			}
+			note += i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs))
+		}
+		setStatus(strings.TrimSpace(note))
 		refreshShareTable()
+		refreshVisitTable()
 		go func() {
 			t := time.NewTicker(5 * time.Second)
 			defer t.Stop()
 			for {
 				select {
 				case <-t.C:
-					if closed.Load() || !shareRunning.Load() {
+					if closed.Load() || !running.Load() {
 						return
 					}
 					wnd.UiThread(func() {
-						if role == "share" {
-							refreshShareTable()
-						}
+						refreshShareTable()
+						refreshVisitTable()
 					})
 				}
 			}
 		}()
+		if len(visits) > 0 {
+			// Probe XTCP hole punching in the background: conclusions only go to the status bar text.
+			go probeVisitPairs(0, len(pairs))
+		}
 	}
 
 	addVisit := func() {
-		hotVisit := role == "visit"
-		if role == "share" {
-			wnd.Hwnd().MessageBox(i18n.T("Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
-			return
-		}
+		hot := mgr.Running()
 		code := strings.TrimSpace(txtCode.Text())
 		info, err := share.Decode(code)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
 			return
 		}
-		if hotVisit && (info.Addr != visitSrv.ServerAddr || info.Port != visitSrv.ServerPort) {
-			wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the running session. Stop it first."), "xfrp", co.MB_ICONWARNING)
-			return
+		if hot {
+			// Hot-add while running: the code must point at the running session's frps.
+			if info.Addr != procSrv.ServerAddr || info.Port != procSrv.ServerPort {
+				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the running session. Stop it first."), "xfrp", co.MB_ICONWARNING)
+				return
+			}
+		} else if len(dests) > 0 {
+			// Hosting pins the process server to server.toml: refuse foreign codes up front.
+			if info.Addr != srv.ServerAddr || info.Port != srv.ServerPort {
+				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "xfrp", co.MB_ICONWARNING)
+				return
+			}
 		}
 		// One frpc process carries one top-level frp user: codes from different users cannot be mixed in one session.
 		for _, v := range visits {
@@ -1200,7 +1250,7 @@ func runGui() {
 				key: info.Key, addr: info.Addr, port: info.Port,
 				stcpBind: p.stcpBind, xtcpBind: p.xtcpBind,
 				stcpVisitor: p.d.Name + "_visitor", xtcpVisitor: p.d.XName + "_visitor"})
-			if hotVisit {
+			if hot {
 				continue
 			}
 			ensureProtoIcons(lvVisits)
@@ -1215,9 +1265,9 @@ func runGui() {
 		fitLastCol(lvVisits, 3)
 		txtCode.SetText("")
 		syncServerLink()
-		if hotVisit {
+		if hot {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
-			if err := writeVisitFile(visitSrv); err != nil {
+			if err := writeFrpcToml(); err != nil {
 				visits = visits[:base]
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -1225,7 +1275,7 @@ func runGui() {
 			if err := applyConfig(); err != nil {
 				visits = visits[:base]
 				rebuildVisitList()
-				_ = writeVisitFile(visitSrv)
+				_ = writeFrpcToml()
 				txtVisitMap.SetText("")
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -1246,11 +1296,7 @@ func runGui() {
 	}
 
 	delVisit := func() {
-		hotVisit := role == "visit"
-		if role == "share" {
-			wnd.Hwnd().MessageBox(i18n.T("Host is running. Stop it before adding/removing connections."), "xfrp", co.MB_ICONWARNING)
-			return
-		}
+		hot := mgr.Running()
 		sel := lvVisits.SelectedItems()
 		if len(sel) == 0 {
 			wnd.Hwnd().MessageBox(i18n.T("Select connection(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
@@ -1273,9 +1319,9 @@ func runGui() {
 		}
 		oldVisits := visits
 		visits = kept
-		if hotVisit {
+		if hot {
 			// Hot-delete while running: rewrite the toml + reload, roll back the list on failure.
-			if err := writeVisitFile(visitSrv); err != nil {
+			if err := writeFrpcToml(); err != nil {
 				visits = oldVisits
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -1283,7 +1329,7 @@ func runGui() {
 			if err := applyConfig(); err != nil {
 				visits = oldVisits
 				rebuildVisitList()
-				_ = writeVisitFile(visitSrv)
+				_ = writeFrpcToml()
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
@@ -1293,6 +1339,11 @@ func runGui() {
 		rebuildVisitList()
 		txtVisitMap.SetText("")
 		syncServerLink()
+		// Nothing left to forward: stop instead of idling with an empty config.
+		if len(dests) == 0 && len(visits) == 0 {
+			stopAll()
+			return
+		}
 		setStatus(i18n.Tf("Deleted %d, %d remaining", len(drop), len(visits)))
 	}
 	// Delete all = select all + delete selected: reuses the hot-reload/rollback
@@ -1419,118 +1470,61 @@ func runGui() {
 		}
 	})
 
-	startVisit := func() {
-		if srvPath == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		if role != "" {
-			wnd.Hwnd().MessageBox(i18n.T("Please stop the current session first"), "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		if len(visits) == 0 {
-			wnd.Hwnd().MessageBox(i18n.T("Add at least one share code first"), "xfrp", co.MB_ICONWARNING)
-			return
-		}
-		// One frpc can only connect to one frps with one frp user: multiple share codes must share the same origin and user.
-		srv2 := srv
-		srv2.ServerAddr, srv2.ServerPort = visits[0].addr, visits[0].port
-		for _, v := range visits[1:] {
-			if v.addr != srv2.ServerAddr || v.port != srv2.ServerPort {
-				wnd.Hwnd().MessageBox(i18n.T("All share codes must come from the same frps server"), "xfrp", co.MB_ICONWARNING)
-				return
-			}
-			if v.user != visits[0].user {
-				wnd.Hwnd().MessageBox(i18n.T("Share codes from different users cannot be mixed in one session. Stop it first."), "xfrp", co.MB_ICONWARNING)
-				return
-			}
-		}
-		// Session snapshot: hot-add while running only allows the same origin and user; web credentials are fixed for this process.
-		visitSrv = srv2
-		activeWeb = config.WebUI{Port: 7401, User: "admin", Password: share.RandomPassword()}
-		_, pairs := buildVisitData()
-		if err := writeVisitFile(visitSrv); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
-			return
-		}
-		mgr.ConfPath = "frpc-visitor.toml"
-		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7401", activeWeb.User, activeWeb.Password
-		mgr.Pairs = pairs
-		if err := mgr.Start(); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
-			return
-		}
-		role = "visit"
-		visitRunning.Store(true)
-		btnVisitToggle.SetText(i18n.T("St&op"))
-		setButtonIcon(btnVisitToggle, shellIconStop)
-		setStatus(i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs)))
-		refreshVisitTable()
-		// Table state refreshes every 5 seconds (updated on the UI thread; stops on exit or stop).
-		go func() {
-			t := time.NewTicker(5 * time.Second)
-			defer t.Stop()
-			for {
-				select {
-				case <-t.C:
-					if closed.Load() || !visitRunning.Load() {
-						return
-					}
-					wnd.UiThread(func() {
-						if role == "visit" {
-							refreshVisitTable()
-						}
-					})
-				}
-			}
-		}()
-		// Probe XTCP hole punching one by one in the background: multiple live dials after login; conclusions only go to the status bar + table.
-		go probeVisitPairs(0, len(pairs))
-	}
-
 	// D1 routing: toolbar clicks arrive as WM_COMMAND with HIWORD 0 (co.CMD_MENU).
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
-	toggleShare := func() {
-		if role == "share" {
+	toggleRun := func() {
+		if mgr.Running() {
 			stopAll()
 		} else {
-			startShare() // guards visit-running / missing server / empty targets itself
+			startAll() // guards missing server / empty lists itself
 		}
 	}
-	toggleVisit := func() {
-		if role == "visit" {
-			stopAll()
-		} else {
-			startVisit()
-		}
-	}
-	btnShareToggle.On().BnClicked(toggleShare)
-	btnVisitToggle.On().BnClicked(toggleVisit)
+	btnToggle.On().BnClicked(toggleRun)
 
 	btnConfig.On().BnClicked(func() {
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
-			if role == "share" {
+			if mgr.Running() {
 				// While running only the file is swapped, not the tunnel: the snapshot is frozen, so it takes effect after restarting forwarding.
-				setStatus(i18n.Tf("Server config saved to %s. Takes effect after restarting host forwarding.", srvPath))
+				setStatus(i18n.Tf("Server config saved to %s. Takes effect after restarting forwarding.", srvPath))
 				return
 			}
 			// The server changed, so the single share code is re-encoded (names and keys unchanged, only the frps address/port swaps).
-			txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, true))
+			refreshShareCodeText(srv, true)
 			setStatus(i18n.T("Server config saved to ") + srvPath)
 		}
 	})
 
-	// Refresh status: the table already shows each proxy's runtime state row by row, so the status bar keeps only aggregate counts and no longer piles up long text.
+	// Refresh status: the tables already show each entry's runtime state row by row, so the status bar keeps only aggregate counts and no longer piles up long text.
 	btnStatus.On().BnClicked(func() {
-		if role == "" {
+		if !mgr.Running() {
 			setStatus(i18n.T("Not running"))
 			return
 		}
-		if role == "visit" {
-			refreshVisitTable()
+		refreshShareTable()
+		refreshVisitTable()
+		parts := []string{}
+		if len(dests) > 0 {
+			states, err := mgr.ProxyStates()
+			if err != nil {
+				setStatus(i18n.T("Unknown: ") + err.Error())
+				return
+			}
+			running := 0
+			for _, p := range states {
+				if p.Status == "running" {
+					running++
+				}
+			}
+			login := i18n.T("Not logged in")
+			if mgr.LoggedIn() {
+				login = i18n.T("Logged in")
+			}
+			parts = append(parts, i18n.Tf("Host running: %d/%d proxies running (%s)", running, len(states), login))
+		}
+		if len(visits) > 0 {
 			states := mgr.PairStates()
 			notReady, stcpCfg, xtcpCfg, xtcpTotal := 0, 0, 0, 0
 			for _, st := range states {
@@ -1547,29 +1541,12 @@ func runGui() {
 				}
 			}
 			if notReady > 0 {
-				setStatus(i18n.Tf("Client: %d connection(s) not ready", notReady))
-				return
-			}
-			setStatus(i18n.Tf("Client running: STCP %d/%d configured, XTCP %d/%d configured", stcpCfg, len(states), xtcpCfg, xtcpTotal))
-			return
-		}
-		refreshShareTable()
-		states, err := mgr.ProxyStates()
-		if err != nil {
-			setStatus(i18n.T("Unknown: ") + err.Error())
-			return
-		}
-		running := 0
-		for _, p := range states {
-			if p.Status == "running" {
-				running++
+				parts = append(parts, i18n.Tf("Client: %d connection(s) not ready", notReady))
+			} else {
+				parts = append(parts, i18n.Tf("Client running: STCP %d/%d configured, XTCP %d/%d configured", stcpCfg, len(states), xtcpCfg, xtcpTotal))
 			}
 		}
-		login := i18n.T("Not logged in")
-		if mgr.LoggedIn() {
-			login = i18n.T("Logged in")
-		}
-		setStatus(i18n.Tf("Host running: %d/%d proxies running (%s)", running, len(states), login))
+		setStatus(strings.Join(parts, i18n.T("; ")))
 	})
 
 	wnd.RunAsMain()

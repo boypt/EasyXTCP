@@ -64,11 +64,8 @@ other = "=== 受控端配置已生成 ==="
 ["=== xfrp Port Mapper ==="]
 other = "=== xfrp端口远程映射 ==="
 
-["Add at least one share code first"]
-other = "请先添加至少一个分享码"
-
-["Add at least one target first"]
-other = "请先添加至少一个目标"
+["Add at least one target or share code first."]
+other = "请先添加至少一个目标或分享码。"
 
 ["Added %d connection(s) (%d total). Click Start to apply."]
 other = "已添加 %d 个连接（共 %d 个），点“启动”生效"
@@ -105,9 +102,6 @@ other = "分享码格式错误: %w"
 
 ["Client"]
 other = "控制端"
-
-["Client is running. Stop it before adding/removing targets."]
-other = "控制端运行中，请先停止再增删目标。"
 
 ["Client running with %d connection(s), probing P2P…"]
 other = "控制端运行中 %d 个连接，正在逐个探测P2P…"
@@ -169,8 +163,8 @@ other = "不显示"
 ["Host"]
 other = "受控端"
 
-["Host is running. Stop it before adding/removing connections."]
-other = "受控端运行中，请先停止再增删连接。"
+["Host+Client"]
+other = "受控端+控制端"
 
 ["Host running with %d target(s). %s"]
 other = "受控端运行中 %d 个目标。%s"
@@ -274,9 +268,6 @@ other = "待连接"
 ["Please configure the frps server in Server settings first"]
 other = "请先通过「服务器配置」填写 frps 服务器信息"
 
-["Please stop the current session first"]
-other = "请先停止当前转发再启动"
-
 ["Port"]
 other = "目标端口"
 
@@ -286,9 +277,6 @@ other = "正在探测各连接打洞结果…"
 ["Proto"]
 other = "协议"
 
-["Proxy"]
-other = "代理名"
-
 ["Query failed: "]
 other = "查询失败："
 
@@ -297,6 +285,9 @@ other = "就绪"
 
 ["Refreshes every 5s · q to quit"]
 other = "每 5 秒刷新 · q 退出"
+
+["Remove connections from other servers before adding host targets."]
+other = "添加受控端目标前，请先删除其他服务器的连接。"
 
 ["STCP %q configured, local %s"]
 other = "STCP %q 已配置，本地 %s"
@@ -334,8 +325,8 @@ other = "服务器地址不能为空"
 ["Server config saved to "]
 other = "服务器配置已保存到 "
 
-["Server config saved to %s. Takes effect after restarting host forwarding."]
-other = "服务器配置已保存到 %s，重启受控端转发后生效"
+["Server config saved to %s. Takes effect after restarting forwarding."]
+other = "服务器配置已保存到 %s，重启转发后生效"
 
 ["Server port"]
 other = "服务器端口"
@@ -417,6 +408,9 @@ other = "目标端口应为 1-65535"
 
 ["This share code points to a different frps than the running session. Stop it first."]
 other = "该分享码与运行中的 frps 不是同一台，请先停止当前转发"
+
+["This share code points to a different frps than the Host targets."]
+other = "该分享码与受控端目标不是同一台 frps。"
 
 ["This target is already in the list"]
 other = "该目标已在列表中"

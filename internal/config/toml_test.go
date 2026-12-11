@@ -66,6 +66,10 @@ func TestTomlShareMulti(t *testing.T) {
 	if strings.Contains(out, `secretKey = "k2"`) {
 		t.Fatalf("shared key should be identical across dests:\n%s", out)
 	}
+	// 主机代理放行任意用户（密钥才是凭证），跨用户同机才能成立
+	if strings.Count(out, `allowUsers = ["*"]`) != 4 {
+		t.Fatalf("every proxy should allow all users:\n%s", out)
+	}
 }
 
 func TestTomlShareMultiStcpOnly(t *testing.T) {
@@ -84,11 +88,14 @@ func TestTomlVisitMultiStcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7401, User: "admin", Password: "pw"}
 	out := FrpcTomlVisitMulti(srv, "alice", []VisitEntry{
-		{StcpVisitor: "stcp_aa_visitor", StcpServer: "stcp_aa", SecretKey: "k1",
+		{StcpVisitor: "stcp_aa_visitor", StcpServer: "stcp_aa", ServerUser: "bob", SecretKey: "k1",
 			BindAddr: "127.0.0.1", StcpPort: 6000},
 	}, web)
 	if strings.Count(out, "[[visitors]]") != 1 || strings.Contains(out, `"xtcp"`) {
 		t.Fatalf("xtcp-empty entry should yield single stcp visitor:\n%s", out)
+	}
+	if !strings.Contains(out, `serverUser = "bob"`) {
+		t.Fatalf("visitor should carry explicit serverUser:\n%s", out)
 	}
 }
 
@@ -96,19 +103,41 @@ func TestTomlVisitMulti(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7401, User: "admin", Password: "pw"}
 	entries := []VisitEntry{
-		{StcpVisitor: "stcp_aa_visitor", XtcpVisitor: "xtcp_aa_visitor", StcpServer: "stcp_aa", XtcpServer: "xtcp_aa",
+		{StcpVisitor: "stcp_aa_visitor", XtcpVisitor: "xtcp_aa_visitor", StcpServer: "stcp_aa", XtcpServer: "xtcp_aa", ServerUser: "bob",
 			SecretKey: "k1", BindAddr: "127.0.0.1", StcpPort: 6000, XtcpAddr: "127.0.0.1", XtcpPort: 6001},
-		{StcpVisitor: "stcp_bb_visitor", XtcpVisitor: "xtcp_bb_visitor", StcpServer: "stcp_bb", XtcpServer: "xtcp_bb",
+		{StcpVisitor: "stcp_bb_visitor", XtcpVisitor: "xtcp_bb_visitor", StcpServer: "stcp_bb", XtcpServer: "xtcp_bb", ServerUser: "bob",
 			SecretKey: "k1", BindAddr: "127.0.0.1", StcpPort: 6002, XtcpAddr: "127.0.0.1", XtcpPort: 6003},
 	}
 	out := FrpcTomlVisitMulti(srv, "alice", entries, web)
 	if strings.Count(out, "[[visitors]]") != 4 {
 		t.Fatalf("two entries should yield 4 visitors:\n%s", out)
 	}
-	for _, want := range []string{`user = "alice"`, `name = "stcp_aa_visitor"`, `name = "xtcp_aa_visitor"`, "bindPort = 6000", "bindPort = 6001",
+	for _, want := range []string{`user = "alice"`, `serverUser = "bob"`, `name = "stcp_aa_visitor"`, `name = "xtcp_aa_visitor"`, "bindPort = 6000", "bindPort = 6001",
 		`name = "stcp_bb_visitor"`, `name = "xtcp_bb_visitor"`, "bindPort = 6002", "bindPort = 6003", `secretKey = "k1"`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("multi visit toml missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestTomlMerged(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
+	out := FrpcToml(srv, "alice",
+		[]ShareDest{{StcpName: "stcp_127.0.0.1:3389", XtcpName: "xtcp_127.0.0.1:3389", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389}},
+		[]VisitEntry{{StcpVisitor: "stcp_bb_visitor", StcpServer: "stcp_bb", ServerUser: "bob",
+			SecretKey: "k2", BindAddr: "127.0.0.1", StcpPort: 6000}},
+		web)
+	if strings.Count(out, `user = "alice"`) != 1 {
+		t.Fatalf("merged toml should carry one top-level user:\n%s", out)
+	}
+	for _, want := range []string{`[[proxies]]`, `name = "stcp_127.0.0.1:3389"`, `allowUsers = ["*"]`,
+		`[[visitors]]`, `name = "stcp_bb_visitor"`, `serverUser = "bob"`, `bindPort = 6000`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("merged toml missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "[webServer]") != 1 {
+		t.Fatalf("merged toml should carry one webServer:\n%s", out)
 	}
 }
