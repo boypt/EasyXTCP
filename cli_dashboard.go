@@ -107,7 +107,7 @@ func (d dashModel) showName(n string) string {
 	return n
 }
 
-// stateCell is a per-protocol status cell: configured / error / not ready.
+// stateCell is the STCP per-protocol status cell: configured / error / not ready.
 // The listen address lives in its own column, so unlike the old dashCell this
 // carries no address (config + log errors, no actual dialing).
 func stateCell(ready bool, err string) string {
@@ -129,7 +129,7 @@ func (d *dashModel) refresh() {
 			rows = append(rows, table.Row{s.BindAddr, target, "STCP", stateCell(s.StcpReady, s.StcpErr)})
 			xBind, xState := "\u2014", "\u2014"
 			if s.XtcpName != "" {
-				xBind, xState = s.XtcpBind, stateCell(s.XtcpReady, s.XtcpErr)
+				xBind, xState = s.XtcpBind, s.XtcpRowText()
 			}
 			rows = append(rows, table.Row{xBind, target, "XTCP", xState})
 		}
