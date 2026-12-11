@@ -640,6 +640,9 @@ other = "自定义"
 ["Config file"]
 other = "自定义配置文件"
 
+["Choose or drop a .toml frpc config file."]
+other = "请选择或拖入 .toml frpc 配置文件。"
+
 ["Custom frpc process started; see logs below."]
 other = "自定义 frpc 已启动，详情见下方日志。"
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -435,6 +436,8 @@ func runGui() {
 	var logLines []string // built-in manager logs and UI status messages
 	var customLogLines []string
 	var customConfigPath string
+	var customLogGeneration atomic.Uint64
+	var startCustom func()
 	var isCustomMode func() bool = func() bool { return false }
 	var refreshToggle func()
 	var refreshModeButtons func()
@@ -483,12 +486,7 @@ func runGui() {
 		line = frpc.StripANSI(line)
 		wnd.UiThread(func() { appendLog(line) })
 	}
-	onCustomFrpcLog := func(line string) {
-		line = frpc.StripANSI(line)
-		wnd.UiThread(func() { appendCustomLog(line) })
-	}
 	mgr.OnLog = onBuiltinFrpcLog
-	customMgr.OnLog = onCustomFrpcLog
 	// setStatus writes the status bar and records an entry in the log window at the same time (traceable when scrolling back); always returns to the UI thread via UiThread.
 	setStatus := func(s string) {
 		wnd.UiThread(func() {
@@ -661,9 +659,9 @@ func runGui() {
 		}
 		fitLastCol(lvCustom, 4)
 	}
-	btnBrowseCustom.On().BnClicked(func() {
-		path := pickFrpcConfig(wnd.Hwnd())
-		if path == "" {
+	loadCustomConfig := func(path string) {
+		if !strings.EqualFold(filepath.Ext(path), ".toml") {
+			setStatus(i18n.T("Choose or drop a .toml frpc config file."))
 			return
 		}
 		raw, err := os.ReadFile(path)
@@ -677,10 +675,46 @@ func runGui() {
 		if err != nil {
 			rebuildCustomTable(nil)
 			setStatus(i18n.Tf("Could not parse custom frpc config: %v", err))
+		} else {
+			rebuildCustomTable(entries)
+			setStatus(i18n.Tf("Loaded %d custom frpc entries.", len(entries)))
+		}
+		if customMgr.Running() {
+			customMgr.Stop()
+		}
+		if startCustom != nil {
+			startCustom()
+		}
+	}
+	handleCustomDrop := func(p ui.WmDropFiles) {
+		hDrop := p.HDrop()
+		defer hDrop.DragFinish()
+		paths, err := hDrop.DragQueryFile()
+		if err != nil {
+			setStatus(err.Error())
 			return
 		}
-		rebuildCustomTable(entries)
-		setStatus(i18n.Tf("Loaded %d custom frpc entries.", len(entries)))
+		for _, path := range paths {
+			if strings.EqualFold(filepath.Ext(path), ".toml") {
+				loadCustomConfig(path)
+				return
+			}
+		}
+		setStatus(i18n.T("Choose or drop a .toml frpc config file."))
+	}
+	customPage.On().WmDropFiles(handleCustomDrop)
+	txtCustomPath.OnSubclass().WmDropFiles(handleCustomDrop)
+	btnBrowseCustom.OnSubclass().WmDropFiles(handleCustomDrop)
+	lvCustom.OnSubclass().WmDropFiles(handleCustomDrop)
+	if header := lvCustom.Header(); header != nil {
+		header.OnSubclass().WmDropFiles(handleCustomDrop)
+	}
+	btnBrowseCustom.On().BnClicked(func() {
+		path := pickFrpcConfig(wnd.Hwnd())
+		if path == "" {
+			return
+		}
+		loadCustomConfig(path)
 	})
 
 	// Protocol icons (shell32 ordinals, zero resource cost): STCP/XTCP rows get distinct 16px icons
@@ -854,6 +888,12 @@ func runGui() {
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen.
 			ensureMainVisible(wnd.Hwnd())
+			for _, h := range []win.HWND{customPage.Hwnd(), txtCustomPath.Hwnd(), btnBrowseCustom.Hwnd(), lvCustom.Hwnd()} {
+				winsh.DragAcceptFiles(h, true)
+			}
+			if header := lvCustom.Header(); header != nil && header.Hwnd() != 0 {
+				winsh.DragAcceptFiles(header.Hwnd(), true)
+			}
 			// Button icons need valid HWNDs, so they are set here on first show, not at creation.
 			setButtonIcon(btnAddShare, shellIconAdd)
 			setButtonIcon(btnCopyCode, shellIconCopy)
@@ -1798,17 +1838,25 @@ func runGui() {
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
-	startCustom := func() {
+	startCustom = func() {
 		if customConfigPath == "" {
 			wnd.Hwnd().MessageBox(i18n.T("Open a custom frpc config first."), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
-		customMgr.ConfPath = customConfigPath
-		customMgr.WebAddr, customMgr.WebUser, customMgr.WebPass = "", "", ""
-		customMgr.Pairs = nil
-		customMgr.TargetOf = nil
-		customMgr.ShowAPILog = true
-		customMgr.RawLogOnly = true
+		generation := customLogGeneration.Add(1)
+		customMgr = &frpc.Manager{
+			ConfPath:   customConfigPath,
+			ShowAPILog: true,
+			RawLogOnly: true,
+			OnLog: func(line string) {
+				line = frpc.StripANSI(line)
+				wnd.UiThread(func() {
+					if customLogGeneration.Load() == generation {
+						appendCustomLog(line)
+					}
+				})
+			},
+		}
 		if err := customMgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			refreshToggle()

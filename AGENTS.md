@@ -38,7 +38,7 @@ make test vet        # unit tests / static checks
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
    XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
 4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer :7400);
-   Custom launches the selected user config in its own process, does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
+   Browsing to or dropping a .toml in Custom loads it and starts the selected user config in its own process; it does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
    The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
    Host requires server.toml when starting; pure visiting follows the share code's origin. **Closing the window stops both processes**
    (`wnd.On().WmClose → mgr.Stop()` and the custom manager stop), no background persistence, no tray.

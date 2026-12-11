@@ -45,14 +45,15 @@ func TestCustomModeTranslations(t *testing.T) {
 	SetLocale("zh_CN.UTF-8")
 	defer SetLocale("en")
 	for source, want := range map[string]string{
-		"&Browse":          "浏览(&B)",
-		"Custom":           "自定义",
-		"Config file":      "自定义配置文件",
-		"Copy Dest./Local": "复制目标/本地地址",
-		"Role":             "角色",
-		"Name":             "名称",
-		"Dest./Local":      "目标/本地",
-		"Summary":          "摘要",
+		"&Browse":     "浏览(&B)",
+		"Custom":      "自定义",
+		"Config file": "自定义配置文件",
+		"Choose or drop a .toml frpc config file.": "请选择或拖入 .toml frpc 配置文件。",
+		"Copy Dest./Local":                         "复制目标/本地地址",
+		"Role":                                     "角色",
+		"Name":                                     "名称",
+		"Dest./Local":                              "目标/本地",
+		"Summary":                                  "摘要",
 	} {
 		if got := T(source); got != want {
 			t.Errorf("T(%q) = %q, want %q", source, got, want)
