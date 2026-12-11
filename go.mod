@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/bubbles v0.21.1-0.20250623103423-23b8fd6302d7
 	github.com/charmbracelet/bubbletea v1.3.6
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/rodrigocfd/windigo v0.2.8-0.20261207145531-981812299068
+	github.com/rodrigocfd/windigo v0.2.8-0.20261211112938-f3edd058ecbb
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 )
