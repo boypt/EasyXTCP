@@ -599,11 +599,11 @@ func runGui() {
 		CtrlStyle(co.ES_READONLY|co.ES_AUTOHSCROLL))
 	lvCustom = ui.NewListView(customPage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 286)).
-		Column(i18n.T("Role"), ui.DpiX(60)).
-		Column(i18n.T("Name"), ui.DpiX(130)).
-		Column(i18n.T("Type"), ui.DpiX(60)).
-		Column(i18n.T("Dest./Local"), ui.DpiX(150)).
-		Column(i18n.T("Summary"), ui.DpiX(170)).
+		Column(i18n.T("Role"), ui.DpiX(55)).
+		Column(i18n.T("Name"), ui.DpiX(115)).
+		Column(i18n.T("Type"), ui.DpiX(55)).
+		Column(i18n.T("Dest./Local"), ui.DpiX(135)).
+		Column(i18n.T("Summary"), ui.DpiX(150)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 
 	// ===== Host page: multi-target list =====
@@ -997,9 +997,12 @@ func runGui() {
 		if btnConfig.Hwnd() == 0 || btnStatus.Hwnd() == 0 {
 			return
 		}
-		enabled := !isCustomMode()
-		btnConfig.Hwnd().EnableWindow(enabled)
-		btnStatus.Hwnd().EnableWindow(enabled)
+		visibility := co.SW_SHOW
+		if isCustomMode() {
+			visibility = co.SW_HIDE
+		}
+		btnConfig.Hwnd().ShowWindow(visibility)
+		btnStatus.Hwnd().ShowWindow(visibility)
 		roleText, countText := i18n.T("Idle"), "—"
 		if isCustomMode() {
 			roleText = i18n.T("Custom")
