@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// DefaultShareTTL is the default validity for reusing a key for the same target.
+// DefaultShareTTL is the default validity for reusing the group key.
 const DefaultShareTTL = 24 * time.Hour
 
-// CacheFileName is the legacy single-file cache name (now only read for migration, no longer written).
+// CacheFileName is the legacy single-file cache name (no longer used, kept for reference).
 const CacheFileName = "xfrp-share.cache"
 
 type cacheEntry struct {
@@ -20,21 +20,16 @@ type cacheEntry struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// legacyCacheFile is the legacy single-file multi-target format (only read for migration).
-type legacyCacheFile struct {
-	Entries map[string]cacheEntry `json:"entries"`
-}
-
-// CacheFilePath is the cache path of a target's share key: a single file under the system temp directory
-// (Linux /tmp, Windows %TEMP%) distinguished by "user name-connection name", one file per target
-// (e.g. xfrp-share-alice-stcp_f5982f85.cache).
-// The connection name (STCP proxy name) carries the hash suffix of the local egress IP and the target, so different machines
-// and different targets never collide; the user name further isolates users on the same machine (non-file-name characters
+// GroupCacheFilePath is the cache path of the whole-code share key: a single file under the system
+// temp directory (Linux /tmp, Windows %TEMP%) named by the frp user (e.g. xfrp-share-alice.cache).
+// Every target in one share code shares this one key, so the code stays short; the file is reused
+// while unexpired, and deleting + re-adding a target keeps the key.
+// The user name further isolates users on the same machine (non-file-name characters
 // such as the backslash of Windows domain accounts become underscores). The user name is read from environment variables (USER/USERNAME),
 // falling back to uid when unreadable, so it is never empty.
-// It also cleans up zombie files older than 30 days along the way.
-func CacheFilePath(stcpName string) string {
-	base := "xfrp-share-" + cacheUserTag() + "-" + stcpName + ".cache"
+// It also cleans up zombie files older than 30 days along the way (including stale per-target files from older versions).
+func GroupCacheFilePath() string {
+	base := "xfrp-share-" + cacheUserTag() + ".cache"
 	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "xfrp-share-*.cache")); matches != nil {
 		for _, m := range matches {
 			if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) > 30*24*time.Hour {
@@ -68,21 +63,16 @@ func sanitizeCacheTag(s string) string {
 	}, s)
 }
 
-// LoadOrCreateSecret gets the share key of a target: reuse it while the cache file has not expired (the share code stays the same),
-// otherwise generate a new random key and write it back. ttl<=0 forces a new key.
-// When the legacy single-file multi-target cache (user cache dir, current dir) holds an unexpired key for the target,
-// it is migrated automatically (only when the new file does not exist yet; the old file is kept, it may still hold entries for other targets).
-func LoadOrCreateSecret(path, target string, ttl time.Duration) (secret string, reused bool, err error) {
+// LoadOrCreateGroupSecret gets the share key of the whole code: reuse it while the group cache file
+// has not expired (the share code stays the same), otherwise generate a new random key and write it back.
+// ttl<=0 forces a new key. No migration from older per-target caches: V4 codes need a fresh shared key anyway.
+func LoadOrCreateGroupSecret(ttl time.Duration) (secret string, reused bool, err error) {
+	path := GroupCacheFilePath()
 	if ttl > 0 {
 		if raw, rerr := os.ReadFile(path); rerr == nil {
 			var e cacheEntry
 			if json.Unmarshal(raw, &e) == nil && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
 				return e.Secret, true, nil
-			}
-		}
-		if _, nerr := os.Stat(path); os.IsNotExist(nerr) {
-			if s, ok := migrateLegacy(path, target, ttl); ok {
-				return s, true, nil
 			}
 		}
 	}
@@ -91,30 +81,6 @@ func LoadOrCreateSecret(path, target string, ttl time.Duration) (secret string, 
 		return "", false, werr
 	}
 	return secret, false, nil
-}
-
-// migrateLegacy looks for an unexpired key of the target in the legacy cache; if found it writes it to the new path and returns true.
-func migrateLegacy(path, target string, ttl time.Duration) (string, bool) {
-	paths := []string{CacheFileName}
-	if base, err := os.UserCacheDir(); err == nil && base != "" {
-		paths = append([]string{filepath.Join(base, "xfrp", CacheFileName)}, paths...)
-	}
-	for _, p := range paths {
-		raw, rerr := os.ReadFile(p)
-		if rerr != nil {
-			continue
-		}
-		var lf legacyCacheFile
-		if json.Unmarshal(raw, &lf) != nil || lf.Entries == nil {
-			continue
-		}
-		if e, ok := lf.Entries[target]; ok && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
-			if werr := os.WriteFile(path, []byte(mustMarshal(e)), 0600); werr == nil {
-				return e.Secret, true
-			}
-		}
-	}
-	return "", false
 }
 
 func mustMarshal(v any) string {

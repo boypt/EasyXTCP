@@ -488,12 +488,28 @@ const (
 	ProbeAlive                      // connects and stays: tunnel is usable
 )
 
+// normalizeProbeAddr maps wildcard binds to loopback for liveness dials:
+// frpc listens on all interfaces for 0.0.0.0/::, but dialing the wildcard
+// itself is unreliable, so probe 127.0.0.1 on the same port instead.
+// Display layers keep showing the real configured address.
+func normalizeProbeAddr(addr string) string {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	if strings.TrimSpace(h) == "" || h == "0.0.0.0" || h == "::" {
+		return net.JoinHostPort("127.0.0.1", p)
+	}
+	return addr
+}
+
 // ProbeTunnel really dials addr (e.g. 127.0.0.1:6001): Dial first, then read once connected —
 // an immediate close (EOF/reset) means the tunnel is down, staying up (data or read timeout) means usable.
 func ProbeTunnel(addr string, timeout time.Duration) ProbeResult {
 	if addr == "" {
 		return ProbeUnready
 	}
+	addr = normalizeProbeAddr(addr)
 	c, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
 		return ProbeUnready

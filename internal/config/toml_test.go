@@ -8,19 +8,19 @@ import (
 func TestTomlGeneration(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, Token: "tok", TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	share := FrpcTomlShareMulti(srv, []ShareDest{
+	share := FrpcTomlShareMulti(srv, "alice", []ShareDest{
 		{StcpName: "stcp_x", XtcpName: "xtcp_x", SecretKey: "key123", LocalIP: "127.0.0.1", LocalPort: 3389},
 	}, web)
-	for _, want := range []string{`type = "stcp"`, `type = "xtcp"`, `name = "stcp_x"`, "localPort = 3389", "port = 7400", `auth.token = "tok"`, `log.disablePrintColor = true`, `loginFailExit = false`} {
+	for _, want := range []string{`user = "alice"`, `type = "stcp"`, `type = "xtcp"`, `name = "stcp_x"`, "localPort = 3389", "port = 7400", `auth.token = "tok"`, `log.disablePrintColor = true`, `loginFailExit = false`} {
 		if !strings.Contains(share, want) {
 			t.Fatalf("share toml missing %q:\n%s", want, share)
 		}
 	}
-	vis := FrpcTomlVisitMulti(srv, []VisitEntry{
+	vis := FrpcTomlVisitMulti(srv, "alice", []VisitEntry{
 		{StcpVisitor: "stcp_x_visitor", XtcpVisitor: "xtcp_x_visitor", StcpServer: "stcp_x", XtcpServer: "xtcp_x",
 			SecretKey: "key123", BindAddr: "127.0.0.1", StcpPort: 6000, XtcpAddr: "127.0.0.1", XtcpPort: 6001},
 	}, web)
-	for _, want := range []string{`[[visitors]]`, `serverName = "stcp_x"`, `serverName = "xtcp_x"`, "bindPort = 6000", "bindPort = 6001"} {
+	for _, want := range []string{`user = "alice"`, `[[visitors]]`, `serverName = "stcp_x"`, `serverName = "xtcp_x"`, "bindPort = 6000", "bindPort = 6001"} {
 		if !strings.Contains(vis, want) {
 			t.Fatalf("visitor toml missing %q:\n%s", want, vis)
 		}
@@ -28,7 +28,7 @@ func TestTomlGeneration(t *testing.T) {
 	// transport 透传：server.toml 的 transport.tls.enable 优先，不再重复写默认值
 	srv2 := srv
 	srv2.Extra = []string{`transport.tls.enable = true`, `transport.tls.serverName = "a.com"`}
-	out := FrpcTomlShareMulti(srv2, []ShareDest{
+	out := FrpcTomlShareMulti(srv2, "alice", []ShareDest{
 		{StcpName: "n", XtcpName: "m", SecretKey: "k", LocalIP: "127.0.0.1", LocalPort: 1},
 	}, web)
 	if strings.Count(out, "transport.tls.enable") != 1 || !strings.Contains(out, `transport.tls.serverName = "a.com"`) {
@@ -37,7 +37,7 @@ func TestTomlGeneration(t *testing.T) {
 	// natHoleStunServer 透传
 	srv3 := srv
 	srv3.NatHoleStunServer = "stun.example.com:3478"
-	out3 := FrpcTomlShareMulti(srv3, []ShareDest{
+	out3 := FrpcTomlShareMulti(srv3, "alice", []ShareDest{
 		{StcpName: "a", XtcpName: "b", SecretKey: "k", LocalIP: "127.0.0.1", LocalPort: 1},
 	}, web)
 	if !strings.Contains(out3, `natHoleStunServer = "stun.example.com:3478"`) {
@@ -50,26 +50,30 @@ func TestTomlShareMulti(t *testing.T) {
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
 	dests := []ShareDest{
 		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
-		{StcpName: "stcp_bb", XtcpName: "xtcp_bb", SecretKey: "k2", LocalIP: "127.0.0.1", LocalPort: 22},
+		{StcpName: "stcp_bb", XtcpName: "xtcp_bb", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
 	}
-	out := FrpcTomlShareMulti(srv, dests, web)
+	out := FrpcTomlShareMulti(srv, "alice", dests, web)
 	if strings.Count(out, "[[proxies]]") != 4 {
 		t.Fatalf("two dests should yield 4 proxies:\n%s", out)
 	}
 	for _, want := range []string{`name = "stcp_aa"`, `name = "xtcp_aa"`, "localPort = 3389",
-		`name = "stcp_bb"`, `name = "xtcp_bb"`, "localPort = 22", `secretKey = "k1"`, `secretKey = "k2"`} {
+		`name = "stcp_bb"`, `name = "xtcp_bb"`, "localPort = 22", `secretKey = "k1"`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("multi share toml missing %q:\n%s", want, out)
 		}
+	}
+	// 同一分享码内密钥相同：k2 不应出现
+	if strings.Contains(out, `secretKey = "k2"`) {
+		t.Fatalf("shared key should be identical across dests:\n%s", out)
 	}
 }
 
 func TestTomlShareMultiStcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	out := FrpcTomlShareMulti(srv, []ShareDest{
+	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
 		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
-		{StcpName: "stcp_bb", XtcpName: "", SecretKey: "k2", LocalIP: "127.0.0.1", LocalPort: 22},
+		{StcpName: "stcp_bb", XtcpName: "", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
 	}, web)
 	if strings.Count(out, "[[proxies]]") != 3 {
 		t.Fatalf("xtcp-empty dest should yield single proxy:\n%s", out)
@@ -79,7 +83,7 @@ func TestTomlShareMultiStcpOnly(t *testing.T) {
 func TestTomlVisitMultiStcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7401, User: "admin", Password: "pw"}
-	out := FrpcTomlVisitMulti(srv, []VisitEntry{
+	out := FrpcTomlVisitMulti(srv, "alice", []VisitEntry{
 		{StcpVisitor: "stcp_aa_visitor", StcpServer: "stcp_aa", SecretKey: "k1",
 			BindAddr: "127.0.0.1", StcpPort: 6000},
 	}, web)
@@ -95,14 +99,14 @@ func TestTomlVisitMulti(t *testing.T) {
 		{StcpVisitor: "stcp_aa_visitor", XtcpVisitor: "xtcp_aa_visitor", StcpServer: "stcp_aa", XtcpServer: "xtcp_aa",
 			SecretKey: "k1", BindAddr: "127.0.0.1", StcpPort: 6000, XtcpAddr: "127.0.0.1", XtcpPort: 6001},
 		{StcpVisitor: "stcp_bb_visitor", XtcpVisitor: "xtcp_bb_visitor", StcpServer: "stcp_bb", XtcpServer: "xtcp_bb",
-			SecretKey: "k2", BindAddr: "127.0.0.1", StcpPort: 6002, XtcpAddr: "127.0.0.1", XtcpPort: 6003},
+			SecretKey: "k1", BindAddr: "127.0.0.1", StcpPort: 6002, XtcpAddr: "127.0.0.1", XtcpPort: 6003},
 	}
-	out := FrpcTomlVisitMulti(srv, entries, web)
+	out := FrpcTomlVisitMulti(srv, "alice", entries, web)
 	if strings.Count(out, "[[visitors]]") != 4 {
 		t.Fatalf("two entries should yield 4 visitors:\n%s", out)
 	}
-	for _, want := range []string{`name = "stcp_aa_visitor"`, `name = "xtcp_aa_visitor"`, "bindPort = 6000", "bindPort = 6001",
-		`name = "stcp_bb_visitor"`, `name = "xtcp_bb_visitor"`, "bindPort = 6002", "bindPort = 6003", `secretKey = "k2"`} {
+	for _, want := range []string{`user = "alice"`, `name = "stcp_aa_visitor"`, `name = "xtcp_aa_visitor"`, "bindPort = 6000", "bindPort = 6001",
+		`name = "stcp_bb_visitor"`, `name = "xtcp_bb_visitor"`, "bindPort = 6002", "bindPort = 6003", `secretKey = "k1"`} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("multi visit toml missing %q:\n%s", want, out)
 		}

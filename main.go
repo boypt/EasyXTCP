@@ -82,7 +82,7 @@ func writeUsage(w io.Writer) {
 
 Usage:
   xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
-  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   client side (alias: client)
+  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
   xfrp gui                            open the GUI (Windows) or interactive menu (Linux)
   xfrp help [share|visit|gui]         this text
 
@@ -92,7 +92,7 @@ With no arguments, opens the GUI on Windows and the interactive menu on Linux.`)
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
 	target := fs.String("target", "127.0.0.1:3389", i18n.T("Host target host:port, comma-separated for multiple"))
-	ttlStr := fs.String("ttl", "24h", i18n.T("Share-key reuse TTL per target (e.g. 24h; 0 forces rotation)"))
+	ttlStr := fs.String("ttl", "24h", i18n.T("Share-key reuse TTL (e.g. 24h; 0 forces rotation)"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
 
@@ -112,25 +112,24 @@ func cmdShare(args []string) {
 	// Reuse the key within TTL for the same target: re-sharing yields the same share code, so the client does not need to change codes.
 	// Force rotation: --ttl 0, or delete the cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
 	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
+	user := share.HostUser()
+	// One key for the whole code: reuse it while the group cache has not expired, so re-sharing yields the same code.
+	// Force rotation: --ttl 0, or delete the group cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
+	secret, reused, err := share.LoadOrCreateGroupSecret(ttl)
+	if err != nil {
+		fatal(err)
+	}
 
 	sd := make([]config.ShareDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	targetOf := make(map[string]string, 2*len(dests))
-	allReused := true
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
 		if !p2pOK {
 			xtcpName = ""
 		}
-		secret, reused, err := share.LoadOrCreateSecret(share.CacheFilePath(stcpName), d.String(), ttl)
-		if err != nil {
-			fatal(err)
-		}
-		if !reused {
-			allReused = false
-		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
-		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Key: secret, Target: d.String()})
+		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Target: d.String()})
 		targetOf[stcpName] = d.String()
 		if xtcpName != "" {
 			targetOf[xtcpName] = d.String()
@@ -147,17 +146,17 @@ func cmdShare(args []string) {
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
-	toml := config.FrpcTomlShareMulti(srv, sd, web)
+	toml := config.FrpcTomlShareMulti(srv, user, sd, web)
 	confPath := "frpc-share.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: share.HostUser(), Dests: infos}.Encode()
+	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: user, Key: secret, Dests: infos}.Encode()
 
 	fmt.Println(styleTitle.Render(i18n.T("=== Share config ready ===")))
 	fmt.Println(i18n.T("frpc config:"), confPath)
-	if allReused {
-		fmt.Println(i18n.T("All targets reuse unexpired keys: this code is identical, no client update needed."))
+	if reused {
+		fmt.Println(i18n.T("Group key reused: this code is identical, no client update needed."))
 	} else {
 		fmt.Println(i18n.T("Send this share code to the client (paste once for all targets):"))
 	}
@@ -213,6 +212,7 @@ func cmdVisit(args []string) {
 	code := fs.String("code", "", i18n.T("Share code from the host (required, one code covers all targets)"))
 	bind := fs.String("bind", "127.0.0.1:6000", i18n.T("First connection STCP relay listen host:port, later connections auto +2"))
 	p2pBind := fs.String("p2p-bind", "", i18n.T("First connection XTCP direct listen host:port (default bind port+1, or another free port; later connections auto +2)"))
+	listen := fs.String("listen", "127.0.0.1", i18n.T("Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
 	if *code == "" {
@@ -223,10 +223,11 @@ func cmdVisit(args []string) {
 		fatal(err)
 	}
 	entries := info.Dests
-	bindHost, bindPort := splitHostPort(*bind)
-	p2pHost, p2pPort := bindHost, bindPort+1
-	if *p2pBind != "" {
-		p2pHost, p2pPort = splitHostPort(*p2pBind)
+	explicit := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	bindHost, bindPort, p2pHost, p2pPort, err := resolveVisitListen(*listen, *bind, *p2pBind, explicit["bind"], explicit["p2p-bind"])
+	if err != nil {
+		fatal(err)
 	}
 	// Auto-increment allocation (same idea as the GUI): take the first free
 	// port at or after each cursor, so occupied binds are skipped instead of
@@ -256,7 +257,7 @@ func cmdVisit(args []string) {
 	for i, e := range entries {
 		stcpBind, stcpPort := takeFreePort(bindHost, stcpCursor)
 		stcpVisitor := e.Name + "_visitor"
-		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, SecretKey: e.Key,
+		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, SecretKey: info.Key,
 			BindAddr: bindHost, StcpPort: stcpPort}
 		xBind, xPort := "", 0
 		if e.XName != "" {
@@ -288,7 +289,7 @@ func cmdVisit(args []string) {
 			targetOfVisit[ve.XtcpVisitor] = disp
 		}
 	}
-	toml := config.FrpcTomlVisitMulti(srv, visitEntries, web)
+	toml := config.FrpcTomlVisitMulti(srv, info.User, visitEntries, web)
 	confPath := "frpc-visitor.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
@@ -499,6 +500,62 @@ func splitHostPort(s string) (string, int) {
 		fatal(fmt.Errorf(i18n.T("Invalid port: %s"), p))
 	}
 	return h, port
+}
+
+// parseListenIP validates a listen IP (empty means loopback default).
+func parseListenIP(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "127.0.0.1", nil
+	}
+	if net.ParseIP(s) == nil {
+		return "", fmt.Errorf(i18n.T("Invalid listen address: %s"), s)
+	}
+	return s, nil
+}
+
+// resolveVisitListen merges the global --listen with the per-connection
+// --bind/--p2p-bind hosts: an explicitly passed --bind/--p2p-bind host wins,
+// otherwise the global listen IP applies (XTCP falls back to the STCP host).
+func resolveVisitListen(listen, bind, p2pBind string, bindExplicit, p2pExplicit bool) (bindHost string, bindPort int, p2pHost string, p2pPort int, err error) {
+	listenIP, err := parseListenIP(listen)
+	if err != nil {
+		return "", 0, "", 0, err
+	}
+	bh, bp, err := parseHostPort(bind)
+	if err != nil {
+		return "", 0, "", 0, err
+	}
+	if !bindExplicit {
+		bh = listenIP
+	}
+	p2pH, p2pP := bh, bp+1
+	if p2pBind != "" {
+		h, p, err := parseHostPort(p2pBind)
+		if err != nil {
+			return "", 0, "", 0, err
+		}
+		p2pH, p2pP = h, p
+		if !p2pExplicit {
+			p2pH = bh
+		}
+	} else if !p2pExplicit {
+		p2pH = bh
+	}
+	return bh, bp, p2pH, p2pP, nil
+}
+
+// parseHostPort parses host:port without exiting (for resolveVisitListen).
+func parseHostPort(s string) (string, int, error) {
+	h, p, err := net.SplitHostPort(strings.TrimSpace(s))
+	if err != nil {
+		return "", 0, fmt.Errorf(i18n.T("Address format: host:port, e.g. 127.0.0.1:3389 (%v)"), err)
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil || port < 1 || port > 65535 || strings.TrimSpace(h) == "" {
+		return "", 0, fmt.Errorf(i18n.T("Invalid port: %s"), p)
+	}
+	return strings.TrimSpace(h), port, nil
 }
 
 // userShow is the user display: show — when an old share code has no user field.

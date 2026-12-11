@@ -84,6 +84,7 @@ func runShareForm() {
 
 func runVisitForm() {
 	var code string
+	listen := "127.0.0.1"
 	bind := "127.0.0.1:6000"
 	p2p := ""
 	var debug bool
@@ -96,6 +97,11 @@ func runVisitForm() {
 				_, err := share.Decode(s)
 				return err
 			}),
+		huh.NewInput().
+			Title(i18n.T("Listen address")).
+			Description(i18n.T("Default 127.0.0.1, 0.0.0.0 for all interfaces")).
+			Value(&listen).
+			Validate(validateListenIP),
 		huh.NewInput().
 			Title(i18n.T("First connection STCP relay listen")).
 			Description(i18n.T("Later connections auto +2")).
@@ -118,11 +124,39 @@ func runVisitForm() {
 		}
 		fatal(err)
 	}
-	args := []string{"--code", code, "--bind", bind}
+	bind, p2p = applyListenDefault(listen, bind, p2p)
+	args := []string{"--code", code, "--listen", listen, "--bind", bind}
 	if strings.TrimSpace(p2p) != "" {
 		args = append(args, "--p2p-bind", p2p)
 	}
 	cmdVisit(append(args, debugArgs(debug)...))
+}
+
+// validateListenIP accepts a listen IP (0.0.0.0 opens all interfaces).
+func validateListenIP(s string) error {
+	if net.ParseIP(strings.TrimSpace(s)) == nil {
+		return errors.New(i18n.T("Invalid listen address"))
+	}
+	return nil
+}
+
+// applyListenDefault fills a default 127.0.0.1 host in bind/p2p with the
+// global listen IP, so an untouched host follows --listen while an explicitly
+// typed host keeps working as a per-connection override.
+func applyListenDefault(listen, bind, p2p string) (string, string) {
+	listen = strings.TrimSpace(listen)
+	if listen == "" || net.ParseIP(listen) == nil {
+		return bind, p2p
+	}
+	if h, p, err := net.SplitHostPort(strings.TrimSpace(bind)); err == nil && h == "127.0.0.1" {
+		bind = net.JoinHostPort(listen, p)
+	}
+	if strings.TrimSpace(p2p) != "" {
+		if h, p, err := net.SplitHostPort(strings.TrimSpace(p2p)); err == nil && h == "127.0.0.1" {
+			p2p = net.JoinHostPort(listen, p)
+		}
+	}
+	return bind, p2p
 }
 
 // validateHostPort validates a single host:port.
@@ -162,12 +196,21 @@ func runGuiPlain() {
 		cmdShare(append([]string{"--target", target}, askDebug(r)...))
 	case "2":
 		code := prompt(r, i18n.T("Paste share code: "))
+		listen := prompt(r, i18n.T("Local listen address (default 127.0.0.1, 0.0.0.0 for all): "))
+		if listen == "" {
+			listen = "127.0.0.1"
+		}
+		if net.ParseIP(strings.TrimSpace(listen)) == nil {
+			fmt.Println(i18n.T("Invalid listen address"))
+			return
+		}
 		bind := prompt(r, i18n.T("Local STCP listen (default 127.0.0.1:6000): "))
 		if bind == "" {
 			bind = "127.0.0.1:6000"
 		}
 		p2p := prompt(r, i18n.T("Local XTCP/P2P listen (default auto: previous port+1, Enter for auto): "))
-		args := []string{"--code", code, "--bind", bind}
+		bind, p2p = applyListenDefault(listen, bind, p2p)
+		args := []string{"--code", code, "--listen", listen, "--bind", bind}
 		if p2p != "" {
 			args = append(args, "--p2p-bind", p2p)
 		}

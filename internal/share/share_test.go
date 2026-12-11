@@ -8,16 +8,16 @@ import (
 )
 
 func TestEncodeDecodeRoundtrip(t *testing.T) {
-	in := ShareInfo{Addr: "frps.example.com", Port: 7000, User: "alice", Dests: []ShareDestInfo{
-		{Name: "stcp_aaaa1111", XName: "xtcp_aaaa1111", Key: RandomSecret(), Target: "127.0.0.1:3389"},
-		{Name: "stcp_bbbb2222", XName: "xtcp_bbbb2222", Key: RandomSecret(), Target: "192.168.1.10:22"},
+	in := ShareInfo{Addr: "frps.example.com", Port: 7000, User: "alice", Key: RandomSecret(), Dests: []ShareDestInfo{
+		{Name: "stcp_aaaa1111", XName: "xtcp_aaaa1111", Target: "127.0.0.1:3389"},
+		{Name: "stcp_bbbb2222", XName: "xtcp_bbbb2222", Target: "192.168.1.10:22"},
 	}}
 	code := in.Encode()
 	out, err := Decode(code)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.V, out.V = 3, 3
+	in.V, out.V = 4, 4
 	if !reflect.DeepEqual(out, in) {
 		t.Fatalf("roundtrip mismatch: %+v vs %+v", out, in)
 	}
@@ -27,8 +27,8 @@ func TestEncodeDecodeRoundtrip(t *testing.T) {
 }
 
 func TestDecodeToleratesMissingDisplayFields(t *testing.T) {
-	// 旧码没有 target/user：照常可用，展示回退代理名。
-	oldJSON := `{"v":3,"addr":"frps.example.com","port":7000,"dests":[{"name":"stcp_x","xname":"xtcp_x","key":"k"}]}`
+	// target 缺失时展示回退代理名。
+	oldJSON := `{"v":4,"addr":"frps.example.com","port":7000,"user":"alice","key":"k","dests":[{"name":"stcp_x","xname":"xtcp_x"}]}`
 	code := "xfrp1." + base64.RawURLEncoding.EncodeToString([]byte(oldJSON))
 	out, err := Decode(code)
 	if err != nil {
@@ -37,8 +37,8 @@ func TestDecodeToleratesMissingDisplayFields(t *testing.T) {
 	if out.Dests[0].Display() != "stcp_x" {
 		t.Fatalf("Display should fall back to name: %q", out.Dests[0].Display())
 	}
-	if out.User != "" {
-		t.Fatalf("missing user should decode as empty: %q", out.User)
+	if out.User != "alice" || out.Key != "k" {
+		t.Fatalf("user/key should decode: %+v", out)
 	}
 }
 
@@ -46,6 +46,17 @@ func TestDecodeRejectsGarbage(t *testing.T) {
 	for _, bad := range []string{"", "xxx", "xfrp1.!!!!", "xfrp1.e30="} {
 		if _, err := Decode(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
+		}
+	}
+	// 缺 user/key 的旧结构不再接受
+	for _, oldJSON := range []string{
+		`{"v":4,"addr":"frps.example.com","port":7000,"dests":[{"name":"stcp_x","xname":"xtcp_x","key":"k"}]}`,
+		`{"v":3,"addr":"frps.example.com","port":7000,"user":"alice","dests":[{"name":"stcp_x","xname":"xtcp_x","key":"k"}]}`,
+		`{"v":4,"addr":"frps.example.com","port":7000,"user":"alice","dests":[{"name":"stcp_x"}]}`,
+	} {
+		code := "xfrp1." + base64.RawURLEncoding.EncodeToString([]byte(oldJSON))
+		if _, err := Decode(code); err == nil {
+			t.Fatalf("legacy code should be rejected: %s", oldJSON)
 		}
 	}
 	// 旧版单目标结构不再接受

@@ -20,6 +20,41 @@ func TestSummarizeStatusEnglish(t *testing.T) {
 	}
 }
 
+func TestResolveVisitListen(t *testing.T) {
+	// Global --listen applies when --bind/--p2p-bind are untouched.
+	bh, bp, ph, pp, err := resolveVisitListen("0.0.0.0", "127.0.0.1:6000", "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bh != "0.0.0.0" || bp != 6000 || ph != "0.0.0.0" || pp != 6001 {
+		t.Fatalf("listen should apply globally: %s:%d / %s:%d", bh, bp, ph, pp)
+	}
+	// Explicit --bind host wins over --listen.
+	bh, _, ph, _, err = resolveVisitListen("0.0.0.0", "192.168.1.5:7000", "", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bh != "192.168.1.5" || ph != "192.168.1.5" {
+		t.Fatalf("explicit bind should win: %s / %s", bh, ph)
+	}
+	// Explicit --p2p-bind host wins for XTCP only.
+	_, _, ph, pp, err = resolveVisitListen("0.0.0.0", "127.0.0.1:6000", "192.168.1.5:6001", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ph != "192.168.1.5" || pp != 6001 {
+		t.Fatalf("explicit p2p-bind should win: %s:%d", ph, pp)
+	}
+	// Bad listen IP fails.
+	if _, _, _, _, err := resolveVisitListen("nope", "127.0.0.1:6000", "", false, false); err == nil {
+		t.Fatal("expected error for bad listen IP")
+	}
+	// Bad bind port fails.
+	if _, _, _, _, err := resolveVisitListen("127.0.0.1", "127.0.0.1:0", "", true, false); err == nil {
+		t.Fatal("expected error for bad bind port")
+	}
+}
+
 func TestParseTargetList(t *testing.T) {
 	got, err := parseTargetList("127.0.0.1:3389, 192.168.1.10:22")
 	if err != nil {

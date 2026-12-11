@@ -13,11 +13,16 @@ type WebUI struct {
 	Password string
 }
 
-// writeCommon writes the shared top section of the frpc config: server + auth + transport passthrough + webServer.
-func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
+// writeCommon writes the shared top section of the frpc config: server + auth + frp user + transport passthrough + webServer.
+// user is the frp user (same value on host and visitor): frps tells groups apart by the `user.proxy`
+// prefix, and same-user visits work by default (no allowUsers/serverUser needed).
+func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
 	// The long-running process copes with server disconnects/restarts: a login failure only retries, never exits (closing the GUI window / CLI Ctrl+C still kills the process as usual).
 	b.WriteString("loginFailExit = false\n")
+	if user != "" {
+		b.WriteString(fmt.Sprintf("user = %q\n", user))
+	}
 	// Disable frpc log color codes: the Windows GUI log window is a plain-text Edit, so ANSI escape sequences shown directly would be garbled.
 	b.WriteString("log.disablePrintColor = true\n")
 	if s.Token != "" {
@@ -41,19 +46,20 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI) {
 		"127.0.0.1", w.Port, w.User, w.Password))
 }
 
-// ShareDest is one target on the controlled side: one STCP+XTCP pair sharing a secret key and a local target.
+// ShareDest is one target on the controlled side: one STCP+XTCP pair sharing the code-wide secret key and a local target.
 type ShareDest struct {
 	StcpName  string
 	XtcpName  string // may be empty: only create STCP when NAT is not suitable for hole punching
-	SecretKey string
+	SecretKey string // code-wide shared key (same value for every dest in one share code)
 	LocalIP   string
 	LocalPort int
 }
 
 // FrpcTomlShareMulti generates the multi-target config for the controlled side: one STCP+XTCP pair per target, sharing one frpc process.
-func FrpcTomlShareMulti(s ServerConf, dests []ShareDest, w WebUI) string {
+// user is the frp user (ShareInfo.User), identical on the visitor side.
+func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) string {
 	var b strings.Builder
-	writeCommon(&b, s, w)
+	writeCommon(&b, s, w, user)
 	for _, d := range dests {
 		b.WriteString("\n[[proxies]]\n")
 		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nlocalIP = %q\nlocalPort = %d\n",
@@ -73,7 +79,7 @@ type VisitEntry struct {
 	XtcpVisitor string
 	StcpServer  string
 	XtcpServer  string
-	SecretKey   string
+	SecretKey   string // code-wide shared key (same value for every entry from one share code)
 	BindAddr    string
 	StcpPort    int
 	XtcpAddr    string
@@ -81,9 +87,10 @@ type VisitEntry struct {
 }
 
 // FrpcTomlVisitMulti generates the multi-connection config for the controlling side: one visitor pair per share code, sharing one frpc process.
-func FrpcTomlVisitMulti(s ServerConf, entries []VisitEntry, w WebUI) string {
+// user is the frp user (ShareInfo.User), identical to the host side that issued the code.
+func FrpcTomlVisitMulti(s ServerConf, user string, entries []VisitEntry, w WebUI) string {
 	var b strings.Builder
-	writeCommon(&b, s, w)
+	writeCommon(&b, s, w, user)
 	for _, e := range entries {
 		b.WriteString("\n[[visitors]]\n")
 		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",

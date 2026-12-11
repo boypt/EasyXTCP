@@ -4,10 +4,11 @@ A Go frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with othe
 the host shares targets with one click, the client connects by pasting one share code.
 Works with your own frps server (`server.toml`).
 
-- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names hash the local egress IP and target, so reruns on the same machine/target reuse names; keys are cached per target, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
+- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names hash the local egress IP and target, so reruns on the same machine/target reuse names; one key is shared by the whole code, cached per user, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
 - **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc-visitor.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:
-  success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; mixing codes from different servers is not allowed (same frps required).
-- Share codes are V3, one code for multiple targets; **old single-target codes are not supported** (expired — resend with the new version).
+  success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; mixing codes from different servers or users is not allowed (same frps and same user required).
+- Both sides write the same frp `user` (from the host's login name) into the generated configs, so frps tells groups apart by the `user.proxy` prefix and same-user visits work by default.
+- Share codes pack multiple targets into one code: one frp user plus one secretKey shared by all targets.
 - Before starting, the host runs `frpc nathole discover` to detect local NAT: EasyNAT/public IP uses dual-protocol;
   HardNAT has a low punching success rate, so only STCP is built (that target has no XTCP in the share code, and the client automatically uses relay only).
   Detection failures (e.g. unreachable STUN) fail open and still try dual-protocol.
@@ -24,7 +25,7 @@ Works with your own frps server (`server.toml`).
 - **Windows**: native GUI (windigo), double-click to run. Tabs separate "Host"/"Client" (UI follows the system language: Chinese on Chinese systems, English otherwise, see below).
   The host tab supports multiple targets (list shows target×protocol rows, all targets share one share code);
   "Start" uses one shared frpc process; adding/removing/editing while running hot-reloads automatically (existing tunnels keep running, no re-login); Stop kills the process.
-  The client tab supports multiple connections (codes must come from the same server), each with its own local port pair;
+  The client tab supports multiple connections (codes must come from the same server and user), each with its own local port pair;
   "Start" uses one shared frpc process and auto-probes P2P vs relay per connection after launch; hot-reload also applies while running.
   Closing the window (X) stops forwarding and exits.
 - **Linux**: CLI/interactive menu (charmbracelet/huh form: pick mode → fill in → confirm; falls back to line reading without a TTY, pipe/script friendly).
@@ -52,10 +53,10 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # Host (comma-separated targets share one code; `host` is an alias of `share`)
 ./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
 
-# Re-sharing the same target within 24h reuses the key, so the code is unchanged (clients keep working);
-# keys are cached per target in the system temp dir (Linux /tmp, Windows %TEMP%), filenames carry the user name and connection hash
-# (e.g. xfrp-share-alice-stcp_f5982f85.cache, 0600); --ttl 0 forces rotation, or just delete the matching file
-# (legacy single-file caches auto-migrate; a reboot that clears the temp dir rotates keys)
+# Re-sharing within 24h reuses the group key, so the code is unchanged (clients keep working);
+# the key is cached per user in the system temp dir (Linux /tmp, Windows %TEMP%), filenames carry the user name
+# (e.g. xfrp-share-alice.cache, 0600); --ttl 0 forces rotation, or just delete the matching file
+# (a reboot that clears the temp dir rotates keys)
 ./xfrp share --target 127.0.0.1:3389 --ttl 0
 
 # The CLI only shows distilled status (name: state) by default; frpc raw logs are hidden;
@@ -69,6 +70,11 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 # Client (--p2p-bind optional; defaults to bind port+1, or another free port if taken; `client` is an alias of `visit`)
 ./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
+
+# Client listen address: --listen sets the global local listen IP (default 127.0.0.1, loopback only);
+# 0.0.0.0 opens all interfaces (LAN reachable, mind the exposure).
+# A host inside --bind/--p2p-bind overrides --listen for that protocol.
+./xfrp visit --code xfrp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
 
 # Interactive (Linux, no arguments)
 ./xfrp

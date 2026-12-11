@@ -50,7 +50,10 @@ make test vet        # unit tests / static checks
 9. Dual-protocol: each host target gets one STCP+XTCP group (suffix = first 8 hex of sha256(local egress IP|target), same key; reruns on the same machine/target reuse names; XTCP = P2P-first, STCP relay fallback),
    the host runs `frpc nathole discover` before starting (`internal/frpc/nathole.go`): EasyNAT/public → dual-protocol,
    HardNAT → STCP only (empty XName, client auto-degrades), detection failure fails open to dual-protocol.
-   Share code V3 supports multiple targets (`Dests` list); client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); old share codes unsupported; XTCP STUN
+   Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes the same
+   top-level `user` on host and visitor (no per-proxy user field exists in frp; no `serverUser`/`allowUsers` needed —
+   verified live: same-user visits work by default, frps tells groups apart by the `user.proxy` prefix, same proxy names
+   from different users coexist). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
@@ -69,7 +72,7 @@ make test vet        # unit tests / static checks
     but not adopted: misplaced fields are silently dropped (still 200), and the file dual-source is mutually exclusive (same name: store wins,
     mixing gets shadowed); reload already covers "hot update without dropping tunnels", switching gains nothing.
     Session snapshot (server/NAT conclusions/web credentials) is frozen at startup; `server.toml` edits while running only affect the next launch;
-    client hot-add is limited to same-origin share codes. Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
+    client hot-add is limited to same-origin AND same-user share codes (one frpc process carries one top-level frp user). Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
     After registering `WmClose` you must call `DestroyWindow()` explicitly, otherwise windigo no longer routes `DefWindowProc`
     and clicking X does nothing (learned the hard way); background probe goroutines check the `closed` atomic flag before touching UI;
     tab page controls use `tabs.Item(i).Child()` as parent; ListView uses
@@ -101,12 +104,12 @@ make test vet        # unit tests / static checks
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, q to quit.
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
-18. Share key reuse: `internal/share/sharecache.go` caches random keys per target
-    (`CacheFilePath(stcpName)`: one file per target in the system temp dir,
-    filename `xfrp-share-<user>-<conn>.cache`, 0600; the connection name carries a hash suffix to separate machines/targets,
-    user name (env, falling back to uid) isolates users on shared machines; legacy single-file format auto-migrates;
-    a temp-dir wipe on reboot rotates keys),
-    TTL (default 24h, CLI `--ttl` tunable, 0 forces rotation) reuses the same share code while unexpired; GUI follows the same rule (deleting + re-adding a target keeps the key).
+18. Share key reuse: `internal/share/sharecache.go` caches one group-wide random key per frp user
+    (`GroupCacheFilePath()`: a single file `xfrp-share-<user>.cache` in the system temp dir, 0600;
+    user name (env, falling back to uid) isolates users on shared machines and doubles as the frp user;
+    stale files older than 30 days are cleaned on the way),
+    TTL (default 24h, CLI `--ttl` tunable, 0 forces rotation) reuses the same share code while unexpired;
+    GUI follows the same rule (deleting + re-adding a target keeps the key; the whole code shares it).
     Keys are always randomly generated, never time-derived (predictable = unsafe).
 19. The Windows GUI needs manifest 6.0 (`xfrp.manifest` + `app_windows_amd64.syso` committed):
     without it everything renders in comctl32 v5 classic style with inconsistent fonts; v6 unifies on Visual Styles.
@@ -130,3 +133,7 @@ make test vet        # unit tests / static checks
     The correct fix is `staticBg` returning an **opaque** brush matching the parent (main window/popup `COLOR_BTNFACE`),
     no white blocks and no smearing. Tab child containers are created internally by windigo (class brush unchangeable, plain white by default);
     to keep the classic all-gray look use `grayPage` (erase-message brush gray + labels switch brushes too).
+23. Docs describe the present only: README.md, README.zh-CN.md and this file state what the current design
+    is (share code fields, toml layout, cache behavior) and never recount superseded designs —
+    no version numbers (V3/V4), no "old code / new code", no migration or compatibility notes.
+    When the design changes, rewrite the affected passages in place instead of appending history.

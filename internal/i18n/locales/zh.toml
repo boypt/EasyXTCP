@@ -94,8 +94,8 @@ other = "地址格式应为 host:port，如 127.0.0.1:3389（%v）"
 ["All share codes must come from the same frps server"]
 other = "多个分享码须来自同一台 frps 服务器"
 
-["All targets reuse unexpired keys: this code is identical, no client update needed."]
-other = "全部目标均沿用未过期密钥：下面这段分享码与之前一致，控制端无需更换。"
+["Group key reused: this code is identical, no client update needed."]
+other = "组密钥沿用：下面这段分享码与之前一致，控制端无需更换。"
 
 ["Auth failed"]
 other = "鉴权失败"
@@ -349,6 +349,9 @@ other = "指向服务器：%s:%d\n"
 ["Share code"]
 other = "分享码"
 
+["Share codes from different users cannot be mixed in one session. Stop it first."]
+other = "不同用户的分享码不能混在同一个会话中使用，请先停止当前转发。"
+
 ["Share code "]
 other = "分享码中的 "
 
@@ -367,8 +370,8 @@ other = "分享码第 %d 个目标字段缺失"
 ["Share code: "]
 other = "分享码："
 
-["Share-key reuse TTL per target (e.g. 24h; 0 forces rotation)"]
-other = "同目标分享密钥复用有效期（如 24h；0 强制换新）"
+["Share-key reuse TTL (e.g. 24h; 0 forces rotation)"]
+other = "分享密钥复用有效期（如 24h；0 强制换新）"
 
 ["Show"]
 other = "显示"
@@ -646,5 +649,29 @@ other = "删除全部"
 ["Link Info"]
 other = "链接信息"
 
-["xfrp - share local service ports over STCP/XTCP tunnels.\n\nUsage:\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   client side (alias: client)\n  xfrp gui                            open the GUI (Windows) or interactive menu (Linux)\n  xfrp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and the interactive menu on Linux."]
-other = "xfrp —— 通过 STCP/XTCP 隧道分享本地服务端口。\n\n用法：\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   受控端（别名：host）\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--debug]   控制端（别名：client）\n  xfrp gui                            打开图形界面（Windows）或交互菜单（Linux）\n  xfrp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面在 Linux 进入交互菜单。"
+["xfrp - share local service ports over STCP/XTCP tunnels.\n\nUsage:\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  xfrp gui                            open the GUI (Windows) or interactive menu (Linux)\n  xfrp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and the interactive menu on Linux."]
+other = "xfrp —— 通过 STCP/XTCP 隧道分享本地服务端口。\n\n用法：\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   受控端（别名：host）\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   控制端（别名：client）\n  xfrp gui                            打开图形界面（Windows）或交互菜单（Linux）\n  xfrp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面在 Linux 进入交互菜单。"
+
+["Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"]
+other = "本地监听 IP（全局；--bind/--p2p-bind 中的 host 会覆盖它，0.0.0.0 为全地址）"
+
+["Listen IP"]
+other = "监听地址"
+
+["Listen address"]
+other = "监听地址"
+
+["Listen address must be a valid IP (127.0.0.1 or 0.0.0.0)"]
+other = "监听地址须为有效 IP（如 127.0.0.1 或 0.0.0.0）"
+
+["Default 127.0.0.1, 0.0.0.0 for all interfaces"]
+other = "默认 127.0.0.1，0.0.0.0 为全地址"
+
+["Local listen address (default 127.0.0.1, 0.0.0.0 for all): "]
+other = "本地监听地址（默认 127.0.0.1，0.0.0.0 全地址）: "
+
+["Invalid listen address"]
+other = "监听地址无效"
+
+["Invalid listen address: %s"]
+other = "监听地址无效: %s"

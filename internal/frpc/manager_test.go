@@ -430,3 +430,18 @@ func TestWaitLoginTimeout(t *testing.T) {
 		t.Fatal("已登录时 WaitLogin 应立即返回 true")
 	}
 }
+
+func TestNormalizeProbeAddr(t *testing.T) {
+	if got := normalizeProbeAddr("0.0.0.0:6001"); got != "127.0.0.1:6001" {
+		t.Fatalf("wildcard should map to loopback: %q", got)
+	}
+	if got := normalizeProbeAddr("[::]:6001"); got != "127.0.0.1:6001" {
+		t.Fatalf("ipv6 wildcard should map to loopback: %q", got)
+	}
+	if got := normalizeProbeAddr("192.168.1.5:6000"); got != "192.168.1.5:6000" {
+		t.Fatalf("unicast must stay: %q", got)
+	}
+	if got := normalizeProbeAddr("not-an-addr"); got != "not-an-addr" {
+		t.Fatalf("unparsable must pass through: %q", got)
+	}
+}
