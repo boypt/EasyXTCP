@@ -245,6 +245,63 @@ func TestPairStatesReportsLoggedErrorsWithTargetNames(t *testing.T) {
 	}
 }
 
+func TestPairStatesReportsHolePunchSuccess(t *testing.T) {
+	// frpc 自己的打洞成功行（含点和冒号的目标名）应该点亮 XTCP 行，而不是永远停在"已配置"。
+	m := testManagerWithWeb(t, []VisitorPair{
+		{Name: "stcp_172.16.192.160:22_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_172.16.192.160:22_visitor", XtcpBind: "127.0.0.1:6001"},
+	}, "stcp_172.16.192.160:22_visitor", "xtcp_172.16.192.160:22_visitor")
+	m.pump(strings.NewReader("2026-12-11 [I] [visitor/xtcp.go:312] [abc] [xtcp_172.16.192.160:22_visitor] establishing nat hole connection successful, sid [179696684869f1e91c94e3187], remoteAddr [172.16.192.224:60390]\n"))
+	states := m.PairStates()
+	if len(states) != 1 {
+		t.Fatalf("expected 1 state: %+v", states)
+	}
+	if !states[0].XtcpLive {
+		t.Fatalf("xtcp should be live after hole-punch success: %+v", states[0])
+	}
+	if got := states[0].XtcpRowText(); got != "● P2P 已连通" {
+		t.Fatalf("xtcp row = %q, want ● P2P 已连通", got)
+	}
+	// 报错优先：隧道挂了必须盖掉成功态。
+	m.pump(strings.NewReader("2026-12-11 [W] [xtcp_172.16.192.160:22_visitor] open tunnel timeout\n"))
+	states = m.PairStates()
+	if got := states[0].XtcpRowText(); got != "× 连接超时" {
+		t.Fatalf("error should win over success: %q", got)
+	}
+	// 新成功盖掉旧报错：恢复必须立刻反映，不用等 3 分钟过期（措辞按词根匹配，successful/successfully 都算）。
+	m.pump(strings.NewReader("2026-12-11 [I] [xtcp_172.16.192.160:22_visitor] hole punching successfully established\n"))
+	states = m.PairStates()
+	if !states[0].XtcpLive || states[0].XtcpErr != "" {
+		t.Fatalf("fresh success should clear the old error: %+v", states[0])
+	}
+	if got := states[0].XtcpRowText(); got != "● P2P 已连通" {
+		t.Fatalf("xtcp row = %q, want ● P2P 已连通", got)
+	}
+	// unsuccessful 是失败不是成功：只能记错不能点亮。
+	m.pump(strings.NewReader("2026-12-11 [W] [xtcp_172.16.192.160:22_visitor] hole punching unsuccessful\n"))
+	states = m.PairStates()
+	if states[0].XtcpLive || states[0].XtcpErr == "" {
+		t.Fatalf("unsuccessful must record an error, not success: %+v", states[0])
+	}
+	// 重启/热加载清掉日志态：成功态不该跨进程残留。
+	m.clearVisitorState()
+	if states := m.PairStates(); states[0].XtcpLive {
+		t.Fatalf("clear should drop success: %+v", states[0])
+	}
+	// 裸 reset 行（无 error/timeout 等词）也要能抓到：如 connection reset by peer。
+	m.pump(strings.NewReader("2026-12-11 [W] [xtcp_172.16.192.160:22_visitor] connection reset by peer\n"))
+	if states := m.PairStates(); states[0].XtcpErr != "隧道异常" {
+		t.Fatalf("bare reset should record tunnel error: %+v", states[0])
+	}
+	// 尝试/进度行刻意忽略（transfer 里没有关键字）：只看结果，不看过程，避免闪烁。
+	m2 := testManagerWithWeb(t, []VisitorPair{
+		{Name: "stcp_1_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_1_visitor", XtcpBind: "127.0.0.1:6001"},
+	}, "stcp_1_visitor", "xtcp_1_visitor")
+	m2.pump(strings.NewReader("2026-12-11 [I] [abc] [xtcp_1_visitor] try to transfer connection to visitor: 1.2.3.4:5678\n2026-12-11 [I] [abc] [xtcp_1_visitor] makeNatHole start\n"))
+	if states := m2.PairStates(); states[0].XtcpErr != "" || states[0].XtcpLive {
+		t.Fatalf("attempt/progress lines must not change state: %+v", states[0])
+	}
+}
+
 func TestShortVisitorErr(t *testing.T) {
 	for raw, want := range map[string]string{
 		`[s_visitor] dialRawVisitorConn error: custom listener for [s] doesn't exist`: "对端不存在",

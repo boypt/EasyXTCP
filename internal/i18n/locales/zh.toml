@@ -433,6 +433,9 @@ other = "XTCP visitor %q 未就绪"
 ["XTCP/P2P %q configured, local %s"]
 other = "XTCP/P2P %q 已配置，本地 %s"
 
+["XTCP/P2P %q connected, local %s"]
+other = "XTCP/P2P %q 已连通，本地 %s"
+
 ["[Probe] "]
 other = "[探测] "
 
@@ -540,6 +543,9 @@ other = "○ 等待中"
 
 ["● Configured"]
 other = "● 已配置"
+
+["● P2P connected"]
+other = "● P2P 已连通"
 
 ["● Running"]
 other = "● 运行中"

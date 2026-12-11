@@ -55,8 +55,11 @@ type Manager struct {
 	loggedIn   atomic.Bool
 	// visitorErr holds errors caught in the frpc log for a specific visitor (key is the visitor name),
 	// for table display; pump writes, the queries read, expires after 3 minutes.
-	visitorErrMu sync.Mutex
+	// visitorOk holds hole-punching successes from the frpc log; a later error clears them,
+	// so the row always reflects the newest thing frpc said.
+	visitorLogMu sync.Mutex
 	visitorErr   map[string]visitorErrEntry
+	visitorOk    map[string]time.Time
 }
 
 // visitorErrEntry is one visitor error and the time it was caught.
@@ -145,7 +148,7 @@ func (m *Manager) Start() error {
 		return err
 	}
 	m.running.Store(true)
-	m.clearVisitorErr() // new process, old errors are void
+	m.clearVisitorState() // new process, old state is void
 	go m.pump(stdout)
 	go m.pump(stderr)
 	go func() {
@@ -167,7 +170,7 @@ func (m *Manager) pump(r io.Reader) {
 			strings.Contains(line, "login to server failed") {
 			m.loggedIn.Store(false)
 		}
-		m.recordVisitorErr(line)
+		m.recordVisitorState(line)
 		if !m.ShowAPILog && isSelfPollNoise(line) {
 			continue
 		}
@@ -183,39 +186,76 @@ var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-:]+_visitor)\]`)
 
 // visitorErrKeywords are error keywords (matched lowercase): only a hit is recorded as a tunnel error,
 // ordinary informational lines (including start visitor success) are unaffected.
-var visitorErrKeywords = []string{"doesn't exist", "not exist", "timeout", "error", "failed", "failure", "refused"}
+// Coverage against frp's client log templates (fatedier/frp client/visitor/*, client/proxy/*):
+//   - dial/start errors: dialRawVisitorConn/wrapVisitorConn/newVisitorConn/open tunnel/get tunnel connection/
+//     transfer connection/init tunnel session/new visitor/start errors, open tunnel timeout,
+//     custom listener doesn't exist, auth/secret/unauthorized, connection refused/reset —
+//     every one of these templates literally contains "error", "timeout", "failed", "auth" or "refused"/"reset".
+//   - hole-punching failures: make hole error, nathole precheck/prepare/exchange info error — all contain "error".
+//   Deliberately NOT matched: progress/attempt lines (makeNatHole/nathole prepare/exchange start,
+//   try to start/transfer) and normal closes ("join connections closed") — transient or non-error,
+//   mapping them would only add flicker and false red.
+var visitorErrKeywords = []string{"doesn't exist", "not exist", "timeout", "error", "failed", "failure", "refused", "reset"}
 
-// recordVisitorErr extracts errors for a specific visitor from the frpc log (for table display of tunnel problems).
-// Called on the pump thread; success lines contain no keyword and are skipped naturally.
-func (m *Manager) recordVisitorErr(line string) {
+// Success is frpc's own hole-punching report, matched by the single word "successful"
+// (covers "successful," and "successfully": wording varies by frpc version).
+// Unlike errors it has no expiry of its own: once recorded it stays until an error supersedes it
+// or a restart clears it, because frpc only logs establishment once while a quiet-but-alive
+// tunnel logs nothing at all.
+// "unsuccessful" is explicitly excluded (it is a failure, handled as an error below).
+
+// recordVisitorState extracts per-visitor tunnel state from the frpc log (for table display).
+// Latest event wins and the two states are mutually exclusive: an error shadows success while
+// unexpired, a fresh success clears a previously recorded error, and a fresh error clears a
+// previously recorded success — the row always reflects the newest thing frpc said.
+// Called on the pump thread.
+func (m *Manager) recordVisitorState(line string) {
 	name := visitorErrNameRe.FindStringSubmatch(line)
 	if len(name) < 2 {
 		return
 	}
+	m.visitorLogMu.Lock()
+	defer m.visitorLogMu.Unlock()
+	recordErr := func() {
+		if m.visitorErr == nil {
+			m.visitorErr = map[string]visitorErrEntry{}
+		}
+		// Also drop expired entries so the map does not grow.
+		for k, e := range m.visitorErr {
+			if time.Since(e.at) > visitorErrTTL {
+				delete(m.visitorErr, k)
+			}
+		}
+		m.visitorErr[name[1]] = visitorErrEntry{msg: line, at: time.Now()}
+		delete(m.visitorOk, name[1]) // superseded: the tunnel is down now, not connected
+	}
 	low := strings.ToLower(line)
 	for _, kw := range visitorErrKeywords {
 		if strings.Contains(low, kw) {
-			m.visitorErrMu.Lock()
-			if m.visitorErr == nil {
-				m.visitorErr = map[string]visitorErrEntry{}
-			}
-			// Also drop expired entries so the map does not grow.
-			for k, e := range m.visitorErr {
-				if time.Since(e.at) > visitorErrTTL {
-					delete(m.visitorErr, k)
-				}
-			}
-			m.visitorErr[name[1]] = visitorErrEntry{msg: line, at: time.Now()}
-			m.visitorErrMu.Unlock()
+			recordErr()
 			return
 		}
+	}
+	// Success is matched by the single word "successful" (covers "successful," and "successfully",
+	// since frpc wording varies by version); "unsuccessful" is a failure, never a success.
+	// A fresh success clears the old error: frpc says the tunnel is up again.
+	if strings.Contains(low, "successful") && !strings.Contains(low, "unsuccessful") {
+		if m.visitorOk == nil {
+			m.visitorOk = map[string]time.Time{}
+		}
+		m.visitorOk[name[1]] = time.Now()
+		delete(m.visitorErr, name[1])
+		return
+	}
+	if strings.Contains(low, "unsuccessful") {
+		recordErr()
 	}
 }
 
 // visitorErrFor returns the unexpired raw error for a visitor, or "" when there is none.
 func (m *Manager) visitorErrFor(name string) (string, bool) {
-	m.visitorErrMu.Lock()
-	defer m.visitorErrMu.Unlock()
+	m.visitorLogMu.Lock()
+	defer m.visitorLogMu.Unlock()
 	e, ok := m.visitorErr[name]
 	if !ok || time.Since(e.at) > visitorErrTTL {
 		return "", false
@@ -223,11 +263,21 @@ func (m *Manager) visitorErrFor(name string) (string, bool) {
 	return e.msg, true
 }
 
-// clearVisitorErr clears recorded errors: after start/stop or a successful hot reload the old errors are meaningless, new ones will be recorded again.
-func (m *Manager) clearVisitorErr() {
-	m.visitorErrMu.Lock()
+// visitorOkFor reports whether frpc has logged a hole-punching success for the visitor
+// that no later error (or restart) has superseded.
+func (m *Manager) visitorOkFor(name string) bool {
+	m.visitorLogMu.Lock()
+	defer m.visitorLogMu.Unlock()
+	_, ok := m.visitorOk[name]
+	return ok
+}
+
+// clearVisitorState clears recorded log state: after start/stop or a successful hot reload the old state is meaningless, new lines will be recorded again.
+func (m *Manager) clearVisitorState() {
+	m.visitorLogMu.Lock()
 	m.visitorErr = nil
-	m.visitorErrMu.Unlock()
+	m.visitorOk = nil
+	m.visitorLogMu.Unlock()
 }
 
 // shortVisitorErr maps the raw error to a short table label.
@@ -273,8 +323,9 @@ func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 // QueryStatus calls frpc's built-in webServer API and returns a human-readable status summary.
 // Controlled side (proxies): GET /api/status has structured runtime status;
 // controlling side (visitors): frp provides no visitor runtime status API, so we only check whether
-// /api/visitor/{name}/config exists (state API facts only, no up/down judgement).
-// XTCP hole punching probes run in the background via Recommend, results only go to the status bar text.
+// /api/visitor/{name}/config exists (state API facts only, no up/down judgement), plus tunnel state
+// from the frpc log (errors valid for 3 minutes, hole-punching success until superseded).
+// XTCP hole punching dial probes run in the background via Recommend, results only go to the status bar text.
 // On failure it returns err and the caller displays "status unknown"; the tunnel itself is unaffected.
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
@@ -292,7 +343,7 @@ func (m *Manager) QueryStatus() (string, error) {
 		return "", fmt.Errorf(i18n.T("Unknown status (%s)"), m.loginText())
 	}
 	// Controlling side: for each connection only check whether the visitor config exists (API facts only, no up/down judgement),
-	// plus tunnel errors from the frpc log (valid for 3 minutes).
+	// plus tunnel state from the frpc log (errors valid for 3 minutes, hole-punching success until superseded).
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
@@ -307,6 +358,8 @@ func (m *Manager) QueryStatus() (string, error) {
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
 				parts = append(parts, i18n.Tf("XTCP visitor %q not ready", st.XtcpName))
+			} else if st.XtcpLive && st.XtcpErr == "" {
+				parts = append(parts, i18n.Tf("XTCP/P2P %q connected, local %s", st.XtcpName, st.XtcpBind))
 			} else {
 				x := i18n.Tf("XTCP/P2P %q configured, local %s", st.XtcpName, st.XtcpBind)
 				if st.XtcpErr != "" {
@@ -320,7 +373,8 @@ func (m *Manager) QueryStatus() (string, error) {
 }
 
 // PairState is the live state of a single connection on the controlling side (for per-row display in the CLI dashboard).
-// Table display uses only Ready (API: whether the visitor config exists) + Err (frpc log error, valid for 3 minutes);
+// Table display uses only Ready (API: whether the visitor config exists), Err (frpc log error, valid for 3 minutes)
+// and Live (frpc log hole-punching success, cleared by a later error or a restart);
 // StcpOK/XtcpOK are filled only by the background Recommend probes, used for the status bar recommendation text, forbidden in the display layer.
 type PairState struct {
 	Name      string
@@ -331,8 +385,9 @@ type PairState struct {
 	XtcpName  string
 	XtcpBind  string
 	XtcpReady bool
-	XtcpOK    bool // usable per the background real dial (forbidden in the display layer)
+	XtcpOK    bool   // usable per the background real dial (forbidden in the display layer)
 	XtcpErr   string
+	XtcpLive  bool // hole punching reported successful by frpc itself (log-based, display-safe)
 }
 
 // visitorErrTTL is how long a logged error is displayed: if the tunnel is broken, every connection keeps re-logging the error;
@@ -358,6 +413,9 @@ func (m *Manager) PairStates() []PairState {
 			if msg, ok := m.visitorErrFor(p.XtcpName); ok {
 				out[i].XtcpErr = shortVisitorErr(msg)
 			}
+			if m.visitorOkFor(p.XtcpName) {
+				out[i].XtcpLive = true
+			}
 		}
 	}
 	return out
@@ -374,14 +432,18 @@ func (s PairState) StcpRowText() string {
 	return i18n.T("● Configured")
 }
 
-// XtcpRowText is the status cell of the XTCP row for one connection: config + logged errors, no liveness probing.
-// Hole punching probes run in the background, results only go to the status bar text.
+// XtcpRowText is the status cell of the XTCP row for one connection: config exists, frpc-reported
+// hole-punching success, then logged errors; latest event wins and clears the other.
+// Hole punching dial probes run in the background, results only go to the status bar text.
 func (s PairState) XtcpRowText() string {
 	if !s.XtcpReady {
 		return i18n.T("× Not ready")
 	}
 	if s.XtcpErr != "" {
 		return "× " + s.XtcpErr
+	}
+	if s.XtcpLive {
+		return i18n.T("● P2P connected")
 	}
 	return i18n.T("● Configured")
 }
@@ -622,7 +684,7 @@ func (m *Manager) Reload() error {
 		}
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
-	m.clearVisitorErr() // config applied, old errors are void, new ones will be recorded again
+	m.clearVisitorState() // config applied, old state is void, new lines will be recorded again
 	return nil
 }
 

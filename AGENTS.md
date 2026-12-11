@@ -33,7 +33,8 @@ make test vet        # unit tests / static checks
    are written verbatim into the generated frpc.toml; the flat `tlsEnable` key is only a fallback when no passthrough lines exist.
 3. **frp has no visitor runtime API** (double-confirmed against fatedier/frp sources via deepwiki + live tests,
    `/api/status` only ever returns proxies). The client table = `GET /api/visitor/{name}/config` existence check
-   + frpc log tunnel errors (`[xxx_visitor]` + keywords, 3-minute validity; `recordVisitorErr`),
+   + frpc log tunnel state (`[xxx_visitor]` + error keywords, 3-minute validity; `recordVisitorState`) + frpc's own
+   hole-punching success lines (word-root `successful`, covering version phrasing differences; latest log event wins and clears the other),
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
    XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
 4. **The GUI runs a single frpc process for both roles** (one merged frpc.toml: host proxies + client visitors, one webServer :7400, one global Start/Stop in the bottom bar);
