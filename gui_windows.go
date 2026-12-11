@@ -565,10 +565,11 @@ func runGui() {
 		CtrlStyle(co.ES_READONLY|co.ES_AUTOHSCROLL))
 	lvCustom = ui.NewListView(customPage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 286)).
-		Column(i18n.T("Role"), ui.DpiX(70)).
-		Column(i18n.T("Name"), ui.DpiX(145)).
-		Column(i18n.T("Type"), ui.DpiX(70)).
-		Column(i18n.T("Summary"), ui.DpiX(280)).
+		Column(i18n.T("Role"), ui.DpiX(60)).
+		Column(i18n.T("Name"), ui.DpiX(130)).
+		Column(i18n.T("Type"), ui.DpiX(60)).
+		Column(i18n.T("Dest./Local"), ui.DpiX(150)).
+		Column(i18n.T("Summary"), ui.DpiX(170)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 
 	// ===== Host page: multi-target list =====
@@ -622,9 +623,9 @@ func runGui() {
 		defer lvCustom.SetRedraw(true)
 		lvCustom.DeleteAllItems()
 		for _, entry := range entries {
-			lvCustom.AddItem(entry.Role, entry.Name, entry.Type, entry.Summary)
+			lvCustom.AddItem(entry.Role, entry.Name, entry.Type, entry.DestLocal, entry.Summary)
 		}
-		fitLastCol(lvCustom, 3)
+		fitLastCol(lvCustom, 4)
 	}
 	btnBrowseCustom.On().BnClicked(func() {
 		path := pickFrpcConfig(wnd.Hwnd())

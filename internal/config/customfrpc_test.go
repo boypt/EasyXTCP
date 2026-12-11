@@ -39,20 +39,28 @@ secretKey = "also-secret"
 	if len(entries) != 3 {
 		t.Fatalf("got %d entries, want 3: %#v", len(entries), entries)
 	}
-	if got := entries[0]; got.Role != "Proxy" || got.Name != "web" || got.Type != "tcp" ||
-		!strings.Contains(got.Summary, "localPort=8080") || !strings.Contains(got.Summary, "remotePort=18080") {
-		t.Fatalf("unexpected proxy entry: %#v", got)
+	proxy := entries[0]
+	if proxy.Role != "Proxy" || proxy.Name != "web" || proxy.Type != "tcp" ||
+		proxy.DestLocal != "127.0.0.1:8080" || !strings.Contains(proxy.Summary, "remotePort=18080") {
+		t.Fatalf("unexpected proxy entry: %#v", proxy)
+	}
+	if strings.Contains(proxy.Summary, "localIP") || strings.Contains(proxy.Summary, "localPort") {
+		t.Fatalf("proxy destination fields should be outside Summary: %q", proxy.Summary)
 	}
 	if strings.Contains(entries[0].Summary, "do-not-show") {
 		t.Fatal("proxy summary exposed secretKey")
 	}
 	if got := entries[1]; got.Role != "Proxy" || got.Type != "sudp" ||
-		!strings.Contains(got.Summary, "a.example,b.example") {
+		got.DestLocal != "127.0.0.1:9000" || !strings.Contains(got.Summary, "a.example,b.example") {
 		t.Fatalf("unexpected sudp entry: %#v", got)
 	}
-	if got := entries[2]; got.Role != "Visitor" || got.Name != "web_visitor" || got.Type != "stcp" ||
-		!strings.Contains(got.Summary, "serverName=web") || !strings.Contains(got.Summary, "bindPort=6000") {
-		t.Fatalf("unexpected visitor entry: %#v", got)
+	visitor := entries[2]
+	if visitor.Role != "Visitor" || visitor.Name != "web_visitor" || visitor.Type != "stcp" ||
+		visitor.DestLocal != "127.0.0.1:6000" || !strings.Contains(visitor.Summary, "serverName=web") {
+		t.Fatalf("unexpected visitor entry: %#v", visitor)
+	}
+	if strings.Contains(visitor.Summary, "bindAddr") || strings.Contains(visitor.Summary, "bindPort") {
+		t.Fatalf("visitor bind fields should be outside Summary: %q", visitor.Summary)
 	}
 	if strings.Contains(entries[2].Summary, "also-secret") {
 		t.Fatal("visitor summary exposed secretKey")

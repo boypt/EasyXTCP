@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -9,10 +10,11 @@ import (
 
 // FrpcEntry is one proxy or visitor table in a user-provided frpc config.
 type FrpcEntry struct {
-	Role    string
-	Name    string
-	Type    string
-	Summary string
+	Role      string
+	Name      string
+	Type      string
+	DestLocal string
+	Summary   string
 }
 
 // ParseFrpcEntries extracts the proxies and visitors without imposing
@@ -42,12 +44,18 @@ func frpcEntry(role string, values map[string]interface{}) FrpcEntry {
 		Name: stringValue(values["name"]),
 		Type: stringValue(values["type"]),
 	}
+	switch role {
+	case "Proxy":
+		entry.DestLocal = hostPort(values, "localIP", "localPort", "127.0.0.1")
+	case "Visitor":
+		entry.DestLocal = hostPort(values, "bindAddr", "bindPort", "127.0.0.1")
+	}
 
 	// Keep the table useful across proxy types while deliberately omitting
 	// credentials such as secretKey, token and passwords.
 	keys := []string{
-		"localIP", "localPort", "remotePort", "customDomains", "subdomain",
-		"serverName", "serverUser", "bindAddr", "bindPort",
+		"remotePort", "customDomains", "subdomain",
+		"serverName", "serverUser",
 		"proxyName", "transport", "locations", "hostHeaderRewrite",
 		"useEncryption", "useCompression",
 	}
@@ -59,6 +67,22 @@ func frpcEntry(role string, values map[string]interface{}) FrpcEntry {
 	}
 	entry.Summary = strings.Join(parts, ", ")
 	return entry
+}
+
+func hostPort(values map[string]interface{}, hostKey, portKey, defaultHost string) string {
+	host := stringValue(values[hostKey])
+	if host == "" {
+		host = defaultHost
+	}
+	port := stringValue(values[portKey])
+	switch {
+	case host != "" && port != "":
+		return net.JoinHostPort(host, port)
+	case host != "":
+		return host
+	default:
+		return port
+	}
 }
 
 func stringValue(value interface{}) string {
