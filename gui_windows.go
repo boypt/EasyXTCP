@@ -12,12 +12,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/atotto/clipboard"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 	"github.com/rodrigocfd/windigo/wstr"
+	"golang.org/x/sys/windows"
 	"xfrp/internal/config"
 	"xfrp/internal/frpc"
 	"xfrp/internal/i18n"
@@ -70,6 +72,129 @@ func (v guiVisitEntry) display() string {
 		return v.target
 	}
 	return v.name
+}
+
+// Button icons come from shell32.dll by ordinal (no embedded resources needed):
+// 300 for Add, 137 (play) while the toggle shows Start, 131 (prohibit) while it shows Stop, 54 for Copy,
+// 273 for STCP rows and 272 for XTCP rows in the tables.
+// If a future Windows build renumbers them, only these constants change.
+const (
+	shellIconAdd   = 300
+	shellIconStart = 137
+	shellIconStop  = 131
+	shellIconCopy  = 54
+	shellIconStcp  = 273
+	shellIconXtcp  = 272
+)
+
+// buttonImageList mirrors the Win32 BUTTON_IMAGELIST struct for BCM_SETIMAGELIST
+// (image + text on one button; a plain BS_ICON button would drop the text).
+type buttonImageList struct {
+	himl   win.HIMAGELIST
+	margin win.RECT
+	align  uint32 // BUTTON_IMAGELIST_ALIGN_LEFT = 0
+}
+
+// btnIconCache keeps one HIMAGELIST per shell32 ordinal for the process lifetime
+// (icons and lists must outlive the buttons using them, so they are never freed).
+var btnIconCache = map[int]win.HIMAGELIST{}
+
+var procExtractIconEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ExtractIconExW")
+
+// shellSmallIcon loads one small (16px) icon from shell32.dll by ordinal, or 0.
+func shellSmallIcon(index int) win.HICON {
+	path, _ := windows.UTF16PtrFromString("shell32.dll")
+	var small win.HICON
+	n, _, _ := procExtractIconEx.Call(
+		uintptr(unsafe.Pointer(path)), uintptr(index), 0,
+		uintptr(unsafe.Pointer(&small)), 1)
+	if n == 0 || small == win.HICON(0) {
+		return win.HICON(0)
+	}
+	return small
+}
+
+// proto image indices in protoImgList: STCP row icon first, XTCP row icon second.
+const (
+	protoImgStcp = 0
+	protoImgXtcp = 1
+)
+
+// protoImgList holds the two table row icons (STCP/XTCP shell32 ordinals) for the
+// process lifetime; ListView.SetIcon16 only takes resource IDs or file extensions,
+// so shell32 ordinals need this manual HIMAGELIST via LVM_SETIMAGELIST.
+var protoImgList win.HIMAGELIST
+
+// protoImgBound tracks which ListViews already carry protoImgList.
+var protoImgBound = map[*ui.ListView]bool{}
+
+// ensureProtoIcons builds the shared row-icon list once and assigns it to lv
+// (LVSIL_SMALL: report mode uses small icons). No-op without an HWND or when
+// the icons cannot be loaded (rows simply show no icon).
+func ensureProtoIcons(lv *ui.ListView) {
+	if protoImgBound[lv] || lv.Hwnd() == 0 {
+		return
+	}
+	if protoImgList == win.HIMAGELIST(0) {
+		hStcp := shellSmallIcon(shellIconStcp)
+		hXtcp := shellSmallIcon(shellIconXtcp)
+		if hStcp == win.HICON(0) || hXtcp == win.HICON(0) {
+			return
+		}
+		himl, err := win.ImageListCreate(16, 16, co.ILC_COLOR32|co.ILC_MASK, 2, 0)
+		if err != nil {
+			return
+		}
+		if err := himl.AddIcon(hStcp, hXtcp); err != nil {
+			return
+		}
+		protoImgList = himl
+	}
+	if protoImgList == win.HIMAGELIST(0) {
+		return
+	}
+	_, _ = lv.Hwnd().SendMessage(co.LVM_SETIMAGELIST, win.WPARAM(co.LVSIL_SMALL), win.LPARAM(protoImgList))
+	protoImgBound[lv] = true
+}
+
+// setRowProtoIcon assigns one protoImgList image to a row (LVIF_IMAGE).
+func setRowProtoIcon(lv *ui.ListView, row, img int) {
+	if lv.Hwnd() == 0 {
+		return
+	}
+	lvi := win.LVITEM{Mask: co.LVIF_IMAGE, IItem: int32(row), IImage: int32(img)}
+	_, _ = lv.Hwnd().SendMessage(co.LVM_SETITEM, 0, win.LPARAM(unsafe.Pointer(&lvi)))
+}
+
+// setButtonIcon puts a shell32.dll icon left of the button text via BCM_SETIMAGELIST
+// (needs comctl32 v6, already required by the manifest). No-op when the control
+// has no HWND yet or the icon cannot be loaded.
+func setButtonIcon(btn *ui.Button, shellIndex int) {
+	if btn.Hwnd() == 0 {
+		return
+	}
+	himl, ok := btnIconCache[shellIndex]
+	if !ok {
+		var small win.HICON
+		path, _ := windows.UTF16PtrFromString("shell32.dll")
+		n, _, _ := procExtractIconEx.Call(
+			uintptr(unsafe.Pointer(path)), uintptr(shellIndex), 0,
+			uintptr(unsafe.Pointer(&small)), 1)
+		if n == 0 || small == win.HICON(0) {
+			return
+		}
+		var err error
+		// 16px image list matches the small (SM_CXSMICON) variant from ExtractIconEx.
+		if himl, err = win.ImageListCreate(16, 16, co.ILC_COLOR32|co.ILC_MASK, 1, 0); err != nil {
+			return
+		}
+		if err = himl.AddIcon(small); err != nil {
+			return
+		}
+		btnIconCache[shellIndex] = himl
+	}
+	bim := buttonImageList{himl: himl, margin: win.RECT{Left: int32(ui.DpiX(6)), Right: int32(ui.DpiX(4))}}
+	_, _ = btn.Hwnd().SendMessage(co.BCM_SETIMAGELIST, 0, win.LPARAM(unsafe.Pointer(&bim)))
 }
 
 // mainTitle is the main window title: show a placeholder when unconfigured, so an empty address does not produce an odd title.
@@ -287,9 +412,11 @@ func runGui() {
 		role = ""
 		if btnShareToggle.Hwnd() != 0 {
 			btnShareToggle.SetText(i18n.T("&Start"))
+			setButtonIcon(btnShareToggle, shellIconStart)
 		}
 		if btnVisitToggle.Hwnd() != 0 {
 			btnVisitToggle.SetText(i18n.T("&Start"))
+			setButtonIcon(btnVisitToggle, shellIconStart)
 		}
 		for _, lv := range []struct {
 			lv        *ui.ListView
@@ -327,8 +454,8 @@ func runGui() {
 	attachPortSpinner(upTargetPort, txtTargetPort)
 	// Add + Start share the input row (add feeds the table, toggle runs it).
 	// Wired below. Positioned clear of the full-width toolbar strip below.
-	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
-	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
+	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnShareToggle = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
 
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -361,10 +488,9 @@ func runGui() {
 		lv.Col(last).SetWidth(w)
 	}
 
-	// Protocol icons (shell icons, zero resource cost): STCP/XTCP rows get distinct 16px icons.
-	// imagelist is created on first SetIcon16 and reused via the ListView's icon cache; rebuilds re-apply.
-	iconStcp := ui.IcoExt("dll")
-	iconXtcp := ui.IcoExt("exe")
+	// Protocol icons (shell32 ordinals, zero resource cost): STCP/XTCP rows get distinct 16px icons
+	// from the shared protoImgList (assigned via LVM_SETIMAGELIST in ensureProtoIcons;
+	// SetIcon16 only takes resource IDs or file extensions, so ordinals need this manual path).
 	// D2: row status tint (foreground only). Matched by leading symbol so it is
 	// locale-independent (● green, × red); the pre-start Pending placeholder goes
 	// gray via the current locale string captured once (language is fixed at startup).
@@ -409,12 +535,13 @@ func runGui() {
 		if lvDests.Hwnd() == 0 {
 			return
 		}
+		ensureProtoIcons(lvDests)
 		lvDests.SetRedraw(false)
 		defer lvDests.SetRedraw(true)
 		lvDests.DeleteAllItems()
 		for _, d := range dests {
-			lvDests.AddItem(d.target, "STCP", d.stcp, "—").SetIcon16(iconStcp)
-			lvDests.AddItem(d.target, "XTCP", d.xtcp, "—").SetIcon16(iconXtcp)
+			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "STCP", d.stcp, "—").Index(), protoImgStcp)
+			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "XTCP", d.xtcp, "—").Index(), protoImgXtcp)
 		}
 		fitLastCol(lvDests, 3)
 	}
@@ -441,7 +568,7 @@ func runGui() {
 	}
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 214)))
-	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 208)))
+	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 208)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
 	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 234)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
@@ -451,8 +578,8 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
-	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)))
-	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)))
+	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(404, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnVisitToggle = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen IP")).Position(ui.Dpi(20, 56)))
 	txtListen := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 54)).Width(ui.DpiX(100)).Text("127.0.0.1"))
@@ -512,6 +639,12 @@ func runGui() {
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
 			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
 			ensureMainVisible(wnd.Hwnd())
+			// Button icons need valid HWNDs, so they are set here on first show, not at creation.
+			setButtonIcon(btnAddShare, shellIconAdd)
+			setButtonIcon(btnShareToggle, shellIconStart)
+			setButtonIcon(btnCopyCode, shellIconCopy)
+			setButtonIcon(btnVisitAdd, shellIconAdd)
+			setButtonIcon(btnVisitToggle, shellIconStart)
 		}
 		if !needSetup {
 			return
@@ -529,12 +662,13 @@ func runGui() {
 		if lvVisits.Hwnd() == 0 {
 			return
 		}
+		ensureProtoIcons(lvVisits)
 		lvVisits.SetRedraw(false)
 		defer lvVisits.SetRedraw(true)
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).SetIcon16(iconStcp)
-			lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).SetIcon16(iconXtcp)
+			setRowProtoIcon(lvVisits, lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).Index(), protoImgStcp)
+			setRowProtoIcon(lvVisits, lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).Index(), protoImgXtcp)
 		}
 		fitLastCol(lvVisits, 3)
 	}
@@ -808,8 +942,9 @@ func runGui() {
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
-		lvDests.AddItem(target, "STCP", stcp, "—").SetIcon16(iconStcp)
-		lvDests.AddItem(target, "XTCP", xtcp, "—").SetIcon16(iconXtcp)
+		ensureProtoIcons(lvDests)
+		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", stcp, "—").Index(), protoImgStcp)
+		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", xtcp, "—").Index(), protoImgXtcp)
 		fitLastCol(lvDests, 3)
 		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, true))
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
@@ -950,6 +1085,7 @@ func runGui() {
 		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
 		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, p2pOK))
 		btnShareToggle.SetText(i18n.T("St&op"))
+		setButtonIcon(btnShareToggle, shellIconStop)
 		setStatus(i18n.Tf("Host running with %d target(s). %s", len(dests), natNote))
 		refreshShareTable()
 		go func() {
@@ -1067,13 +1203,14 @@ func runGui() {
 			if hotVisit {
 				continue
 			}
-			lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).SetIcon16(iconStcp)
+			ensureProtoIcons(lvVisits)
+			setRowProtoIcon(lvVisits, lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).Index(), protoImgStcp)
 			// STCP-only connections also take an XTCP row (content is —), keeping "two rows per connection" so row indices line up.
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("Pending")
 			}
-			lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).SetIcon16(iconXtcp)
+			setRowProtoIcon(lvVisits, lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).Index(), protoImgXtcp)
 		}
 		fitLastCol(lvVisits, 3)
 		txtCode.SetText("")
@@ -1326,6 +1463,7 @@ func runGui() {
 		role = "visit"
 		visitRunning.Store(true)
 		btnVisitToggle.SetText(i18n.T("St&op"))
+		setButtonIcon(btnVisitToggle, shellIconStop)
 		setStatus(i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs)))
 		refreshVisitTable()
 		// Table state refreshes every 5 seconds (updated on the UI thread; stops on exit or stop).

@@ -80,6 +80,10 @@ make test vet        # unit tests / static checks
     `AddCol/AddItem/SelectedItems/Index` for row IO. Status column indices must equal the `Column()` count minus one
     (both lists have 4 columns, status index 3): `SetText` panics on an out-of-range column (`LVM_SETITEMTEXT i/col failed`,
     learned the hard way: Stop with client rows crashed on `{lvVisits, 4}`), while `Text` silently returns "" (row tint just stops working).
+    Buttons carry shell32.dll icons by ordinal via `BCM_SETIMAGELIST` + a cached `HIMAGELIST` (a plain `BS_ICON` button would drop the text);
+    assign only after the HWND exists (first show), swap the Start/Stop icon together with the toggle text.
+    Icon buttons also need `BS_LEFT`, otherwise the text stays centered and a gap opens between the left icon and the text.
+    `BCM_SETIMAGELIST` is comctl32 v6-only: every GUI exe needs its own v6 manifest+syso (the iconview picker went out with none and showed text-only buttons).
 12. windigo control HWNDs are lazily created (only when the parent window receives `WM_CREATE`): initial values must go through `OptsEdit().Text()` /
     `OptsCheckBox().State()`; calling `SetText`/`SetCheck` before `ShowModal`/`RunAsMain` hits a null handle and is silently lost (learned the hard way: editor not showing current values).
 13. Closing a modal must go through `SendMessage(WM_CLOSE)` for default handling (restores parent window enable);
