@@ -643,6 +643,9 @@ other = "无法解析自定义 frpc 配置：%v"
 ["Custom"]
 other = "自定义"
 
+["Custom config file"]
+other = "自定义配置文件"
+
 ["Custom frpc process started; see logs below."]
 other = "自定义 frpc 已启动，详情见下方日志。"
 

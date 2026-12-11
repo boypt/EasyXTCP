@@ -559,9 +559,10 @@ func runGui() {
 	}
 
 	// ===== Custom page: load a complete user-owned frpc config =====
+	ui.NewStatic(customPage, ui.OptsStatic().Text(i18n.T("Custom config file")).Position(ui.Dpi(20, 22)))
 	btnBrowseCustom := ui.NewButton(customPage, ui.OptsButton().Text(i18n.T("&Browse")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	txtCustomPath := ui.NewEdit(customPage, ui.OptsEdit().
-		Position(ui.Dpi(20, 20)).Width(ui.DpiX(470)).
+		Position(ui.Dpi(112, 20)).Width(ui.DpiX(378)).
 		CtrlStyle(co.ES_READONLY|co.ES_AUTOHSCROLL))
 	lvCustom = ui.NewListView(customPage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 286)).
