@@ -517,12 +517,6 @@ other = "EasyXTCP 受控端"
 ["EasyXTCP Remote Port Mapping"]
 other = "EasyXTCP 远程端口映射"
 
-["EasyXTCP Remote Port Mapping (server not configured)"]
-other = "EasyXTCP 远程端口映射（未配置服务器）"
-
-["EasyXTCP Remote Port Mapping - %s:%d"]
-other = "EasyXTCP 远程端口映射 - %s:%d"
-
 ["× "]
 other = "× "
 
@@ -643,7 +637,7 @@ other = "无法解析自定义 frpc 配置：%v"
 ["Custom"]
 other = "自定义"
 
-["Custom config file"]
+["Config file"]
 other = "自定义配置文件"
 
 ["Custom frpc process started; see logs below."]

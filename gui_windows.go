@@ -267,15 +267,9 @@ func setButtonIcon(btn *ui.Button, shellIndex int) {
 	_, _ = btn.Hwnd().SendMessage(co.BCM_SETIMAGELIST, 0, win.LPARAM(unsafe.Pointer(&bim)))
 }
 
-// mainTitle is the main window title: show a placeholder when unconfigured, so an empty address does not produce an odd title.
-func mainTitle(srv config.ServerConf, srvPath string) string {
-	var title string
-	if srvPath == "" {
-		title = i18n.T("EasyXTCP Remote Port Mapping (server not configured)")
-	} else {
-		title = i18n.Tf("EasyXTCP Remote Port Mapping - %s:%d", srv.ServerAddr, srv.ServerPort)
-	}
-	return fmt.Sprintf("%s (v%s)", title, version)
+// mainTitle uses a stable application title; the active server can differ by mode.
+func mainTitle() string {
+	return fmt.Sprintf("%s (v%s)", i18n.T("EasyXTCP Remote Port Mapping"), version)
 }
 
 // attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
@@ -372,7 +366,7 @@ func runGui() {
 
 	wnd := ui.NewMain(
 		ui.OptsMain().
-			Title(mainTitle(srv, srvPath)).
+			Title(mainTitle()).
 			Center(true).
 			Size(ui.Dpi(640, 616)).
 			ClassIconId(2), // RT_GROUP_ICON=2 (rsrc: manifest=1, icon group=2), see Makefile:manifest
@@ -545,7 +539,7 @@ func runGui() {
 	}
 
 	setTitle := func() {
-		wnd.Hwnd().SetWindowText(mainTitle(srv, srvPath))
+		wnd.Hwnd().SetWindowText(mainTitle())
 	}
 
 	// ===== Tab pages: Host / Client / Custom =====
@@ -559,7 +553,7 @@ func runGui() {
 	}
 
 	// ===== Custom page: load a complete user-owned frpc config =====
-	ui.NewStatic(customPage, ui.OptsStatic().Text(i18n.T("Custom config file")).Position(ui.Dpi(20, 22)))
+	ui.NewStatic(customPage, ui.OptsStatic().Text(i18n.T("Config file")).Position(ui.Dpi(20, 22)))
 	btnBrowseCustom := ui.NewButton(customPage, ui.OptsButton().Text(i18n.T("&Browse")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	txtCustomPath := ui.NewEdit(customPage, ui.OptsEdit().
 		Position(ui.Dpi(112, 20)).Width(ui.DpiX(378)).
