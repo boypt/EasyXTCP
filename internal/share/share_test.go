@@ -3,6 +3,7 @@ package share
 import (
 	"encoding/base64"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +26,22 @@ func TestEncodeDecodeRoundtrip(t *testing.T) {
 	}
 }
 
+func TestDecodeLegacyXfrpCode(t *testing.T) {
+	info := ShareInfo{
+		Addr: "frps.example.com",
+		Port: 7000,
+		User: "alice-3f9a2c1b",
+		Key:  RandomSecret(),
+		Dests: []ShareDestInfo{
+			{Name: "stcp_127.0.0.1:3389", XName: "xtcp_127.0.0.1:3389"},
+		},
+	}
+	code := strings.Replace(info.Encode(), "easyxtcp1.", "xfrp1.", 1)
+	if _, err := Decode(code); err != nil {
+		t.Fatalf("legacy xfrp code should remain readable: %v", err)
+	}
+}
+
 func TestDisplayStripsPrefix(t *testing.T) {
 	for name, want := range map[string]string{
 		"stcp_127.0.0.1:3389": "127.0.0.1:3389",
@@ -39,7 +56,7 @@ func TestDisplayStripsPrefix(t *testing.T) {
 }
 
 func TestDecodeRejectsGarbage(t *testing.T) {
-	for _, bad := range []string{"", "xxx", "xfrp1.!!!!", "xfrp1.e30="} {
+	for _, bad := range []string{"", "xxx", "easyxtcp1.!!!!", "easyxtcp1.e30="} {
 		if _, err := Decode(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
@@ -50,7 +67,7 @@ func TestDecodeRejectsGarbage(t *testing.T) {
 		`{"v":4,"addr":"frps.example.com","port":7000,"user":"alice","key":"k","dests":[{"name":"","xname":"xtcp_x"}]}`,
 		`{"v":4,"addr":"frps.example.com","port":7000,"user":"alice","key":"k","dests":[]}`,
 	} {
-		code := "xfrp1." + base64.RawURLEncoding.EncodeToString([]byte(oldJSON))
+		code := "easyxtcp1." + base64.RawURLEncoding.EncodeToString([]byte(oldJSON))
 		if _, err := Decode(code); err == nil {
 			t.Fatalf("code without user/key/dest names should be rejected: %s", oldJSON)
 		}

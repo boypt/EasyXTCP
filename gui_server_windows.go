@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"xfrp/internal/i18n"
+	"easyxtcp/internal/i18n"
 
+	"easyxtcp/internal/config"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
-	"xfrp/internal/config"
 )
 
 // staticBg makes text labels under parent use the given background color (must match the parent window background).
@@ -167,7 +167,7 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 	btnSave.On().BnClicked(func() {
 		s, err := form.read()
 		if err != nil {
-			dlg.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
+			dlg.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		path := *pPath
@@ -175,7 +175,7 @@ func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *st
 			path = "server.toml"
 		}
 		if err := writeServerFile(path, s); err != nil {
-			dlg.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			dlg.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return
 		}
 		*pSrv, *pPath = s, path

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"xfrp/internal/i18n"
+	"easyxtcp/internal/i18n"
 )
 
 func init() {

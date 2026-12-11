@@ -1,11 +1,11 @@
 package config
 
 import (
+	"easyxtcp/internal/i18n"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
-	"xfrp/internal/i18n"
 )
 
 // LoadServer reads server.toml from the program's current working directory (falling back to the program's own directory).

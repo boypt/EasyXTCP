@@ -1,8 +1,8 @@
-// Command xfrp: share local service ports (SSH, RDP, MySQL...) with other operators remotely through frpc.
+// Command easyxtcp provides remote port mapping for local services through STCP/XTCP tunnels.
 // Usage:
 //
-//	xfrp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)
-//	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: one code for multiple connections, ports +2 in order, probe one by one and pick one
+//	easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)
+//	easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: one code for multiple connections, ports +2 in order, probe one by one and pick one
 //	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
 // With no arguments it opens the Windows GUI or prints CLI usage on Linux.
@@ -10,6 +10,7 @@ package main
 
 import (
 	"bufio"
+	"easyxtcp/internal/i18n"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -23,12 +24,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"xfrp/internal/i18n"
 
+	"easyxtcp/internal/config"
+	"easyxtcp/internal/frpc"
+	"easyxtcp/internal/share"
 	"golang.org/x/term"
-	"xfrp/internal/config"
-	"xfrp/internal/frpc"
-	"xfrp/internal/share"
 )
 
 func main() {
@@ -70,13 +70,13 @@ func main() {
 // unknown-subcommand errors; per-subcommand flags are documented by each
 // subcommand's own -h).
 func writeUsage(w io.Writer) {
-	fmt.Fprintln(w, i18n.T(`xfrp - share local service ports over STCP/XTCP tunnels.
+	fmt.Fprintln(w, i18n.T(`EasyXTCP - remote port mapping over STCP/XTCP tunnels.
 
 Usage:
-  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
-  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
-  xfrp gui                            open the GUI (Windows)
-  xfrp help [share|visit|gui]         this text
+  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
+  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
+  easyxtcp gui                            open the GUI (Windows)
+  easyxtcp help [share|visit|gui]         this text
 
 With no arguments, opens the GUI on Windows and prints this help on Linux.`))
 }

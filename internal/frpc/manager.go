@@ -2,6 +2,7 @@ package frpc
 
 import (
 	"bufio"
+	"easyxtcp/internal/i18n"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"xfrp/internal/i18n"
 )
 
 // VisitorPair is one connection on the controlling side: STCP visitor (relay fallback) + optional XTCP visitor (P2P first).
@@ -192,9 +192,9 @@ var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-:]+_visitor)\]`)
 //     custom listener doesn't exist, auth/secret/unauthorized, connection refused/reset —
 //     every one of these templates literally contains "error", "timeout", "failed", "auth" or "refused"/"reset".
 //   - hole-punching failures: make hole error, nathole precheck/prepare/exchange info error — all contain "error".
-//   Deliberately NOT matched: progress/attempt lines (makeNatHole/nathole prepare/exchange start,
-//   try to start/transfer) and normal closes ("join connections closed") — transient or non-error,
-//   mapping them would only add flicker and false red.
+//     Deliberately NOT matched: progress/attempt lines (makeNatHole/nathole prepare/exchange start,
+//     try to start/transfer) and normal closes ("join connections closed") — transient or non-error,
+//     mapping them would only add flicker and false red.
 var visitorErrKeywords = []string{"doesn't exist", "not exist", "timeout", "error", "failed", "failure", "refused", "reset"}
 
 // Success is frpc's own hole-punching report, matched by the single word "successful"
@@ -385,7 +385,7 @@ type PairState struct {
 	XtcpName  string
 	XtcpBind  string
 	XtcpReady bool
-	XtcpOK    bool   // usable per the background real dial (forbidden in the display layer)
+	XtcpOK    bool // usable per the background real dial (forbidden in the display layer)
 	XtcpErr   string
 	XtcpLive  bool // hole punching reported successful by frpc itself (log-based, display-safe)
 }

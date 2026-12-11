@@ -1,4 +1,4 @@
-# xfrp frps connection info: copy to server.toml next to the xfrp working directory.
+# EasyXTCP frps connection info: copy to server.toml next to the easyxtcp working directory.
 serverAddr = "frps.example.com"
 serverPort = 7000
 # Only needed with auth; delete otherwise

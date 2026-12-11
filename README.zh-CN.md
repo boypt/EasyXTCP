@@ -1,7 +1,7 @@
-# xfrp — frpc 包装终端
+# EasyXTCP — 远程端口映射
 
-Go 编写的 frpc 包装工具，方便把本机服务端口（SSH、RDP、MySQL 等）远程分享给其他操作者：
-受控端一键分享目标，控制端粘贴一段分享码即连；支持自定义 frps 服务器（`server.toml`）。
+EasyXTCP 是一款远程端口映射工具，可将 SSH、RDP、MySQL 等本地服务安全地映射给远端操作者访问。
+配置自有 frps 服务器（`server.toml`）后，在映射端添加目标端口，访问端粘贴分享码即可连接。
 
 English version: [README.md](README.md).
 
@@ -38,27 +38,27 @@ English version: [README.md](README.md).
 
 ```bash
 # Linux
-go build -o xfrp .
+go build -o easyxtcp .
 
 # Windows（在 Windows 上执行，生成无控制台窗口的 GUI）
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o easyxtcp.exe .
 ```
 
 ## 使用
 
 ```bash
 # 受控端（多目标用逗号分隔，共用一段分享码；`host` 是 `share` 的别名）
-./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
+./easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # 同一用户 24 小时内重分享会沿用组密钥、分享码不变（控制端不用换码）；
 # 组密钥按用户分文件记在系统临时目录（Linux /tmp，Windows %TEMP%），文件名带用户名
-# （如 xfrp-share-alice.cache，0600）；--ttl 0 强制换新，或直接删对应文件
+# （如 easyxtcp-share-alice.cache，0600）；--ttl 0 强制换新，或直接删对应文件
 # （重启系统清空临时目录后会换新）
-./xfrp share --target 127.0.0.1:3389 --ttl 0
+./easyxtcp share --target 127.0.0.1:3389 --ttl 0
 
 # CLI 默认只显示提炼后的状态（名称: 状态），frpc 原始日志不刷屏；
 # 加 --debug 才显示完整日志（visit 同理）
-./xfrp share --target 127.0.0.1:3389 --debug
+./easyxtcp share --target 127.0.0.1:3389 --debug
 
 # 状态行在终端下原地刷新（管道重定向时自动改逐行）；Ctrl+C 退出并停止 frpc
 
@@ -66,15 +66,15 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # 每 5 秒原地刷新，q 退出；--debug 或管道重定向时退回逐行 [状态] 输出
 
 # 控制端（--p2p-bind 可省，默认取 bind 端口+1，占用则另找空闲端口；`client` 是 `visit` 的别名）
-./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
+./easyxtcp visit --code easyxtcp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 
 # 控制端监听地址：--listen 设置全局本地监听 IP（默认 127.0.0.1，仅本机）；
 # 0.0.0.0 为全地址监听（局域网可达，注意暴露面）。
 # --bind/--p2p-bind 中的 host 会覆盖对应协议的 --listen。
-./xfrp visit --code xfrp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
+./easyxtcp visit --code easyxtcp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
 
 # Linux 下不带参数时显示用法
-./xfrp
+./easyxtcp
 ```
 
 ## 服务器配置（server.toml）
@@ -86,8 +86,8 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 ## 发布前必做
 
-1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `xfrp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
+1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `easyxtcp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
    `transport.*` 行会原样透传进生成的 frpc 配置。
-2. 把对应平台的 frpc 二进制与 `xfrp` 放在同一目录分发。`make dist` 会生成 `dist/linux-amd64.zip` 和 `dist/windows-amd64.zip`；Windows 程序使用 `/opt/go-win7` 下的 Go 工具链构建，该工具链来自 [XTLS/go-win7](https://github.com/XTLS/go-win7)。Windows 压缩包内的 Win7 兼容版 frpc 来自 [boypt/frp-win7](https://github.com/boypt/frp-win7)（存放在 `bin/frp_v0.72.0_windows_amd64_win7/`）。仓库 `bin/` 下也保留了 Linux frp 0.72.0 包供参考。
+2. 把对应平台的 frpc 二进制与 `easyxtcp` 放在同一目录分发。`make dist` 会生成 `dist/linux-amd64.zip` 和 `dist/windows-amd64.zip`；Windows 程序使用 `/opt/go-win7` 下的 Go 工具链构建，该工具链来自 [XTLS/go-win7](https://github.com/XTLS/go-win7)。Windows 压缩包内的 Win7 兼容版 frpc 来自 [boypt/frp-win7](https://github.com/boypt/frp-win7)（存放在 `bin/frp_v0.72.0_windows_amd64_win7/`）。仓库 `bin/` 下也保留了 Linux frp 0.72.0 包供参考。
 3. 在 Windows 上编译验证 GUI（本机为 Linux，仅保证 CLI 与交叉编译通过）。
-4. 关闭窗口即停止转发，不驻留后台；分享码为 `xfrp1.` + base64 文本。
+4. 关闭窗口即停止转发，不驻留后台；分享码为 `easyxtcp1.` + base64 文本。

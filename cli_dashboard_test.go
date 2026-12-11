@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"xfrp/internal/frpc"
-	"xfrp/internal/i18n"
+	"easyxtcp/internal/frpc"
+	"easyxtcp/internal/i18n"
 )
 
 // The client dashboard lists one row per protocol (STCP + XTCP), like the GUI

@@ -49,12 +49,35 @@ func TestLoadOrCreateGroupIdentityCorruptCache(t *testing.T) {
 	}
 }
 
+func TestLoadOrCreateGroupIdentityMigratesLegacyCache(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("USER", "alice")
+	legacyPath := filepath.Join(tmp, "xfrp-share-alice.cache")
+	legacy := GroupIdentity{
+		User:      "alice-0123abcd",
+		Secret:    "legacy-secret",
+		CreatedAt: time.Now(),
+	}
+	if err := os.WriteFile(legacyPath, []byte(mustMarshal(legacy)), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	user, secret, reused, err := LoadOrCreateGroupIdentity(time.Hour)
+	if err != nil || !reused || user != legacy.User || secret != legacy.Secret {
+		t.Fatalf("legacy cache should be reused: user=%q secret=%q reused=%v err=%v", user, secret, reused, err)
+	}
+	if _, err := os.Stat(GroupCacheFilePath()); err != nil {
+		t.Fatalf("legacy cache should be copied to the EasyXTCP path: %v", err)
+	}
+}
+
 func TestGroupCacheFilePathFlatInTempDir(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("USER", "alice")
 	p := GroupCacheFilePath()
-	if want := filepath.Join(tmp, "xfrp-share-alice.cache"); p != want {
+	if want := filepath.Join(tmp, "easyxtcp-share-alice.cache"); p != want {
 		t.Fatalf("group cache should be a flat per-user file in temp dir: got %q want %q", p, want)
 	}
 }

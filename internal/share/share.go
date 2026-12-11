@@ -2,12 +2,12 @@ package share
 
 import (
 	"crypto/rand"
+	"easyxtcp/internal/i18n"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"xfrp/internal/i18n"
 )
 
 // Protocol prefixes: proxy names are the target address with one of these prefixes,
@@ -50,17 +50,19 @@ type ShareInfo struct {
 	Dests []ShareDestInfo `json:"dests"` // target list
 }
 
-// Encode serializes to shareable text (xfrp1.<base64>).
+// Encode serializes to shareable text (easyxtcp1.<base64>).
 func (s ShareInfo) Encode() string {
 	s.V = 4
 	raw, _ := json.Marshal(s)
-	return "xfrp1." + base64.RawURLEncoding.EncodeToString(raw)
+	return "easyxtcp1." + base64.RawURLEncoding.EncodeToString(raw)
 }
 
 // Decode parses share text (V4 only: one user + one shared key + multiple targets).
 func Decode(code string) (ShareInfo, error) {
 	var out ShareInfo
 	code = strings.TrimSpace(code)
+	code = strings.TrimPrefix(code, "easyxtcp1.")
+	// Accept existing share codes created before the product rename.
 	code = strings.TrimPrefix(code, "xfrp1.")
 	raw, err := base64.RawURLEncoding.DecodeString(code)
 	if err != nil {

@@ -1,8 +1,8 @@
-# xfrp — frpc wrapper
+# EasyXTCP — Remote Port Mapping
 
-A Go frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with other operators remotely:
-the host shares targets with one click, the client connects by pasting one share code.
-Works with your own frps server (`server.toml`).
+EasyXTCP is a remote port mapping tool for securely exposing local services such as SSH, RDP, and MySQL
+to remote operators. Configure your own frps server (`server.toml`), map target ports on the host side,
+then connect to them from the client side with a share code.
 
 - **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names are the target address with an `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; one key is shared by the whole code, cached per user, see below) → emits `frpc.toml` plus **one** share code (covers all targets, paste it once).
 - **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:
@@ -40,27 +40,27 @@ Fixed English labels use short words (e.g. Config/Refresh/Save) to fit the layou
 
 ```bash
 # Linux
-go build -o xfrp .
+go build -o easyxtcp .
 
 # Windows (run on Windows; produces a console-less GUI)
-go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o easyxtcp.exe .
 ```
 
 ## Usage
 
 ```bash
 # Host (comma-separated targets share one code; `host` is an alias of `share`)
-./xfrp share --target 127.0.0.1:3389,192.168.1.10:22
+./easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22
 
 # Re-sharing within 24h reuses the group key, so the code is unchanged (clients keep working);
 # the key is cached per user in the system temp dir (Linux /tmp, Windows %TEMP%), filenames carry the user name
-# (e.g. xfrp-share-alice.cache, 0600); --ttl 0 forces rotation, or just delete the matching file
+# (e.g. easyxtcp-share-alice.cache, 0600); --ttl 0 forces rotation, or just delete the matching file
 # (a reboot that clears the temp dir rotates keys)
-./xfrp share --target 127.0.0.1:3389 --ttl 0
+./easyxtcp share --target 127.0.0.1:3389 --ttl 0
 
 # The CLI only shows distilled status (name: state) by default; frpc raw logs are hidden;
 # add --debug for full logs (same for visit)
-./xfrp share --target 127.0.0.1:3389 --debug
+./easyxtcp share --target 127.0.0.1:3389 --debug
 
 # Status lines refresh in place on a terminal (line-by-line when piped); Ctrl+C quits and stops frpc
 
@@ -68,15 +68,15 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # refreshing in place every 5s, q to quit; --debug or piped output falls back to line-by-line [Status] output
 
 # Client (--p2p-bind optional; defaults to bind port+1, or another free port if taken; `client` is an alias of `visit`)
-./xfrp visit --code xfrp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
+./easyxtcp visit --code easyxtcp1.xxxxx --bind 127.0.0.1:6000 --p2p-bind 127.0.0.1:6001
 
 # Client listen address: --listen sets the global local listen IP (default 127.0.0.1, loopback only);
 # 0.0.0.0 opens all interfaces (LAN reachable, mind the exposure).
 # A host inside --bind/--p2p-bind overrides --listen for that protocol.
-./xfrp visit --code xfrp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
+./easyxtcp visit --code easyxtcp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
 
 # On Linux, no arguments prints usage
-./xfrp
+./easyxtcp
 ```
 
 ## Server config (server.toml)
@@ -88,8 +88,8 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 ## Before release
 
-1. Copy `server.toml.example` to `server.toml`, fill in the real frps info, and place it in the **working directory** where `xfrp` runs (`server.toml` is in `.gitignore`, so it is never committed).
+1. Copy `server.toml.example` to `server.toml`, fill in the real frps info, and place it in the **working directory** where `easyxtcp` runs (`server.toml` is in `.gitignore`, so it is never committed).
    `transport.*` lines are passed through verbatim into the generated frpc config.
-2. Ship the matching platform's frpc binary next to `xfrp`. `make dist` creates `dist/linux-amd64.zip` and `dist/windows-amd64.zip`; its Windows executable is built with the Go toolchain at `/opt/go-win7`, from [XTLS/go-win7](https://github.com/XTLS/go-win7). The Windows archive bundles the Win7-compatible frpc from [boypt/frp-win7](https://github.com/boypt/frp-win7) (stored under `bin/frp_v0.72.0_windows_amd64_win7/`). The repo's `bin/` also keeps the Linux frp 0.72.0 archive for reference.
+2. Ship the matching platform's frpc binary next to `easyxtcp`. `make dist` creates `dist/linux-amd64.zip` and `dist/windows-amd64.zip`; its Windows executable is built with the Go toolchain at `/opt/go-win7`, from [XTLS/go-win7](https://github.com/XTLS/go-win7). The Windows archive bundles the Win7-compatible frpc from [boypt/frp-win7](https://github.com/boypt/frp-win7) (stored under `bin/frp_v0.72.0_windows_amd64_win7/`). The repo's `bin/` also keeps the Linux frp 0.72.0 archive for reference.
 3. Build and verify the GUI on Windows (this machine is Linux; only the CLI plus cross-compilation are guaranteed here).
-4. Closing the window stops forwarding; nothing stays in the background; share codes are `xfrp1.` + base64 text.
+4. Closing the window stops forwarding; nothing stays in the background; share codes are `easyxtcp1.` + base64 text.

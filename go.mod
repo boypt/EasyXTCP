@@ -1,4 +1,4 @@
-module xfrp
+module easyxtcp
 
 go 1.26.0
 

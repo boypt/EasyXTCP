@@ -1,4 +1,4 @@
-# Chinese translations for xfrp. ID = English source text.
+# Chinese translations for easyxtcp. ID = English source text.
 # Generated from code; do not hand-edit IDs. Edit `other` values only.
 
 [" ("]
@@ -16,8 +16,8 @@ other = "（打洞成功后优先用）\n"
 [" is already in the list"]
 other = " 已在列表中"
 
-["# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"]
-other = "# xfrp 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n"
+["# EasyXTCP server config (can be generated in the Server settings UI, editable by hand)\n"]
+other = "# EasyXTCP 服务器配置（可由程序内“服务器配置”界面生成，可手动编辑）\n"
 
 ["%d connection(s), %s"]
 other = "共 %d 个连接，%s"
@@ -60,9 +60,6 @@ other = "=== 控制端配置已生成 ==="
 
 ["=== Share config ready ==="]
 other = "=== 受控端配置已生成 ==="
-
-["=== xfrp Port Mapper ==="]
-other = "=== xfrp端口远程映射 ==="
 
 ["Add at least one target or share code first."]
 other = "请先添加至少一个目标或分享码。"
@@ -514,23 +511,23 @@ other = "visitor %q 未就绪（%s）"
 ["webServer not configured"]
 other = "未配置 webServer"
 
-["xfrp Client"]
-other = "xfrp 控制端"
+["EasyXTCP Client"]
+other = "EasyXTCP 控制端"
 
-["xfrp Host"]
-other = "xfrp 受控端"
+["EasyXTCP Host"]
+other = "EasyXTCP 受控端"
 
-["xfrp Port Mapper"]
-other = "xfrp端口远程映射"
+["EasyXTCP Remote Port Mapping"]
+other = "EasyXTCP 远程端口映射"
 
-["xfrp Port Mapper (server not configured)"]
-other = "xfrp端口远程映射（未配置服务器）"
+["EasyXTCP Remote Port Mapping (server not configured)"]
+other = "EasyXTCP 远程端口映射（未配置服务器）"
 
-["xfrp Port Mapper - %s:%d"]
-other = "xfrp端口远程映射 - %s:%d"
+["EasyXTCP Remote Port Mapping - %s:%d"]
+other = "EasyXTCP 远程端口映射 - %s:%d"
 
-["xfrp Setup"]
-other = "xfrp 首次配置"
+["EasyXTCP Setup"]
+other = "EasyXTCP 首次配置"
 
 ["× "]
 other = "× "
@@ -619,8 +616,8 @@ other = "删除全部"
 ["Link Info"]
 other = "链接信息"
 
-["xfrp - share local service ports over STCP/XTCP tunnels.\n\nUsage:\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  xfrp gui                            open the GUI (Windows)\n  xfrp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux."]
-other = "xfrp —— 通过 STCP/XTCP 隧道分享本地服务端口。\n\n用法：\n  xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   受控端（别名：host）\n  xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   控制端（别名：client）\n  xfrp gui                            打开图形界面（Windows）\n  xfrp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。"
+["EasyXTCP - remote port mapping over STCP/XTCP tunnels.\n\nUsage:\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  easyxtcp gui                            open the GUI (Windows)\n  easyxtcp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux."]
+other = "EasyXTCP —— 基于 STCP/XTCP 隧道的远程端口映射。\n\n用法：\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   映射端（别名：host）\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   访问端（别名：client）\n  easyxtcp gui                            打开图形界面（Windows）\n  easyxtcp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。"
 
 ["Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"]
 other = "本地监听 IP（全局；--bind/--p2p-bind 中的 host 会覆盖它，0.0.0.0 为全地址）"

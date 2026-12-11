@@ -1,12 +1,12 @@
 package config
 
 import (
+	"easyxtcp/internal/i18n"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"xfrp/internal/i18n"
 )
 
 // ServerTomlPaths returns the server.toml lookup paths in priority order: current working directory → program directory.
@@ -45,7 +45,7 @@ func ParseServerToml(raw string) (ServerConf, error) { return parseServerToml(ra
 // BlankTemplate blank config template: generated at startup when the file is missing, users just fill in the comments to use it.
 func BlankTemplate() string {
 	if i18n.En {
-		return `# xfrp server config: fill in your frps info and save as server.toml next to xfrp.
+		return `# EasyXTCP server config: fill in your frps info and save as server.toml next to easyxtcp.
 serverAddr = ""
 serverPort = 7000
 # Fill in if auth is required, delete otherwise
@@ -59,7 +59,7 @@ transport.tls.enable = true
 # natHoleStunServer = "stun.xxx:3478"
 `
 	}
-	return `# xfrp 服务器配置：填入你的 frps 信息后保存（文件名为 server.toml，与 xfrp 运行目录同级）。
+	return `# EasyXTCP 服务器配置：填入你的 frps 信息后保存（文件名为 server.toml，与 easyxtcp 运行目录同级）。
 serverAddr = ""
 serverPort = 7000
 # 有鉴权才填，无鉴权可删除本行
@@ -92,7 +92,7 @@ func EnsureServerToml() (string, bool, error) {
 // FormatServer serializes the config into server.toml text (fields + Extra passthrough lines + optional STUN).
 func FormatServer(s ServerConf) string {
 	var b strings.Builder
-	b.WriteString(i18n.T("# xfrp server config (can be generated in the Server settings UI, editable by hand)\n"))
+	b.WriteString(i18n.T("# EasyXTCP server config (can be generated in the Server settings UI, editable by hand)\n"))
 	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
 	if s.Token != "" {
 		b.WriteString(fmt.Sprintf("token = %q\n", s.Token))

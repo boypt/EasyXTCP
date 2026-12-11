@@ -13,10 +13,10 @@ import (
 const DefaultShareTTL = 24 * time.Hour
 
 // CacheFileName is the legacy single-file cache name (no longer used, kept for reference).
-const CacheFileName = "xfrp-share.cache"
+const CacheFileName = "easyxtcp-share.cache"
 
 // GroupCacheFilePath is the cache path of the whole-code share identity: a single file under the system
-// temp directory (Linux /tmp, Windows %TEMP%) named by the frp user (e.g. xfrp-share-alice.cache).
+// temp directory (Linux /tmp, Windows %TEMP%) named by the frp user (e.g. easyxtcp-share-alice.cache).
 // Every target in one share code shares this one key, so the code stays short; the file is reused
 // while unexpired, and deleting + re-adding a target keeps the key.
 // The user name further isolates users on the same machine (non-file-name characters
@@ -24,11 +24,13 @@ const CacheFileName = "xfrp-share.cache"
 // falling back to uid when unreadable, so it is never empty.
 // It also cleans up zombie files older than 30 days along the way (including stale per-target files from older versions).
 func GroupCacheFilePath() string {
-	base := "xfrp-share-" + cacheUserTag() + ".cache"
-	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "xfrp-share-*.cache")); matches != nil {
-		for _, m := range matches {
-			if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) > 30*24*time.Hour {
-				_ = os.Remove(m)
+	base := "easyxtcp-share-" + cacheUserTag() + ".cache"
+	for _, pattern := range []string{"easyxtcp-share-*.cache", "xfrp-share-*.cache"} {
+		if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), pattern)); matches != nil {
+			for _, m := range matches {
+				if st, err := os.Stat(m); err == nil && time.Since(st.ModTime()) > 30*24*time.Hour {
+					_ = os.Remove(m)
+				}
 			}
 		}
 	}
@@ -75,9 +77,15 @@ type GroupIdentity struct {
 func LoadOrCreateGroupIdentity(ttl time.Duration) (user, secret string, reused bool, err error) {
 	path := GroupCacheFilePath()
 	if ttl > 0 {
-		if raw, rerr := os.ReadFile(path); rerr == nil {
-			var e GroupIdentity
-			if json.Unmarshal(raw, &e) == nil && e.User != "" && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
+		for i, candidate := range []string{path, legacyGroupCacheFilePath(path)} {
+			e, ok := readGroupIdentity(candidate, ttl)
+			if ok {
+				if i == 1 {
+					// Keep the cached credentials stable across the product rename.
+					if werr := os.WriteFile(path, []byte(mustMarshal(e)), 0600); werr != nil {
+						return "", "", false, werr
+					}
+				}
 				return e.User, e.Secret, true, nil
 			}
 		}
@@ -88,6 +96,22 @@ func LoadOrCreateGroupIdentity(ttl time.Duration) (user, secret string, reused b
 		return "", "", false, werr
 	}
 	return user, secret, false, nil
+}
+
+func legacyGroupCacheFilePath(path string) string {
+	return filepath.Join(filepath.Dir(path), "xfrp-share-"+cacheUserTag()+".cache")
+}
+
+func readGroupIdentity(path string, ttl time.Duration) (GroupIdentity, bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return GroupIdentity{}, false
+	}
+	var e GroupIdentity
+	if json.Unmarshal(raw, &e) != nil || e.User == "" || e.Secret == "" || time.Since(e.CreatedAt) >= ttl {
+		return GroupIdentity{}, false
+	}
+	return e, true
 }
 
 func mustMarshal(v any) string {

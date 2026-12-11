@@ -1,7 +1,7 @@
-# AGENTS.md — xfrp developer notes
+# AGENTS.md — EasyXTCP developer notes
 
-An frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with other operators
-remotely via STCP/XTCP tunnels; works with a user-configured frps server (`server.toml`).
+EasyXTCP is a remote port mapping tool for exposing local services (SSH, RDP, MySQL…) to remote operators
+via STCP/XTCP tunnels; it works with a user-configured frps server (`server.toml`).
 One-click switching between host (share) and client (connect).
 Windows native GUI (windigo), Linux CLI.
 
@@ -14,15 +14,15 @@ Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-
 make linux windows   # cross-compiled amd64 builds (verified to cross-compile)
 make dist            # create dist/linux-amd64.zip and dist/windows-amd64.zip (Win7 Go build + matching frpc + templates + README)
 make test vet        # unit tests / static checks
-./xfrp share --target 127.0.0.1:3389        # host side
-./xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000  # client side
+./easyxtcp share --target 127.0.0.1:3389        # host side
+./easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000  # client side
 ```
 
 ## Architecture
 
 - `main.go` / `gui_stub.go` (`!windows` usage-only GUI stub) / `gui_windows.go` (`windows` native GUI)
 - `internal/config`: `server.toml` parsing (`load.go`) + frpc.toml generation (`toml.go`)
-- `internal/share`: share code `xfrp1.` + base64url(JSON), random names/keys
+- `internal/share`: share code `easyxtcp1.` + base64url(JSON), random names/keys
 - `internal/frpc`: frpc lookup next to the binary, child process start/stop, webServer status polling
 
 ## Key conventions (learned the hard way — do not regress)
@@ -116,7 +116,7 @@ make test vet        # unit tests / static checks
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
 18. Share identity reuse: `internal/share/sharecache.go` caches one group-wide identity per OS user
-    (`GroupCacheFilePath()`: a single file `xfrp-share-<user>.cache` in the system temp dir, 0600):
+    (`GroupCacheFilePath()`: a single file `easyxtcp-share-<user>.cache` in the system temp dir, 0600):
     frp user `<os-user>-<8 hex random>` (OS name alone is guessable; dots become dashes so it never
     blurs with the `user.proxy` separator on frps) plus a random secretKey, sharing one lifetime;
     user name (env, falling back to uid) isolates users on shared machines;
@@ -124,7 +124,7 @@ make test vet        # unit tests / static checks
     TTL (default 24h, CLI `--ttl` tunable, 0 forces rotation) reuses the same share code while unexpired;
     GUI follows the same rule (deleting + re-adding a target keeps the identity; the whole code shares it).
     Secrets are always randomly generated, never time-derived (predictable = unsafe).
-19. The Windows GUI needs manifest 6.0 (`xfrp.manifest` + `app_windows_amd64.syso` committed):
+19. The Windows GUI needs manifest 6.0 (`easyxtcp.manifest` + `app_windows_amd64.syso` committed):
     without it everything renders in comctl32 v5 classic style with inconsistent fonts; v6 unifies on Visual Styles.
     Re-run `make manifest` after touching the manifest (needs network for the rsrc tool); daily builds just use the committed syso.
 20. i18n: English-first. Code calls `internal/i18n.T("English source")` (the English text is the message ID and the fallback) and

@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"xfrp/internal/i18n"
+	"easyxtcp/internal/i18n"
 
+	"easyxtcp/internal/frpc"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
-	"xfrp/internal/frpc"
 )
 
 // maybeDashboard takes over status display on a TTY and when not in debug: a Bubble Tea dashboard,
@@ -178,9 +178,9 @@ func (d *dashModel) refresh() {
 func (d dashModel) View() string {
 	var b strings.Builder
 	if d.ctrl {
-		b.WriteString(dashTitle.Render(i18n.T("xfrp Client")) + "\n")
+		b.WriteString(dashTitle.Render(i18n.T("EasyXTCP Client")) + "\n")
 	} else {
-		b.WriteString(dashTitle.Render(i18n.T("xfrp Host")) + "\n")
+		b.WriteString(dashTitle.Render(i18n.T("EasyXTCP Host")) + "\n")
 	}
 	// Table height = content area + header (title row + bottom border, 2 lines total): SetHeight subtracts the header height internally.
 	d.tbl.SetHeight(len(d.tbl.Rows()) + 2)

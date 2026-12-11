@@ -15,16 +15,16 @@ import (
 	"time"
 	"unsafe"
 
+	"easyxtcp/internal/config"
+	"easyxtcp/internal/frpc"
+	"easyxtcp/internal/i18n"
+	"easyxtcp/internal/share"
 	"github.com/atotto/clipboard"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 	"github.com/rodrigocfd/windigo/wstr"
 	"golang.org/x/sys/windows"
-	"xfrp/internal/config"
-	"xfrp/internal/frpc"
-	"xfrp/internal/i18n"
-	"xfrp/internal/share"
 )
 
 // guiShareDest is one target on the Host page: target + a pair of STCP/XTCP names.
@@ -268,9 +268,9 @@ func setButtonIcon(btn *ui.Button, shellIndex int) {
 // mainTitle is the main window title: show a placeholder when unconfigured, so an empty address does not produce an odd title.
 func mainTitle(srv config.ServerConf, srvPath string) string {
 	if srvPath == "" {
-		return i18n.T("xfrp Port Mapper (server not configured)")
+		return i18n.T("EasyXTCP Remote Port Mapping (server not configured)")
 	}
-	return i18n.Tf("xfrp Port Mapper - %s:%d", srv.ServerAddr, srv.ServerPort)
+	return i18n.Tf("EasyXTCP Remote Port Mapping - %s:%d", srv.ServerAddr, srv.ServerPort)
 }
 
 // attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
@@ -340,11 +340,11 @@ func runGui() {
 	// Background goroutines (probes, 5s tickers) are not covered; they fail via setStatus paths.
 	defer func() {
 		if r := recover(); r != nil {
-			msg := fmt.Sprintf("xfrp panic:\n%v\n\n%s", r, debug.Stack())
+			msg := fmt.Sprintf("EasyXTCP panic:\n%v\n\n%s", r, debug.Stack())
 			if len(msg) > 4000 {
 				msg = msg[:4000] + "\n...(truncated)"
 			}
-			win.HWND(0).MessageBox(msg, "xfrp", co.MB_ICONERROR)
+			win.HWND(0).MessageBox(msg, "EasyXTCP", co.MB_ICONERROR)
 		}
 	}()
 	runtime.LockOSThread()
@@ -390,7 +390,7 @@ func runGui() {
 	var btnAddShare, btnVisitAdd *ui.Button
 	var btnConfig, btnStatus *ui.Button
 	var linkSrv *ui.SysLink
-	var linkAddr string // current server shown in the link; copied on click
+	var linkAddr string    // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
 	var sbar *ui.StatusBar
 	var logLines []string
@@ -454,11 +454,11 @@ func runGui() {
 	// C2 context menus and the C3a Copy buttons).
 	copyText := func(s, what string) {
 		if strings.TrimSpace(s) == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Nothing to copy yet"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Nothing to copy yet"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		if err := clipboard.WriteAll(s); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return
 		}
 		setStatus(i18n.Tf("%s copied to clipboard", what))
@@ -517,11 +517,10 @@ func runGui() {
 	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(294, 20)).Width(ui.DpiX(60)).Text("3389"))
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
-	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK).WndStyle(co.WS_CHILD | co.WS_VISIBLE | co.WS_TABSTOP))
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
 	attachPortSpinner(upTargetPort, txtTargetPort)
 	// Add feeds the table below; the single global Start/Stop in the bottom bar runs everything.
-	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
-
+	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
 		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 150)).
@@ -632,7 +631,7 @@ func runGui() {
 	}
 
 	ui.NewStatic(sharePage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 214)))
-	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 208)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnCopyCode := ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Copy")).Position(ui.Dpi(502, 208)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	btnCopyCode.On().BnClicked(func() { copyText(txtShareCode.Text(), i18n.T("Share code")) })
 	txtShareCode = ui.NewEdit(sharePage, ui.OptsEdit().
 		Position(ui.Dpi(20, 234)).Width(ui.DpiX(570)).Height(ui.DpiY(72)).
@@ -642,13 +641,13 @@ func runGui() {
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
 	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
-	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen IP")).Position(ui.Dpi(20, 56)))
 	txtListen := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 54)).Width(ui.DpiX(100)).Text("127.0.0.1"))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(208, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(285, 54)).Width(ui.DpiX(60)).Text("6000"))
-	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(345, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK).WndStyle(co.WS_CHILD | co.WS_VISIBLE | co.WS_TABSTOP))
+	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(345, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
 	attachPortSpinner(upBind, txtBind)
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
@@ -720,7 +719,7 @@ func runGui() {
 			return
 		}
 		needSetup = false
-		win.HWND(0).MessageBox(i18n.T("server.toml not found. Please configure the frps server first."), i18n.T("xfrp Setup"), co.MB_ICONINFORMATION)
+		win.HWND(0).MessageBox(i18n.T("server.toml not found. Please configure the frps server first."), i18n.T("EasyXTCP Setup"), co.MB_ICONINFORMATION)
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
 			setStatus(i18n.T("Server config saved to ") + srvPath)
@@ -813,7 +812,7 @@ func runGui() {
 
 	// ===== Bottom of the main window: start/stop + two icon-only buttons, status / log =====
 	// One global Start/Stop drives the single frpc process (Host + Client merged); tabs only edit their lists.
-	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
+	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	btnConfig = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(104, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
 	btnStatus = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(140, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
 
@@ -966,32 +965,32 @@ func runGui() {
 		hot := mgr.Running()
 		host := strings.TrimSpace(txtTarget.Text())
 		if host == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Target address cannot be empty"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Target address cannot be empty"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		port, err := strconv.Atoi(digitsOnly(txtTargetPort.Text()))
 		if err != nil || port < 1 || port > 65535 {
-			wnd.Hwnd().MessageBox(i18n.T("Target port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Target port must be 1-65535"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		target := fmt.Sprintf("%s:%d", host, port)
 		for _, d := range dests {
 			if d.target == target {
-				wnd.Hwnd().MessageBox(i18n.T("This target is already in the list"), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("This target is already in the list"), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
 		}
 		// One process serves one frps: refuse targets while connections from other servers exist.
 		for _, v := range visits {
 			if v.addr != srv.ServerAddr || v.port != srv.ServerPort {
-				wnd.Hwnd().MessageBox(i18n.T("Remove connections from other servers before adding host targets."), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("Remove connections from other servers before adding host targets."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
 		}
 		stcp, xtcp := share.ProxyPairFor(target)
 		secret, u, reused, err := share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 		if err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return
 		}
 		shareSecret, shareUser = secret, u
@@ -1004,7 +1003,7 @@ func runGui() {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
 			if err := writeFrpcToml(); err != nil {
 				dests = dests[:len(dests)-1]
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			if err := applyConfig(); err != nil {
@@ -1012,7 +1011,7 @@ func runGui() {
 				rebuildShareList()
 				_ = writeFrpcToml()
 				refreshShareCodeText(procSrv)
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			rebuildShareList()
@@ -1075,7 +1074,7 @@ func runGui() {
 		hot := mgr.Running()
 		sel := lvDests.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox(i18n.T("Select target(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Select target(s) in the list first (multi-select / Ctrl+A supported)"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		drop := map[int]bool{}
@@ -1100,7 +1099,7 @@ func runGui() {
 			codeSrv = procSrv
 			if err := writeFrpcToml(); err != nil {
 				dests = oldDests
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			if err := applyConfig(); err != nil {
@@ -1108,7 +1107,7 @@ func runGui() {
 				rebuildShareList()
 				_ = writeFrpcToml()
 				refreshShareCodeText(procSrv)
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 		}
@@ -1123,11 +1122,11 @@ func runGui() {
 	}
 	startAll := func() {
 		if srvPath == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		if len(dests) == 0 && len(visits) == 0 {
-			wnd.Hwnd().MessageBox(i18n.T("Add at least one target or share code first."), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Add at least one target or share code first."), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		// One process, one frps: hosting pins the process server to server.toml (visits must match it);
@@ -1137,7 +1136,7 @@ func runGui() {
 			// Pure visiting follows the codes' shared origin.
 			for _, v := range visits[1:] {
 				if v.addr != visits[0].addr || v.port != visits[0].port {
-					wnd.Hwnd().MessageBox(i18n.T("All share codes must come from the same frps server"), "xfrp", co.MB_ICONWARNING)
+					wnd.Hwnd().MessageBox(i18n.T("All share codes must come from the same frps server"), "EasyXTCP", co.MB_ICONWARNING)
 					return
 				}
 			}
@@ -1145,7 +1144,7 @@ func runGui() {
 		} else {
 			for _, v := range visits {
 				if v.addr != procSrv.ServerAddr || v.port != procSrv.ServerPort {
-					wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "xfrp", co.MB_ICONWARNING)
+					wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "EasyXTCP", co.MB_ICONWARNING)
 					return
 				}
 			}
@@ -1158,13 +1157,13 @@ func runGui() {
 			var err error
 			shareSecret, shareUser, _, err = share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 			if err != nil {
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 		}
 		activeWeb = config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
 		if err := writeFrpcToml(); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return
 		}
 		// Drop legacy split configs so a stale frpc-share.toml / frpc-visitor.toml is never mistaken for the live one.
@@ -1175,7 +1174,7 @@ func runGui() {
 		_, pairs := buildVisitData()
 		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return
 		}
 		running.Store(true)
@@ -1225,26 +1224,26 @@ func runGui() {
 		code := strings.TrimSpace(txtCode.Text())
 		info, err := share.Decode(code)
 		if err != nil {
-			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		if hot {
 			// Hot-add while running: the code must point at the running session's frps.
 			if info.Addr != procSrv.ServerAddr || info.Port != procSrv.ServerPort {
-				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the running session. Stop it first."), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the running session. Stop it first."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
 		} else if len(dests) > 0 {
 			// Hosting pins the process server to server.toml: refuse foreign codes up front.
 			if info.Addr != srv.ServerAddr || info.Port != srv.ServerPort {
-				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
 		}
 		// One frpc process carries one top-level frp user: codes from different users cannot be mixed in one session.
 		for _, v := range visits {
 			if v.user != info.User {
-				wnd.Hwnd().MessageBox(i18n.T("Share codes from different users cannot be mixed in one session. Stop it first."), "xfrp", co.MB_ICONWARNING)
+				wnd.Hwnd().MessageBox(i18n.T("Share codes from different users cannot be mixed in one session. Stop it first."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
 			break
@@ -1254,12 +1253,12 @@ func runGui() {
 		// All new connections share the global listen IP in the input box; existing rows keep their own address.
 		listenIP := strings.TrimSpace(txtListen.Text())
 		if net.ParseIP(listenIP) == nil {
-			wnd.Hwnd().MessageBox(i18n.T("Listen address must be a valid IP (127.0.0.1 or 0.0.0.0)"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Listen address must be a valid IP (127.0.0.1 or 0.0.0.0)"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		next, err := strconv.Atoi(digitsOnly(txtBind.Text()))
 		if err != nil || next < 1 || next > 65535 {
-			wnd.Hwnd().MessageBox(i18n.T("Local listen port must be 1-65535"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Local listen port must be 1-65535"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		dests := info.Dests
@@ -1271,7 +1270,7 @@ func runGui() {
 			}
 			for _, d := range dests {
 				if v.name == d.Name {
-					wnd.Hwnd().MessageBox(i18n.T("Share code ")+d.Name+i18n.T(" is already in the list"), "xfrp", co.MB_ICONWARNING)
+					wnd.Hwnd().MessageBox(i18n.T("Share code ")+d.Name+i18n.T(" is already in the list"), "EasyXTCP", co.MB_ICONWARNING)
 					return
 				}
 			}
@@ -1308,7 +1307,7 @@ func runGui() {
 			plans = append(plans, planned{d: d, stcpBind: sb, xtcpBind: xb})
 		}
 		if !full {
-			wnd.Hwnd().MessageBox(i18n.T("No free ports available from the start port"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("No free ports available from the start port"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		base := len(visits)
@@ -1337,7 +1336,7 @@ func runGui() {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
 			if err := writeFrpcToml(); err != nil {
 				visits = visits[:base]
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			if err := applyConfig(); err != nil {
@@ -1345,7 +1344,7 @@ func runGui() {
 				rebuildVisitList()
 				_ = writeFrpcToml()
 				txtVisitMap.SetText("")
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			_, pairs := buildVisitData()
@@ -1367,7 +1366,7 @@ func runGui() {
 		hot := mgr.Running()
 		sel := lvVisits.SelectedItems()
 		if len(sel) == 0 {
-			wnd.Hwnd().MessageBox(i18n.T("Select connection(s) in the list first (multi-select / Ctrl+A supported)"), "xfrp", co.MB_ICONWARNING)
+			wnd.Hwnd().MessageBox(i18n.T("Select connection(s) in the list first (multi-select / Ctrl+A supported)"), "EasyXTCP", co.MB_ICONWARNING)
 			return
 		}
 		drop := map[int]bool{}
@@ -1391,14 +1390,14 @@ func runGui() {
 			// Hot-delete while running: rewrite the toml + reload, roll back the list on failure.
 			if err := writeFrpcToml(); err != nil {
 				visits = oldVisits
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			if err := applyConfig(); err != nil {
 				visits = oldVisits
 				rebuildVisitList()
 				_ = writeFrpcToml()
-				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 				return
 			}
 			_, pairs := buildVisitData()

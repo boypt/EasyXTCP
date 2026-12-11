@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="xfrp" type="win32"/>
-  <description>xfrp 远程端口分享</description>
+  <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="easyxtcp" type="win32"/>
+  <description>EasyXTCP Remote Port Mapping</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
