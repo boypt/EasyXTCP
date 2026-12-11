@@ -41,6 +41,25 @@ func TestChineseLocale(t *testing.T) {
 	}
 }
 
+func TestCustomModeTranslations(t *testing.T) {
+	SetLocale("zh_CN.UTF-8")
+	defer SetLocale("en")
+	for source, want := range map[string]string{
+		"&Browse": "浏览(&B)",
+		"Custom":  "自定义",
+		"Role":    "角色",
+		"Name":    "名称",
+		"Summary": "摘要",
+	} {
+		if got := T(source); got != want {
+			t.Errorf("T(%q) = %q, want %q", source, got, want)
+		}
+	}
+	if got := Tf("Loaded %d custom frpc entries.", 3); got != "已加载 3 个自定义 frpc 配置项。" {
+		t.Errorf("custom entry translation = %q", got)
+	}
+}
+
 func TestLocaleMatching(t *testing.T) {
 	for tag, wantEn := range map[string]bool{
 		"zh_CN.UTF-8": true, "zh_TW.UTF-8": true, "zh-Hans-CN": true,

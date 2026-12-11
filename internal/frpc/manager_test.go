@@ -66,6 +66,22 @@ func TestLoginTracking(t *testing.T) {
 	}
 }
 
+func TestRawLogOnlyDoesNotTrackState(t *testing.T) {
+	var got []string
+	m := &Manager{
+		RawLogOnly: true,
+		OnLog:      func(line string) { got = append(got, line) },
+	}
+	line := "[client/service.go] login to server success, get run id [abc]"
+	m.pump(strings.NewReader(line + "\n"))
+	if m.LoggedIn() {
+		t.Fatal("RawLogOnly should not parse login state")
+	}
+	if len(got) != 1 || got[0] != line {
+		t.Fatalf("RawLogOnly should forward the original log line: %#v", got)
+	}
+}
+
 func TestProbeTCP(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -24,6 +24,8 @@ import (
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 	"github.com/rodrigocfd/windigo/wstr"
+	"github.com/rodrigocfd/windigo/x/cosh"
+	"github.com/rodrigocfd/windigo/x/winsh"
 	"golang.org/x/sys/windows"
 )
 
@@ -333,9 +335,8 @@ func ensureMainVisible(hWnd win.HWND) {
 		co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 }
 
-// Native Windows GUI (windigo): Tab pages separate Host / Client.
-// The Host page can add multiple targets sharing one frpc process (one toml, multiple proxy groups).
-// There is only the single server in server.toml; closing the window stops forwarding (Stop + destroy the window in WmClose, no background persistence).
+// Native Windows GUI (windigo): Host and Client share one managed frpc process;
+// Custom runs a separate frpc process from a user-selected config.
 func runGui() {
 	// Crash guard: windowsgui binaries have no console, so a main-thread panic would
 	// vanish without a trace (no window, no lingering process). Surface it instead.
@@ -351,6 +352,9 @@ func runGui() {
 		}
 	}()
 	runtime.LockOSThread()
+	if _, err := win.CoInitializeEx(co.COINIT_APARTMENTTHREADED | co.COINIT_DISABLE_OLE1DDE); err == nil {
+		defer win.CoUninitialize()
+	}
 
 	// SysLink ("SysLink" class) needs ICC_LINK_CLASS: windigo's initalGuiSetup only
 	// calls legacy InitCommonControls (Win95 set: up-down/progress/status/toolbar/tab...
@@ -358,14 +362,11 @@ func runGui() {
 	// installSubclass on a null handle panics during window creation.
 	_ = win.InitCommonControlsEx(co.ICC_LINK_CLASS)
 
-	// Create the main window first (single creation path, avoiding rendering differences caused by multiple Main windows);
-	// with no initial server.toml, automatically open the config dialog after the main window first shows, to guide filling it in.
+	// Load an existing server config opportunistically for the title and share-code preview.
+	// A missing/invalid config does not block startup; Host start validates it when needed.
 	var srv config.ServerConf
 	var srvPath string
-	needSetup := false
-	if s, p, err := config.LoadServerWithPath(); err != nil {
-		needSetup = true
-	} else {
+	if s, p, err := config.LoadServerWithPath(); err == nil {
 		srv, srvPath = s, p
 	}
 
@@ -378,48 +379,83 @@ func runGui() {
 	)
 
 	mgr := &frpc.Manager{}
+	customMgr := &frpc.Manager{ShowAPILog: true, RawLogOnly: true}
 	var closed atomic.Bool
 	var probeBarCount atomic.Int32 // active XTCP probers; bar shows while > 0
-	var running atomic.Bool        // one frpc process serves Host and Client at once (merged frpc.toml)
+	var running atomic.Bool        // built-in Host + Client process state
 	var dests []guiShareDest
 	var visits []guiVisitEntry
 	var lvDests *ui.ListView
 	var lvVisits *ui.ListView
+	var lvCustom *ui.ListView
 	var txtLog *ui.Edit
 	var txtShareCode *ui.Edit
 	var txtVisitMap *ui.Edit
 	var pbProbe *ui.ProgressBar
-	var btnToggle *ui.Button // single global Start/Stop for the one frpc process
+	var btnToggle *ui.Button // selected-mode Start/Stop toggle
 	var btnAddShare, btnVisitAdd *ui.Button
 	var btnConfig, btnStatus *ui.Button
 	var linkSrv *ui.SysLink
 	var linkAddr string    // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
 	var sbar *ui.StatusBar
-	var logLines []string
+	var logLines []string // built-in manager logs and UI status messages
+	var customLogLines []string
+	var customConfigPath string
+	var isCustomMode func() bool = func() bool { return false }
+	var refreshToggle func()
+	var refreshModeButtons func()
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
 
-	// appendLog appends one line to the log window (caller guarantees the UI thread, already inside UiThread).
+	renderLogLines := func(lines []string) {
+		if txtLog.Hwnd() == 0 {
+			return
+		}
+		txtLog.SetText(strings.Join(lines, "\r\n"))
+		txtLog.SetSelection(1<<30, 1<<30)
+		_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+	}
+	// Log histories are separate so the Custom page shows only its own frpc
+	// output, even while the managed Host/Client process runs concurrently.
 	appendLog := func(line string) {
 		logLines = append(logLines, line)
 		if len(logLines) > 300 {
 			logLines = logLines[len(logLines)-300:]
 		}
-		if txtLog.Hwnd() == 0 {
-			return
+		if !isCustomMode() {
+			renderLogLines(logLines)
 		}
-		txtLog.SetText(strings.Join(logLines, "\r\n"))
-		txtLog.SetSelection(1<<30, 1<<30)
-		_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+	}
+	appendCustomLog := func(line string) {
+		customLogLines = append(customLogLines, line)
+		if len(customLogLines) > 300 {
+			customLogLines = customLogLines[len(customLogLines)-300:]
+		}
+		if isCustomMode() {
+			renderLogLines(customLogLines)
+		}
+	}
+	refreshCurrentLog := func() {
+		if isCustomMode() {
+			renderLogLines(customLogLines)
+		} else {
+			renderLogLines(logLines)
+		}
 	}
 
 	// Log window is a read-only multiline: keeps the most recent 300 accumulated lines (total additionally capped at 32KB), pinned to the end,
 	// and does not accept focus (no caret).
 	// The frpc log pump runs on a worker thread; UI updates return to the UI thread via UiThread, and scroll to the bottom explicitly.
-	mgr.OnLog = func(line string) {
+	onBuiltinFrpcLog := func(line string) {
 		line = frpc.StripANSI(line)
 		wnd.UiThread(func() { appendLog(line) })
 	}
+	onCustomFrpcLog := func(line string) {
+		line = frpc.StripANSI(line)
+		wnd.UiThread(func() { appendCustomLog(line) })
+	}
+	mgr.OnLog = onBuiltinFrpcLog
+	customMgr.OnLog = onCustomFrpcLog
 	// setStatus writes the status bar and records an entry in the log window at the same time (traceable when scrolling back); always returns to the UI thread via UiThread.
 	setStatus := func(s string) {
 		wnd.UiThread(func() {
@@ -432,16 +468,20 @@ func runGui() {
 			roleText := i18n.T("Idle")
 			countText := "—"
 			hasDests, hasVisits := len(dests) > 0, len(visits) > 0
-			switch {
-			case hasDests && hasVisits:
-				roleText = i18n.T("Host+Client")
-				countText = i18n.Tf("%d target(s)", len(dests)) + ", " + i18n.Tf("%d connection(s)", len(visits))
-			case hasDests:
-				roleText = i18n.T("Host")
-				countText = i18n.Tf("%d target(s)", len(dests))
-			case hasVisits:
-				roleText = i18n.T("Client")
-				countText = i18n.Tf("%d connection(s)", len(visits))
+			if isCustomMode() {
+				roleText = i18n.T("Custom")
+			} else {
+				switch {
+				case hasDests && hasVisits:
+					roleText = i18n.T("Host+Client")
+					countText = i18n.Tf("%d target(s)", len(dests)) + ", " + i18n.Tf("%d connection(s)", len(visits))
+				case hasDests:
+					roleText = i18n.T("Host")
+					countText = i18n.Tf("%d target(s)", len(dests))
+				case hasVisits:
+					roleText = i18n.T("Client")
+					countText = i18n.Tf("%d connection(s)", len(visits))
+				}
 			}
 			if cur := sbar.Part(1).Text(); cur != roleText {
 				sbar.Part(1).SetText(roleText)
@@ -449,7 +489,9 @@ func runGui() {
 			if cur := sbar.Part(2).Text(); cur != countText {
 				sbar.Part(2).SetText(countText)
 			}
-			appendLog(i18n.T("[Status] ") + s)
+			if !isCustomMode() {
+				appendLog(i18n.T("[Status] ") + s)
+			}
 		})
 	}
 
@@ -472,6 +514,7 @@ func runGui() {
 	wnd.On().WmClose(func() {
 		closed.Store(true)
 		mgr.Stop()
+		customMgr.Stop()
 		if hLogFont != 0 {
 			_ = hLogFont.DeleteObject()
 			hLogFont = 0
@@ -483,10 +526,8 @@ func runGui() {
 		running.Store(false)
 		mgr.Stop()
 		mgr.Pairs = nil
-		if btnToggle.Hwnd() != 0 {
-			btnToggle.SetText(i18n.T("&Start"))
-			setButtonIcon(btnToggle, shellIconStart)
-			fitButtonWidth(btnToggle)
+		if refreshToggle != nil {
+			refreshToggle()
 		}
 		for _, lv := range []struct {
 			lv        *ui.ListView
@@ -498,17 +539,37 @@ func runGui() {
 				}
 			}
 		}
-		setStatus(i18n.T("Stopped"))
+		if !isCustomMode() {
+			setStatus(i18n.T("Stopped"))
+		}
 	}
 
 	setTitle := func() {
 		wnd.Hwnd().SetWindowText(mainTitle(srv, srvPath))
 	}
 
-	// ===== Tab pages: Host / Client =====
-	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("Host"), i18n.T("Client")))
+	// ===== Tab pages: Host / Client / Custom =====
+	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("Host"), i18n.T("Client"), i18n.T("Custom")))
 	sharePage := tabs.Item(0).Child()
 	visitPage := tabs.Item(1).Child()
+	customPage := tabs.Item(2).Child()
+	isCustomMode = func() bool {
+		selected, ok := tabs.ItemSelected()
+		return ok && selected.Index() == 2
+	}
+
+	// ===== Custom page: load a complete user-owned frpc config =====
+	btnBrowseCustom := ui.NewButton(customPage, ui.OptsButton().Text(i18n.T("&Browse")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
+	txtCustomPath := ui.NewEdit(customPage, ui.OptsEdit().
+		Position(ui.Dpi(20, 20)).Width(ui.DpiX(470)).
+		CtrlStyle(co.ES_READONLY|co.ES_AUTOHSCROLL))
+	lvCustom = ui.NewListView(customPage, ui.OptsListView().
+		Position(ui.Dpi(20, 52)).Size(ui.Dpi(570, 286)).
+		Column(i18n.T("Role"), ui.DpiX(70)).
+		Column(i18n.T("Name"), ui.DpiX(145)).
+		Column(i18n.T("Type"), ui.DpiX(70)).
+		Column(i18n.T("Summary"), ui.DpiX(280)).
+		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 
 	// ===== Host page: multi-target list =====
 	// (C4 groupboxes reverted: the dense layout has no room for group titles;
@@ -522,7 +583,7 @@ func runGui() {
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	attachPortSpinner(upTargetPort, txtTargetPort)
-	// Add feeds the table below; the single global Start/Stop in the bottom bar runs everything.
+	// Add feeds the table below; the bottom Start/Stop controls the selected instance.
 	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -553,6 +614,39 @@ func runGui() {
 		}
 		lv.Col(last).SetWidth(w)
 	}
+	rebuildCustomTable := func(entries []config.FrpcEntry) {
+		if lvCustom.Hwnd() == 0 {
+			return
+		}
+		lvCustom.SetRedraw(false)
+		defer lvCustom.SetRedraw(true)
+		lvCustom.DeleteAllItems()
+		for _, entry := range entries {
+			lvCustom.AddItem(entry.Role, entry.Name, entry.Type, entry.Summary)
+		}
+		fitLastCol(lvCustom, 3)
+	}
+	btnBrowseCustom.On().BnClicked(func() {
+		path := pickFrpcConfig(wnd.Hwnd())
+		if path == "" {
+			return
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
+			return
+		}
+		customConfigPath = path
+		txtCustomPath.SetText(path)
+		entries, err := config.ParseFrpcEntries(string(raw))
+		if err != nil {
+			rebuildCustomTable(nil)
+			setStatus(i18n.Tf("Could not parse custom frpc config: %v", err))
+			return
+		}
+		rebuildCustomTable(entries)
+		setStatus(i18n.Tf("Loaded %d custom frpc entries.", len(entries)))
+	})
 
 	// Protocol icons (shell32 ordinals, zero resource cost): STCP/XTCP rows get distinct 16px icons
 	// from the shared protoImgList (assigned via LVM_SETIMAGELIST in ensureProtoIcons;
@@ -660,16 +754,17 @@ func runGui() {
 		Column(i18n.T("Proto"), ui.DpiX(50)).
 		Column(i18n.T("Status"), ui.DpiX(190)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
-	// Paint both pages gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
+	// Paint every page gray to match the main window (classic dialog background); label brushes switch to gray in sync: no white blocks, no smearing when switching tabs.
 	grayPage(sharePage)
 	grayPage(visitPage)
+	grayPage(customPage)
 	// B3: status tint for tab labels (foreground only; opaque BTNFACE brush unchanged, no smearing).
 	// Tab switches otherwise accumulate ghosts: transparent groupbox interiors are
 	// never erased (parent FillRect skips child rects), so hidden-page pixels persist
-	// under the newly shown page. Force a full erase+repaint of both pages on every
+	// under the newly shown page. Force a full erase+repaint of every page on each
 	// switch; each transparent child erases via WmCtlColorStatic's opaque brush.
 	tabs.On().TcnSelChange(func() {
-		for _, pg := range []*ui.Control{sharePage, visitPage} {
+		for _, pg := range []*ui.Control{sharePage, visitPage, customPage} {
 			if pg.Hwnd() == 0 {
 				continue
 			}
@@ -684,8 +779,15 @@ func runGui() {
 			invalidateTree(pg.Hwnd())
 			_ = pg.Hwnd().UpdateWindow()
 		}
+		if refreshModeButtons != nil {
+			refreshModeButtons()
+		}
+		if refreshToggle != nil {
+			refreshToggle()
+		}
+		refreshCurrentLog()
 	})
-	// On first show, clamp the window on screen and automatically open the server config dialog (when there is no initial server.toml).
+	// On first show, clamp the window and initialize controls whose HWNDs are lazy.
 	// Note windigo executes only the last-registered handler per message, so this WmShowWindow is registered exactly once.
 	shownOnce := false
 	wnd.On().WmShowWindow(func(p ui.WmShowWindow) {
@@ -697,7 +799,7 @@ func runGui() {
 			// Windigo puts each Tab page's controls inside a child container.
 			// Mark those containers as control parents so IsDialogMessage can
 			// recursively include all page controls in keyboard Tab traversal.
-			for _, page := range []*ui.Control{sharePage, visitPage} {
+			for _, page := range []*ui.Control{sharePage, visitPage, customPage} {
 				if exStyle, err := page.Hwnd().GetWindowLongPtr(co.GWLP_EXSTYLE); err == nil {
 					_, _ = page.Hwnd().SetWindowLongPtr(co.GWLP_EXSTYLE, exStyle|uintptr(co.WS_EX_CONTROLPARENT))
 				}
@@ -715,7 +817,7 @@ func runGui() {
 				_, _ = txtLog.Hwnd().SendMessage(co.WM_SETFONT, win.WPARAM(hLogFont), 1)
 			}
 			// Win7 fallback: Center's centering takes the monitor work area via Monitor, and on some machines it fails
-			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen before opening the config dialog.
+			// and computes negative coordinates, so the window flies off-screen (only a corner visible at the top-left); clamp back to the primary screen.
 			ensureMainVisible(wnd.Hwnd())
 			// Button icons need valid HWNDs, so they are set here on first show, not at creation.
 			setButtonIcon(btnAddShare, shellIconAdd)
@@ -730,15 +832,14 @@ func runGui() {
 			fitButtonWidthRight(btnCopyCode, sharePage.Hwnd())
 			fitButtonWidthRight(btnVisitAdd, visitPage.Hwnd())
 			fitButtonWidth(btnToggle)
-		}
-		if !needSetup {
-			return
-		}
-		needSetup = false
-		win.HWND(0).MessageBox(i18n.T("server.toml not found. Please configure the frps server first."), i18n.T("EasyXTCP Setup"), co.MB_ICONINFORMATION)
-		if openServerConfigEditor(wnd, &srv, &srvPath) {
-			setTitle()
-			setStatus(i18n.T("Server config saved to ") + srvPath)
+			fitButtonWidthRight(btnBrowseCustom, customPage.Hwnd())
+			if refreshModeButtons != nil {
+				refreshModeButtons()
+			}
+			if refreshToggle != nil {
+				refreshToggle()
+			}
+			refreshCurrentLog()
 		}
 	})
 
@@ -827,10 +928,58 @@ func runGui() {
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
 	// ===== Bottom of the main window: start/stop + two icon-only buttons, status / log =====
-	// One global Start/Stop drives the single frpc process (Host + Client merged); tabs only edit their lists.
+	// One global Start/Stop targets the selected instance; Host + Client remain a merged managed process.
 	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	btnConfig = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(104, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
 	btnStatus = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(140, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
+	refreshToggle = func() {
+		if btnToggle.Hwnd() == 0 {
+			return
+		}
+		isRunning := mgr.Running()
+		if isCustomMode() {
+			isRunning = customMgr.Running()
+		}
+		label, icon := i18n.T("&Start"), shellIconStart
+		if isRunning {
+			label, icon = i18n.T("St&op"), shellIconStop
+		}
+		if btnToggle.Text() != label {
+			btnToggle.SetText(label)
+			setButtonIcon(btnToggle, icon)
+			fitButtonWidth(btnToggle)
+		}
+	}
+	refreshModeButtons = func() {
+		if btnConfig.Hwnd() == 0 || btnStatus.Hwnd() == 0 {
+			return
+		}
+		enabled := !isCustomMode()
+		btnConfig.Hwnd().EnableWindow(enabled)
+		btnStatus.Hwnd().EnableWindow(enabled)
+		roleText, countText := i18n.T("Idle"), "—"
+		if isCustomMode() {
+			roleText = i18n.T("Custom")
+		} else {
+			switch {
+			case len(dests) > 0 && len(visits) > 0:
+				roleText = i18n.T("Host+Client")
+				countText = i18n.Tf("%d target(s)", len(dests)) + ", " + i18n.Tf("%d connection(s)", len(visits))
+			case len(dests) > 0:
+				roleText, countText = i18n.T("Host"), i18n.Tf("%d target(s)", len(dests))
+			case len(visits) > 0:
+				roleText, countText = i18n.T("Client"), i18n.Tf("%d connection(s)", len(visits))
+			}
+		}
+		if sbar.Hwnd() != 0 {
+			if sbar.Part(1).Text() != roleText {
+				sbar.Part(1).SetText(roleText)
+			}
+			if sbar.Part(2).Text() != countText {
+				sbar.Part(2).SetText(countText)
+			}
+		}
+	}
 
 	// Read-only multiline edits can consume Tab instead of returning focus to
 	// IsDialogMessage. These are the last tab stops on their pages, so explicitly
@@ -918,7 +1067,7 @@ func runGui() {
 	// An empty list clears the box: a code with no targets is invalid and must not linger.
 	// The code is final at add time (always dual-protocol); starting never rewrites it.
 	refreshShareCodeText := func(srv config.ServerConf) {
-		if len(dests) == 0 {
+		if len(dests) == 0 || srv.ServerAddr == "" || srv.ServerPort == 0 {
 			txtShareCode.SetText("")
 			return
 		}
@@ -1020,7 +1169,7 @@ func runGui() {
 		}
 		// One process serves one frps: refuse targets while connections from other servers exist.
 		for _, v := range visits {
-			if v.addr != srv.ServerAddr || v.port != srv.ServerPort {
+			if srv.ServerAddr != "" && (v.addr != srv.ServerAddr || v.port != srv.ServerPort) {
 				wnd.Hwnd().MessageBox(i18n.T("Remove connections from other servers before adding host targets."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
@@ -1159,13 +1308,21 @@ func runGui() {
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
 	}
 	startAll := func() {
-		if srvPath == "" {
-			wnd.Hwnd().MessageBox(i18n.T("Please configure the frps server in Server settings first"), "EasyXTCP", co.MB_ICONWARNING)
-			return
-		}
 		if len(dests) == 0 && len(visits) == 0 {
 			wnd.Hwnd().MessageBox(i18n.T("Add at least one target or share code first."), "EasyXTCP", co.MB_ICONWARNING)
 			return
+		}
+		if len(dests) > 0 {
+			// Host needs the local server config; Client-only follows the origin in
+			// its share code and does not require server.toml.
+			loaded, path, err := config.LoadServerWithPath()
+			if err != nil {
+				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONWARNING)
+				return
+			}
+			srv, srvPath = loaded, path
+			setTitle()
+			refreshShareCodeText(srv)
 		}
 		// One process, one frps: hosting pins the process server to server.toml (visits must match it);
 		// pure visiting follows the codes' shared origin (enforced on add).
@@ -1219,9 +1376,7 @@ func runGui() {
 		if len(dests) > 0 {
 			refreshShareCodeText(procSrv)
 		}
-		btnToggle.SetText(i18n.T("St&op"))
-		setButtonIcon(btnToggle, shellIconStop)
-		fitButtonWidth(btnToggle)
+		refreshToggle()
 		note := ""
 		if len(dests) > 0 {
 			note = i18n.Tf("Host running with %d target(s).", len(dests))
@@ -1271,7 +1426,7 @@ func runGui() {
 				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the running session. Stop it first."), "EasyXTCP", co.MB_ICONWARNING)
 				return
 			}
-		} else if len(dests) > 0 {
+		} else if len(dests) > 0 && srv.ServerAddr != "" {
 			// Hosting pins the process server to server.toml: refuse foreign codes up front.
 			if info.Addr != srv.ServerAddr || info.Port != srv.ServerPort {
 				wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "EasyXTCP", co.MB_ICONWARNING)
@@ -1579,16 +1734,51 @@ func runGui() {
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.
 	btnAddShare.On().BnClicked(addShare)
 	btnVisitAdd.On().BnClicked(addVisit)
+	startCustom := func() {
+		if customConfigPath == "" {
+			wnd.Hwnd().MessageBox(i18n.T("Open a custom frpc config first."), "EasyXTCP", co.MB_ICONWARNING)
+			return
+		}
+		customMgr.ConfPath = customConfigPath
+		customMgr.WebAddr, customMgr.WebUser, customMgr.WebPass = "", "", ""
+		customMgr.Pairs = nil
+		customMgr.TargetOf = nil
+		customMgr.ShowAPILog = true
+		customMgr.RawLogOnly = true
+		if err := customMgr.Start(); err != nil {
+			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
+			refreshToggle()
+			return
+		}
+		refreshToggle()
+		setStatus(i18n.T("Custom frpc process started; see logs below."))
+	}
+	stopCustom := func() {
+		customMgr.Stop()
+		refreshToggle()
+		setStatus(i18n.T("Custom frpc process stopped."))
+	}
 	toggleRun := func() {
+		if isCustomMode() {
+			if customMgr.Running() {
+				stopCustom()
+			} else {
+				startCustom()
+			}
+			return
+		}
 		if mgr.Running() {
 			stopAll()
-		} else {
-			startAll() // guards missing server / empty lists itself
+			return
 		}
+		startAll() // validates server only for Host; Client uses its share code origin
 	}
 	btnToggle.On().BnClicked(toggleRun)
 
 	btnConfig.On().BnClicked(func() {
+		if isCustomMode() {
+			return
+		}
 		if openServerConfigEditor(wnd, &srv, &srvPath) {
 			setTitle()
 			if mgr.Running() {
@@ -1604,6 +1794,9 @@ func runGui() {
 
 	// Refresh status: the tables already show each entry's runtime state row by row, so the status bar keeps only aggregate counts and no longer piles up long text.
 	btnStatus.On().BnClicked(func() {
+		if isCustomMode() {
+			return
+		}
 		if !mgr.Running() {
 			setStatus(i18n.T("Not running"))
 			return
@@ -1654,5 +1847,56 @@ func runGui() {
 		setStatus(strings.Join(parts, i18n.T("; ")))
 	})
 
+	// Child processes can reject a config immediately after the OS-level Start
+	// succeeds. Keep the shared toggle truthful for whichever independent
+	// manager is selected, and clear built-in runtime rows if that process exits.
+	go func() {
+		t := time.NewTicker(300 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				if closed.Load() {
+					return
+				}
+				wnd.UiThread(func() {
+					if running.Load() && !mgr.Running() {
+						stopAll()
+						return
+					}
+					refreshToggle()
+				})
+			}
+		}
+	}()
+
 	wnd.RunAsMain()
+}
+
+func pickFrpcConfig(owner win.HWND) string {
+	rel := win.NewOleReleaser()
+	defer rel.Release()
+	var dialog *winsh.IFileOpenDialog
+	if err := win.CoCreateInstance(rel, &cosh.CLSID_FileOpenDialog, nil, co.CLSCTX_INPROC_SERVER, &dialog); err != nil {
+		return ""
+	}
+	options, _ := dialog.GetOptions()
+	_ = dialog.SetOptions(options | cosh.FOS_FORCEFILESYSTEM | cosh.FOS_FILEMUSTEXIST)
+	_ = dialog.SetFileTypes([]winsh.COMDLG_FILTERSPEC{
+		{Name: "frpc config", Spec: "*.toml"},
+		{Name: "All files", Spec: "*.*"},
+	})
+	_ = dialog.SetFileTypeIndex(1)
+	if ok, _ := dialog.Show(owner); !ok {
+		return ""
+	}
+	item, err := dialog.GetResult(rel)
+	if err != nil {
+		return ""
+	}
+	path, err := item.GetDisplayName(cosh.SIGDN_FILESYSPATH)
+	if err != nil {
+		return ""
+	}
+	return path
 }

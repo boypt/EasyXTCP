@@ -6,6 +6,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 - **Host（映射端，类似 frpc 的 proxy）**：选择要分享的本地服务，启动映射，并生成 share code。
 - **Client（访问端，类似 frpc 的 visitor）**：输入 share code，启动本地监听，然后通过本机地址访问已分享的服务。
+- **Custom（自定义）**：直接打开并运行用户提供的 frpc 配置文件，作为独立进程运行，可与 Host/Client 同时运行。
 
 ## 界面截图
 
@@ -13,7 +14,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 ## Share code 使用流程
 
-1. 在两台电脑上配置 EasyXTCP，使其使用同一台 frps 服务器。
+1. 配置 Host 使用一台 frps 服务器；Client 会从分享码读取服务器地址。
 2. 在 **Host** 端添加要分享的目标，例如 `127.0.0.1:3389`，然后启动。
 3. 复制生成的 share code，私下发给需要访问的 **Client** 用户。请像保护密码一样保护此代码：持有者可以连接代码中包含的目标。
 4. **Client** 粘贴 share code，按需设置本地监听端口并启动，然后连接界面显示的本地地址和端口。
@@ -22,7 +23,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 ## 配置 frps 服务器
 
-将 `server.toml.example` 复制为 EasyXTCP 同目录下的 `server.toml`，填写 frps 服务器地址和端口；服务器启用了认证时，也要填写 Token。Host 和 Client 都应配置为使用同一台服务器。
+**Host** 需要 `server.toml`：将 `server.toml.example` 复制到 EasyXTCP 同目录并填写 frps 地址、端口和所需 Token。EasyXTCP 在 Host 启动转发时检查此配置。**Client** 使用分享码中的服务器地址，不要求本地有 `server.toml`。
 
 EasyXTCP 还需要对应平台的 `frpc` 程序（Windows 下为 `frpc.exe`）。将它放在 EasyXTCP 同目录，或确保它位于系统 `PATH` 中。
 
@@ -35,6 +36,9 @@ EasyXTCP 还需要对应平台的 `frpc` 程序（Windows 下为 `frpc.exe`）�
 1. 在 **Host** 页添加一个或多个本地目标，启动后复制 share code。
 2. 在 **Client** 页粘贴 share code，按需设置本地监听端口并启动。
 3. 连接 Client 页显示的本地地址（默认是 `127.0.0.1`）。
+4. 也可在 **Custom** 页浏览并打开 frpc TOML 配置，查看其中的 proxies 和 visitors 后直接启动。
+
+Custom 与 Host/Client 使用独立 frpc 进程，可并行运行。全局“启动/停止”按钮控制当前标签页对应的实例；关闭窗口时两个实例都会停止。
 
 Windows 发行版特意使用兼容 Windows 7 及更高版本的 Go 工具链构建。
 
@@ -64,17 +68,17 @@ Host 分享多个服务时，用逗号分隔目标：
 
 ## 构建
 
-内置版本号为 `0.1.1`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
+内置版本号为 `0.2.0`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.1.1" -o easyxtcp .
+go build -ldflags "-X main.version=0.2.0" -o easyxtcp .
 
 # Windows 图形界面
-go build -ldflags "-H=windowsgui -X main.version=0.1.1" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=0.2.0" -o easyxtcp.exe .
 
 # 也可使用 Make 目标
-make linux VERSION=0.1.1
+make linux VERSION=0.2.0
 ```
 
 ## 许可证

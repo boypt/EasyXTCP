@@ -478,9 +478,6 @@ other = "找不到 server.toml（已查找：%s），请把它放在程序运行
 ["server.toml not found, blank template created at %s.\n"]
 other = "未找到 server.toml，已在 %s 生成空白模板。\n"
 
-["server.toml not found. Please configure the frps server first."]
-other = "未找到 server.toml，请先配置 frps 服务器信息。"
-
 ["server.toml: failed to parse %s: %v"]
 other = "server.toml: %s 解析失败: %v"
 
@@ -525,9 +522,6 @@ other = "EasyXTCP 远程端口映射（未配置服务器）"
 
 ["EasyXTCP Remote Port Mapping - %s:%d"]
 other = "EasyXTCP 远程端口映射 - %s:%d"
-
-["EasyXTCP Setup"]
-other = "EasyXTCP 首次配置"
 
 ["× "]
 other = "× "
@@ -636,6 +630,36 @@ other = "默认 127.0.0.1，0.0.0.0 为全地址"
 
 ["Local listen address (default 127.0.0.1, 0.0.0.0 for all): "]
 other = "本地监听地址（默认 127.0.0.1，0.0.0.0 全地址）: "
+
+["&Browse"]
+other = "浏览(&B)"
+
+["Could not parse custom frpc config: %v"]
+other = "无法解析自定义 frpc 配置：%v"
+
+["Custom"]
+other = "自定义"
+
+["Custom frpc process started; see logs below."]
+other = "自定义 frpc 已启动，详情见下方日志。"
+
+["Custom frpc process stopped."]
+other = "自定义 frpc 已停止。"
+
+["Loaded %d custom frpc entries."]
+other = "已加载 %d 个自定义 frpc 配置项。"
+
+["Name"]
+other = "名称"
+
+["Open a custom frpc config first."]
+other = "请先打开一个自定义 frpc 配置文件。"
+
+["Role"]
+other = "角色"
+
+["Summary"]
+other = "摘要"
 
 ["Invalid listen address"]
 other = "监听地址无效"

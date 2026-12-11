@@ -39,7 +39,7 @@ func grayPage(page *ui.Control) {
 	staticBg(page, win.HBRUSH(co.COLOR_BTNFACE+1))
 }
 
-// serverForm is the server config form control group (shared by the Modal editor and the first-run guide).
+// serverForm is the server config form control group used by the Modal editor.
 type serverForm struct {
 	addr   *ui.Edit
 	port   *ui.Edit

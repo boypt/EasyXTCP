@@ -37,10 +37,11 @@ make test vet        # unit tests / static checks
    hole-punching success lines (word-root `successful`, covering version phrasing differences; latest log event wins and clears the other),
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
    XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
-4. **The GUI runs a single frpc process for both roles** (one merged frpc.toml: host proxies + client visitors, one webServer :7400, one global Start/Stop in the bottom bar);
-  tabs only edit their lists, every change while running rewrites the toml + `GET /api/reload`, deleting everything stops the process.
-  When hosting, the process talks to the one server in server.toml (visits must share its origin); pure visiting follows the codes' shared origin.
-  **Closing the window stops forwarding** (`wnd.On().WmClose → mgr.Stop()`), no background persistence, no tray.
+4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer :7400);
+   Custom launches the selected user config in its own process, does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
+   The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
+   Host requires server.toml when starting; pure visiting follows the share code's origin. **Closing the window stops both processes**
+   (`wnd.On().WmClose → mgr.Stop()` and the custom manager stop), no background persistence, no tray.
 5. **windigo files carry `//go:build windows`**; Linux `go vet/test` skips them;
    Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
    module cache (`go env GOMODCACHE/.../windigo@*/ui`) and deepwiki, don't guess
@@ -61,15 +62,17 @@ make test vet        # unit tests / static checks
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
-    Extra lines win); GUI "Server config" button opens a modal editor, with a first-run mini window when no file exists,
-    CLI generates a blank template and asks you to fill it in when the file is missing; empty `serverAddr`/invalid port now fail parsing.
-11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView),
-    one shared frpc process for both roles (`FrpcToml` merges multiple proxy groups + multiple visitors into one toml;
+    Extra lines win); GUI "Server config" opens a modal editor without a first-run wizard, and Host validates server.toml on Start.
+    Client-only mode follows its share code and does not require server.toml; CLI generates a blank template and asks you to fill it in when missing.
+    Empty `serverAddr`/invalid port fail parsing.
+11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView + custom config table),
+    Host and Client share one managed frpc process (`FrpcToml` merges multiple proxy groups + multiple visitors into one toml;
     each target/connection has its own local port pair,
     `Manager.Pairs` carries multiple connections, states/probes/recommendations merged per item; multiple share codes must share origin, checked on add/connect).
-    The frpc process lives for the whole GUI lifetime: adding/removing/editing while running only rewrites the toml + `GET /api/reload`
+    Custom is a second independent Manager, started with the selected file path unchanged; it does no API/status queries or log-state parsing and shows its unfiltered output in a bounded history.
+    The instances may run together; both are stopped on window close. The managed frpc process lives for the whole GUI lifetime: adding/removing/editing while running only rewrites the toml + `GET /api/reload`
     (`Manager.Reload`; hot add/remove without dropping existing tunnels or re-login; bad toml returns 400 and the running config keeps going,
-    caller rolls back the list); "Stop" = kill the process, same for closing the window.
+    caller rolls back the list); "Stop" kills the instance belonging to the selected tab.
     `PUT /api/config` is disabled: verified to accept without validation — bad content returns 200 and wipes the running config + lands on disk,
     taking down running tunnels; only ever "write file first (0600), then reload".
     Fine-grained `/api/store/*` endpoints (require `store.path`) are verified working (CRUD / hot-apply / restart recovery / 0600 on disk),

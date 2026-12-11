@@ -6,6 +6,7 @@ EasyXTCP lets you map local services such as SSH, RDP, or a development server s
 
 - **Host** (similar to an frpc **proxy**): selects the local service or services to share, starts the mapping, and gets a share code.
 - **Client** (similar to an frpc **visitor**): enters the share code, starts a local connection, and accesses the shared service through that local address.
+- **Custom**: opens and runs a user-provided frpc config directly. Custom runs as a separate process and can run alongside Host/Client.
 
 ## GUI screenshot
 
@@ -13,7 +14,7 @@ EasyXTCP lets you map local services such as SSH, RDP, or a development server s
 
 ## Share code workflow
 
-1. Configure EasyXTCP on both computers to use the same frps server.
+1. Configure the Host to use an frps server; the Client learns its address from the share code.
 2. On the **Host**, select a target such as `127.0.0.1:3389` and start sharing.
 3. Copy the generated share code and send it to the intended **Client** user. Treat the code like a password: anyone with it may connect to the shared targets.
 4. On the **Client**, paste the code, choose a local listening port, and start. Connect your application to the displayed local address and port.
@@ -22,7 +23,7 @@ A single Host share code can include multiple targets. Keep EasyXTCP running on 
 
 ## Configure the frps server
 
-Copy `server.toml.example` to `server.toml` next to EasyXTCP, then set the address and port of your frps server. Add the token if your server requires authentication. Configure both Host and Client to use the same server.
+For **Host**, copy `server.toml.example` to `server.toml` next to EasyXTCP, then set the address and port of your frps server. Add the token if your server requires authentication. EasyXTCP checks this config when Host forwarding starts. **Client** uses the server address in the share code and does not require a local `server.toml`.
 
 EasyXTCP also requires the matching `frpc` executable (`frpc.exe` on Windows). Place it next to EasyXTCP or make it available on `PATH`.
 
@@ -34,7 +35,8 @@ Run EasyXTCP to open the GUI:
 
 1. On the **Host** tab, add one or more local targets, start, then copy the share code.
 2. On the **Client** tab, paste the share code, set the local listening port if needed, and start.
-3. Connect to the local address shown on the Client tab (by default, `127.0.0.1`).
+3. Or open the **Custom** tab, browse to an frpc TOML config, review its proxies and visitors, and start it directly.
+4. Custom runs independently from Host/Client; the global Start/Stop button controls the instance belonging to the selected tab. Closing the window stops both.
 
 The Windows release is built with a Go toolchain compatible with Windows 7 and later.
 
@@ -64,17 +66,17 @@ Press `Ctrl+C` in the terminal to stop a CLI session. Closing the Windows window
 
 ## Build
 
-The built-in version is `0.1.1`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
+The built-in version is `0.2.0`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.1.1" -o easyxtcp .
+go build -ldflags "-X main.version=0.2.0" -o easyxtcp .
 
 # Windows GUI
-go build -ldflags "-H=windowsgui -X main.version=0.1.1" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=0.2.0" -o easyxtcp.exe .
 
 # Or use a Make target
-make linux VERSION=0.1.1
+make linux VERSION=0.2.0
 ```
 
 ## License

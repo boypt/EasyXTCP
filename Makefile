@@ -4,7 +4,7 @@
 # 32-bit calling bugs (POINT packing truncation, upstream PR #61 filed), so back to amd64.
 # Plain (linux / windows amd64) targets are kept for manual builds.
 APP      := easyxtcp
-VERSION  ?= 0.1.1
+VERSION  ?= 0.2.0
 DIST     := dist
 # Pure Go (CGO_ENABLED=0): net/os(user) no longer links glibc,
 # so the linux binary is statically linked and portable across distros; windows is static anyway.

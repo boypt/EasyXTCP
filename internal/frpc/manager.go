@@ -30,7 +30,7 @@ type VisitorPair struct {
 	XtcpBind string // XTCP local listen address, e.g. 127.0.0.1:6001
 }
 
-// Manager manages one frpc child process: binary in the same directory + generated toml + webServer status queries.
+// Manager manages one frpc child process and config path, with optional webServer status queries.
 type Manager struct {
 	BinPath  string
 	ConfPath string
@@ -51,6 +51,9 @@ type Manager struct {
 	// Default false: these lines are all produced by our 5-second status polling, they flood the screen and carry no information;
 	// CLI --debug sets it to true for troubleshooting.
 	ShowAPILog bool
+	// RawLogOnly forwards logs without extracting login or visitor tunnel state.
+	// Used by the Custom GUI instance, which displays logs but does no status recognition.
+	RawLogOnly bool
 	running    atomic.Bool
 	loggedIn   atomic.Bool
 	// visitorErr holds errors caught in the frpc log for a specific visitor (key is the visitor name),
@@ -163,14 +166,16 @@ func (m *Manager) pump(r io.Reader) {
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line := sc.Text()
-		// Extract login state from the frpc log: GUI/CLI status display does not rely on the API alone.
-		if strings.Contains(line, "login to server success") {
-			m.loggedIn.Store(true)
-		} else if strings.Contains(line, "login to the server failed") ||
-			strings.Contains(line, "login to server failed") {
-			m.loggedIn.Store(false)
+		if !m.RawLogOnly {
+			// Extract login state from the frpc log: GUI/CLI status display does not rely on the API alone.
+			if strings.Contains(line, "login to server success") {
+				m.loggedIn.Store(true)
+			} else if strings.Contains(line, "login to the server failed") ||
+				strings.Contains(line, "login to server failed") {
+				m.loggedIn.Store(false)
+			}
+			m.recordVisitorState(line)
 		}
-		m.recordVisitorState(line)
 		if !m.ShowAPILog && isSelfPollNoise(line) {
 			continue
 		}
