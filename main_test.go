@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -9,6 +10,16 @@ import (
 
 func init() {
 	i18n.SetEnglish(false)
+}
+
+func TestWriteUsageShowsVersion(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+	var out bytes.Buffer
+	writeUsage(&out)
+	if !strings.Contains(out.String(), "EasyXTCP v"+version) {
+		t.Fatalf("usage should include version %q: %s", version, out.String())
+	}
 }
 
 func TestSummarizeStatusEnglish(t *testing.T) {

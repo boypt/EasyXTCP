@@ -616,8 +616,8 @@ other = "删除全部"
 ["Link Info"]
 other = "链接信息"
 
-["EasyXTCP - remote port mapping over STCP/XTCP tunnels.\n\nUsage:\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  easyxtcp gui                            open the GUI (Windows)\n  easyxtcp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux."]
-other = "EasyXTCP —— 基于 STCP/XTCP 隧道的远程端口映射。\n\n用法：\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   映射端（别名：host）\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   访问端（别名：client）\n  easyxtcp gui                            打开图形界面（Windows）\n  easyxtcp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。"
+["EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.\n\nUsage:\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  easyxtcp gui                            open the GUI (Windows)\n  easyxtcp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux."]
+other = "EasyXTCP v%s —— 基于 STCP/XTCP 隧道的远程端口映射。\n\n用法：\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   映射端（别名：host）\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   访问端（别名：client）\n  easyxtcp gui                            打开图形界面（Windows）\n  easyxtcp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。"
 
 ["Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"]
 other = "本地监听 IP（全局；--bind/--p2p-bind 中的 host 会覆盖它，0.0.0.0 为全地址）"

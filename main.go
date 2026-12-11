@@ -70,7 +70,7 @@ func main() {
 // unknown-subcommand errors; per-subcommand flags are documented by each
 // subcommand's own -h).
 func writeUsage(w io.Writer) {
-	fmt.Fprintln(w, i18n.T(`EasyXTCP - remote port mapping over STCP/XTCP tunnels.
+	fmt.Fprintln(w, i18n.Tf(`EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.
 
 Usage:
   easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
@@ -78,7 +78,7 @@ Usage:
   easyxtcp gui                            open the GUI (Windows)
   easyxtcp help [share|visit|gui]         this text
 
-With no arguments, opens the GUI on Windows and prints this help on Linux.`))
+With no arguments, opens the GUI on Windows and prints this help on Linux.`, version))
 }
 
 func cmdShare(args []string) {
@@ -300,6 +300,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fatal(err)
 	}
 	defer m.Stop()
+	fmt.Println(styleTitle.Render(fmt.Sprintf("EasyXTCP v%s", version)))
 	fmt.Println(styleDim.Render(i18n.T("Starting frpc…")))
 	// Cold-start gate: wait until the webServer is reachable before probing/dashboard/polling, otherwise the first screen always flashes a connection error.
 	if !m.WaitReady(15 * time.Second) {

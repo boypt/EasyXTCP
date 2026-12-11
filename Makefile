@@ -4,6 +4,7 @@
 # 32-bit calling bugs (POINT packing truncation, upstream PR #61 filed), so back to amd64.
 # Plain (linux / windows amd64) targets are kept for manual builds.
 APP      := easyxtcp
+VERSION  ?= 0.1.0
 DIST     := dist
 # Pure Go (CGO_ENABLED=0): net/os(user) no longer links glibc,
 # so the linux binary is statically linked and portable across distros; windows is static anyway.
@@ -13,7 +14,7 @@ FRPC_WIN := bin/frp_v0.72.0_windows_amd64_win7/frpc.exe
 # The win7 frpc comes from another repo; point FRPC_WIN7 at it to bundle, otherwise ship easyxtcp only
 FRPC_WIN7 ?=
 GOWIN7   := /opt/go-win7/bin/go
-LDFLAGS  := -s -w
+LDFLAGS  := -s -w -X main.version=$(VERSION)
 RSRC_VER := v0.10.2
 
 .PHONY: all linux windows windows-win7 test vet dist dist-win7 clean manifest

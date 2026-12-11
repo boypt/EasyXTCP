@@ -267,10 +267,13 @@ func setButtonIcon(btn *ui.Button, shellIndex int) {
 
 // mainTitle is the main window title: show a placeholder when unconfigured, so an empty address does not produce an odd title.
 func mainTitle(srv config.ServerConf, srvPath string) string {
+	var title string
 	if srvPath == "" {
-		return i18n.T("EasyXTCP Remote Port Mapping (server not configured)")
+		title = i18n.T("EasyXTCP Remote Port Mapping (server not configured)")
+	} else {
+		title = i18n.Tf("EasyXTCP Remote Port Mapping - %s:%d", srv.ServerAddr, srv.ServerPort)
 	}
-	return i18n.Tf("EasyXTCP Remote Port Mapping - %s:%d", srv.ServerAddr, srv.ServerPort)
+	return fmt.Sprintf("%s (v%s)", title, version)
 }
 
 // attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
