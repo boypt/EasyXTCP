@@ -26,9 +26,18 @@ func TestChineseLocale(t *testing.T) {
 	if En {
 		t.Fatal("En should be false for Chinese")
 	}
+	if got := T("Target address"); got != "目标地址" {
+		t.Fatalf("T translation = %q, want %q", got, "目标地址")
+	}
+	if got := TID("Target address", "fallback"); got != "目标地址" {
+		t.Fatalf("TID translation = %q, want %q", got, "目标地址")
+	}
 	// Untranslated message falls back to English source.
 	if got := T("untranslated probe string"); got != "untranslated probe string" {
 		t.Fatalf("fallback = %q", got)
+	}
+	if got := TID("untranslated probe string", "fallback"); got != "fallback" {
+		t.Fatalf("TID fallback = %q, want %q", got, "fallback")
 	}
 }
 
@@ -48,7 +57,7 @@ func TestLocaleMatching(t *testing.T) {
 			t.Fatalf("SetLocale(%q) should select Chinese", zhTag)
 		}
 	}
-	for _, enTag := range []string{"", "en", "en_US.UTF-8", "C", "POSIX", "ja_JP.UTF-8", "fr-FR", "xx-YY"} {
+	for _, enTag := range []string{"", "en", "en_US.UTF-8", "C", "POSIX", "ja_JP.UTF-8", "fr-FR", "xx-YY", "zh-", "zh-!!!"} {
 		SetLocale(enTag)
 		if !En {
 			t.Fatalf("SetLocale(%q) should fall back to English", enTag)

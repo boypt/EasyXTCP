@@ -8,55 +8,49 @@ import (
 	"sync"
 
 	"github.com/BurntSushi/toml"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
-	"golang.org/x/text/language"
 )
 
 //go:embed locales/*.toml
 var localeFS embed.FS
 
 var (
-	mu        sync.RWMutex
-	bundle    *i18n.Bundle
-	localizer *i18n.Localizer
-	tag       language.Tag = language.English
+	mu           sync.RWMutex
+	translations map[string]string
+	tag          = "en"
 	// En reports whether the active UI language is English.
 	// Kept for compatibility (e.g. template selection); new code
-	// should prefer T/Tf, which follow the active localizer.
-	En bool
-)
-
-var (
-	supported = []language.Tag{language.English, language.Chinese}
-	matcher   = language.NewMatcher(supported)
+	// should prefer T/Tf, which follow the active locale.
+	En = true
 )
 
 func init() {
-	bundle = i18n.NewBundle(language.English)
-	bundle.RegisterUnmarshalFunc("toml", toml.Unmarshal)
-	// Missing or malformed translation files must not break startup:
-	// untranslated messages fall back to the English source text.
-	_, _ = bundle.LoadMessageFileFS(localeFS, "locales/zh.toml")
+	translations = make(map[string]string)
+	if data, err := localeFS.ReadFile("locales/zh.toml"); err == nil {
+		var messages map[string]struct {
+			Other string `toml:"other"`
+		}
+		if _, err := toml.Decode(string(data), &messages); err == nil {
+			for id, message := range messages {
+				if message.Other != "" {
+					translations[id] = message.Other
+				}
+			}
+		}
+	}
 	SetLocale(detectTag())
 }
 
-// T returns the localized message for msg.
-// msg is the English source text and also the fallback when no
-// translation exists for the active language.
+// T returns the localized message for msg, falling back to its English source.
 func T(msg string) string {
 	mu.RLock()
-	l := localizer
-	mu.RUnlock()
-	if l == nil {
+	defer mu.RUnlock()
+	if En {
 		return msg
 	}
-	s, err := l.Localize(&i18n.LocalizeConfig{
-		DefaultMessage: &i18n.Message{ID: msg, Other: msg},
-	})
-	if err != nil {
-		return msg
+	if translated, ok := translations[msg]; ok {
+		return translated
 	}
-	return s
+	return msg
 }
 
 // Tf localizes format with T and applies fmt.Sprintf.
@@ -66,27 +60,16 @@ func Tf(format string, args ...any) string {
 
 // TID returns the localized message for an explicit message ID.
 // Use it only when the same English text needs different translations
-// in different contexts (e.g. list separators); otherwise prefer T,
-// where the English source text is the ID. fallback is the English
-// text used when no translation exists.
+// in different contexts; otherwise prefer T.
 func TID(id, fallback string) string {
 	mu.RLock()
-	l := localizer
-	mu.RUnlock()
-	if l == nil {
-		return fallback
+	defer mu.RUnlock()
+	if !En {
+		if translated, ok := translations[id]; ok {
+			return translated
+		}
 	}
-	s, err := l.Localize(&i18n.LocalizeConfig{
-		MessageID: id,
-		DefaultMessage: &i18n.Message{
-			ID:    id,
-			Other: fallback,
-		},
-	})
-	if err != nil {
-		return fallback
-	}
-	return s
+	return fallback
 }
 
 // SetEnglish switches the UI language (tests / special cases).
@@ -102,40 +85,43 @@ func SetEnglish(en bool) {
 // LANG-style value (e.g. "zh-CN", "zh_CN.UTF-8", "en_US.UTF-8").
 // Unrecognized tags fall back to English.
 func SetLocale(name string) {
-	t := matchTag(name)
+	next := matchTag(name)
 	mu.Lock()
-	defer mu.Unlock()
-	tag = t
-	localizer = i18n.NewLocalizer(bundle, t.String())
-	En = t == language.English
+	tag = next
+	En = next == "en"
+	mu.Unlock()
 }
 
 // Tag returns the active BCP 47 language tag ("en" or "zh").
 func Tag() string {
 	mu.RLock()
 	defer mu.RUnlock()
-	return tag.String()
+	return tag
 }
 
-func matchTag(name string) language.Tag {
-	norm := normalizeTag(name)
-	if norm == "" {
-		return language.English
+func matchTag(name string) string {
+	norm := strings.ToLower(normalizeTag(name))
+	if norm == "zh" {
+		return "zh"
 	}
-	parsed, err := language.Parse(norm)
-	if err != nil {
-		return language.English
+	if !strings.HasPrefix(norm, "zh-") {
+		return "en"
 	}
-	matched, _, _ := matcher.Match(parsed)
-	base, _ := matched.Base()
-	if base.String() == "zh" {
-		return language.Chinese
+	for _, subtag := range strings.Split(strings.TrimPrefix(norm, "zh-"), "-") {
+		if len(subtag) == 0 || len(subtag) > 8 {
+			return "en"
+		}
+		for _, c := range subtag {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
+				return "en"
+			}
+		}
 	}
-	return language.English
+	return "zh"
 }
 
 // normalizeTag converts LANG-style values ("zh_CN.UTF-8") to BCP 47
-// ("zh-CN") so language.Parse can handle them.
+// ("zh-CN").
 func normalizeTag(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
