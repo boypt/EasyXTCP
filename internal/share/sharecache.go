@@ -9,18 +9,13 @@ import (
 	"time"
 )
 
-// DefaultShareTTL is the default validity for reusing the group key.
+// DefaultShareTTL is the default validity for reusing the group identity.
 const DefaultShareTTL = 24 * time.Hour
 
 // CacheFileName is the legacy single-file cache name (no longer used, kept for reference).
 const CacheFileName = "xfrp-share.cache"
 
-type cacheEntry struct {
-	Secret    string    `json:"secret"`
-	CreatedAt time.Time `json:"createdAt"`
-}
-
-// GroupCacheFilePath is the cache path of the whole-code share key: a single file under the system
+// GroupCacheFilePath is the cache path of the whole-code share identity: a single file under the system
 // temp directory (Linux /tmp, Windows %TEMP%) named by the frp user (e.g. xfrp-share-alice.cache).
 // Every target in one share code shares this one key, so the code stays short; the file is reused
 // while unexpired, and deleting + re-adding a target keeps the key.
@@ -63,24 +58,36 @@ func sanitizeCacheTag(s string) string {
 	}, s)
 }
 
-// LoadOrCreateGroupSecret gets the share key of the whole code: reuse it while the group cache file
-// has not expired (the share code stays the same), otherwise generate a new random key and write it back.
-// ttl<=0 forces a new key. No migration from older per-target caches: V4 codes need a fresh shared key anyway.
-func LoadOrCreateGroupSecret(ttl time.Duration) (secret string, reused bool, err error) {
+// GroupIdentity is the whole-code identity: the frp user plus the shared secretKey.
+// The user is "<os-user-tag>-<8 hex random>" (e.g. alice-3f9a2c1b): the OS user name alone is
+// guessable, so a random suffix is appended; it persists alongside the key (same lifetime),
+// so re-sharing yields the same share code while unexpired.
+type GroupIdentity struct {
+	User      string    `json:"user"`
+	Secret    string    `json:"secret"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// LoadOrCreateGroupIdentity gets the share identity of the whole code: reuse the cached user + key
+// while the group cache file has not expired (the share code stays the same),
+// otherwise generate a new random user suffix and key and write them back.
+// ttl<=0 forces rotation of both.
+func LoadOrCreateGroupIdentity(ttl time.Duration) (user, secret string, reused bool, err error) {
 	path := GroupCacheFilePath()
 	if ttl > 0 {
 		if raw, rerr := os.ReadFile(path); rerr == nil {
-			var e cacheEntry
-			if json.Unmarshal(raw, &e) == nil && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
-				return e.Secret, true, nil
+			var e GroupIdentity
+			if json.Unmarshal(raw, &e) == nil && e.User != "" && e.Secret != "" && time.Since(e.CreatedAt) < ttl {
+				return e.User, e.Secret, true, nil
 			}
 		}
 	}
+	user = strings.ReplaceAll(cacheUserTag(), ".", "-") + "-" + randomString(8, "0123456789abcdef")
 	secret = RandomSecret()
-	if werr := os.WriteFile(path, []byte(mustMarshal(cacheEntry{Secret: secret, CreatedAt: time.Now()})), 0600); werr != nil {
-		return "", false, werr
+	if werr := os.WriteFile(path, []byte(mustMarshal(GroupIdentity{User: user, Secret: secret, CreatedAt: time.Now()})), 0600); werr != nil {
+		return "", "", false, werr
 	}
-	return secret, false, nil
+	return user, secret, false, nil
 }
 
 func mustMarshal(v any) string {

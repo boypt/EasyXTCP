@@ -9,41 +9,43 @@ import (
 	"time"
 )
 
-func TestLoadOrCreateGroupSecretReuse(t *testing.T) {
+func TestLoadOrCreateGroupIdentityReuse(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("USER", "alice")
-	s1, reused, err := LoadOrCreateGroupSecret(time.Hour)
-	if err != nil || reused || s1 == "" {
-		t.Fatalf("first call should create: secret=%q reused=%v err=%v", s1, reused, err)
+	u1, s1, reused, err := LoadOrCreateGroupIdentity(time.Hour)
+	if err != nil || reused || u1 == "" || s1 == "" {
+		t.Fatalf("first call should create: user=%q secret=%q reused=%v err=%v", u1, s1, reused, err)
+	}
+	if !strings.HasPrefix(u1, "alice-") || len(u1) != len("alice-")+8 {
+		t.Fatalf("user should be os-user plus 8-hex random suffix: got %q", u1)
+	}
+	if strings.Contains(u1, ".") {
+		t.Fatalf("user must not contain dots (confusing with the user.proxy separator on frps): got %q", u1)
 	}
 	path := GroupCacheFilePath()
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0600 {
 		t.Fatalf("cache file should be 0600: %v %v", st, err)
 	}
-	s2, reused, err := LoadOrCreateGroupSecret(time.Hour)
-	if err != nil || !reused || s2 != s1 {
-		t.Fatalf("second call within TTL should reuse: %q vs %q reused=%v err=%v", s1, s2, reused, err)
+	u2, s2, reused, err := LoadOrCreateGroupIdentity(time.Hour)
+	if err != nil || !reused || u2 != u1 || s2 != s1 {
+		t.Fatalf("second call within TTL should reuse identity: %q/%q vs %q/%q reused=%v err=%v", u1, s1, u2, s2, reused, err)
 	}
-	s3, reused, err := LoadOrCreateGroupSecret(0)
-	if err != nil || reused || s3 == s1 {
-		t.Fatalf("ttl=0 should force rotation: reused=%v err=%v", reused, err)
-	}
-	s4, reused, err := LoadOrCreateGroupSecret(time.Hour)
-	if err != nil || !reused || s4 != s3 {
-		t.Fatalf("after rotation the new secret should be reused: reused=%v err=%v", reused, err)
+	u3, s3, reused, err := LoadOrCreateGroupIdentity(0)
+	if err != nil || reused || u3 == u1 || s3 == s1 {
+		t.Fatalf("ttl=0 should rotate both user and secret: reused=%v err=%v", reused, err)
 	}
 }
 
-func TestLoadOrCreateGroupSecretCorruptCache(t *testing.T) {
+func TestLoadOrCreateGroupIdentityCorruptCache(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("USER", "alice")
 	if err := os.WriteFile(GroupCacheFilePath(), []byte("not json"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if s, _, err := LoadOrCreateGroupSecret(time.Hour); err != nil || s == "" {
-		t.Fatalf("corrupt cache should rebuild: %q %v", s, err)
+	if u, s, _, err := LoadOrCreateGroupIdentity(time.Hour); err != nil || u == "" || s == "" {
+		t.Fatalf("corrupt cache should rebuild: %q %q %v", u, s, err)
 	}
 }
 
@@ -72,17 +74,31 @@ func TestGroupCacheFilePathUserFallback(t *testing.T) {
 	}
 }
 
-func TestGroupCacheIsolatesUsers(t *testing.T) {
+func TestGroupIdentityIsolatesUsers(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("USER", "alice")
-	sAlice, _, err := LoadOrCreateGroupSecret(time.Hour)
+	uAlice, sAlice, _, err := LoadOrCreateGroupIdentity(time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("USER", "bob")
-	sBob, reused, err := LoadOrCreateGroupSecret(time.Hour)
-	if err != nil || reused || sBob == "" || sBob == sAlice {
-		t.Fatalf("different users must have different group keys: alice=%q bob=%q reused=%v err=%v", sAlice, sBob, reused, err)
+	uBob, sBob, reused, err := LoadOrCreateGroupIdentity(time.Hour)
+	if err != nil || reused || uBob == "" || sBob == "" || uBob == uAlice || sBob == sAlice {
+		t.Fatalf("different users must have different identities: alice=%q/%q bob=%q/%q reused=%v err=%v",
+			uAlice, sAlice, uBob, sBob, reused, err)
+	}
+}
+
+func TestGroupIdentityDotsBecomeDashes(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("USER", "a.b")
+	u, _, _, err := LoadOrCreateGroupIdentity(time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(u, "a-b-") || strings.Contains(u, ".") {
+		t.Fatalf("dots in the OS user name should become dashes in the frp user: got %q", u)
 	}
 }

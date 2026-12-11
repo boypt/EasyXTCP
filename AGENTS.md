@@ -53,7 +53,7 @@ make test vet        # unit tests / static checks
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes the same
    top-level `user` on host and visitor (no per-proxy user field exists in frp; no `serverUser`/`allowUsers` needed —
    verified live: same-user visits work by default, frps tells groups apart by the `user.proxy` prefix, same proxy names
-   from different users coexist). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
+   from different users coexist). The user is `<os-user>-<8 hex random>` (never bare OS names, never dots). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
@@ -104,13 +104,15 @@ make test vet        # unit tests / static checks
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, q to quit.
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
-18. Share key reuse: `internal/share/sharecache.go` caches one group-wide random key per frp user
-    (`GroupCacheFilePath()`: a single file `xfrp-share-<user>.cache` in the system temp dir, 0600;
-    user name (env, falling back to uid) isolates users on shared machines and doubles as the frp user;
-    stale files older than 30 days are cleaned on the way),
+18. Share identity reuse: `internal/share/sharecache.go` caches one group-wide identity per OS user
+    (`GroupCacheFilePath()`: a single file `xfrp-share-<user>.cache` in the system temp dir, 0600):
+    frp user `<os-user>-<8 hex random>` (OS name alone is guessable; dots become dashes so it never
+    blurs with the `user.proxy` separator on frps) plus a random secretKey, sharing one lifetime;
+    user name (env, falling back to uid) isolates users on shared machines;
+    stale files older than 30 days are cleaned on the way,
     TTL (default 24h, CLI `--ttl` tunable, 0 forces rotation) reuses the same share code while unexpired;
-    GUI follows the same rule (deleting + re-adding a target keeps the key; the whole code shares it).
-    Keys are always randomly generated, never time-derived (predictable = unsafe).
+    GUI follows the same rule (deleting + re-adding a target keeps the identity; the whole code shares it).
+    Secrets are always randomly generated, never time-derived (predictable = unsafe).
 19. The Windows GUI needs manifest 6.0 (`xfrp.manifest` + `app_windows_amd64.syso` committed):
     without it everything renders in comctl32 v5 classic style with inconsistent fonts; v6 unifies on Visual Styles.
     Re-run `make manifest` after touching the manifest (needs network for the rsrc tool); daily builds just use the committed syso.

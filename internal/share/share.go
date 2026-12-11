@@ -124,12 +124,3 @@ func RandomSecret() string {
 func RandomPassword() string {
 	return randomString(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 }
-
-// HostUser is the controlled-side frp user (functional, not just display): it is written as the
-// top-level `user` in both host and visitor frpc.toml, so frps tells groups apart by the
-// `user.proxy` prefix and same-user visits work by default.
-// Falls back to uid when the environment user name is unreadable, never empty.
-// Same source as the group cache file name suffix (cacheUserTag), so both agree.
-func HostUser() string {
-	return cacheUserTag()
-}

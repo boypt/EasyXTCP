@@ -34,9 +34,9 @@ type guiShareDest struct {
 	xtcp   string
 }
 
-// encodeShareCode packs all targets into one share code (V4, one code for multiple targets, one shared key).
-// User is the frp user (same on the visitor side); withXtcp=false drops XName (NAT unsuitable for hole punching, STCP only).
-func encodeShareCode(srv config.ServerConf, key string, dests []guiShareDest, withXtcp bool) string {
+// encodeShareCode packs all targets into one share code (one code for multiple targets, one shared key).
+// User is the group frp user (OS name plus random suffix, same on the visitor side); withXtcp=false drops XName (NAT unsuitable for hole punching, STCP only).
+func encodeShareCode(srv config.ServerConf, user, key string, dests []guiShareDest, withXtcp bool) string {
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	for _, d := range dests {
 		xname := d.xtcp
@@ -45,7 +45,7 @@ func encodeShareCode(srv config.ServerConf, key string, dests []guiShareDest, wi
 		}
 		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname, Target: d.target})
 	}
-	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: share.HostUser(), Key: key, Dests: infos}.Encode()
+	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: user, Key: key, Dests: infos}.Encode()
 }
 
 // guiVisitEntry is one connection on the Client page: the info decoded from the share code + an assigned pair of local ports.
@@ -631,10 +631,10 @@ func runGui() {
 	var activeWeb config.WebUI
 	// shareSrv/shareP2POK is this Host session's snapshot: hot-add reuses it (avoids a repeated NAT pre-check,
 	// keeps share code and tunnel consistent); editing server.toml while running only affects the next launch.
-	// shareSecret is this Host session's group-wide key: every target in one share code shares it (V4).
+	// shareSecret/shareUser is this Host session's group-wide identity: every target in one share code shares it.
 	var shareSrv config.ServerConf
 	var shareP2POK = true
-	var shareSecret string
+	var shareSecret, shareUser string
 	// visitSrv is this Client session's snapshot: hot-add only allows same-origin share codes; changing servers requires stopping first.
 	var visitSrv config.ServerConf
 
@@ -648,7 +648,7 @@ func runGui() {
 			}
 			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: shareSecret, LocalIP: d.lip, LocalPort: d.lport})
 		}
-		return config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(shareSrv, share.HostUser(), sd, activeWeb))
+		return config.WriteFile("frpc-share.toml", config.FrpcTomlShareMulti(shareSrv, shareUser, sd, activeWeb))
 	}
 
 	// buildVisitData assembles toml entries and runtime pairs from the current connection list.
@@ -775,12 +775,12 @@ func runGui() {
 			}
 		}
 		stcp, xtcp := share.ProxyPairFor(share.LocalAddrFor(srv.ServerAddr, srv.ServerPort), target)
-		secret, reused, err := share.LoadOrCreateGroupSecret(share.DefaultShareTTL)
+		secret, u, reused, err := share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 			return
 		}
-		shareSecret = secret
+		shareSecret, shareUser = secret, u
 		dests = append(dests, guiShareDest{target: target, lip: host, lport: port, stcp: stcp, xtcp: xtcp})
 		note := i18n.T("New key, share code updated")
 		if reused {
@@ -797,20 +797,20 @@ func runGui() {
 				dests = dests[:len(dests)-1]
 				rebuildShareList()
 				_ = writeShareToml()
-				txtShareCode.SetText(encodeShareCode(shareSrv, shareSecret, dests, shareP2POK))
+				txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 			rebuildShareList()
 			refreshShareTable()
-			txtShareCode.SetText(encodeShareCode(shareSrv, shareSecret, dests, shareP2POK))
+			txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
 		lvDests.AddItem(target, "STCP", stcp, "—").SetIcon16(iconStcp)
 		lvDests.AddItem(target, "XTCP", xtcp, "—").SetIcon16(iconXtcp)
 		fitLastCol(lvDests, 3)
-		txtShareCode.SetText(encodeShareCode(srv, shareSecret, dests, true))
+		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, true))
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
 	}
 
@@ -896,13 +896,13 @@ func runGui() {
 				dests = oldDests
 				rebuildShareList()
 				_ = writeShareToml()
-				txtShareCode.SetText(encodeShareCode(shareSrv, shareSecret, dests, shareP2POK))
+				txtShareCode.SetText(encodeShareCode(shareSrv, shareUser, shareSecret, dests, shareP2POK))
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 		}
 		rebuildShareList()
-		txtShareCode.SetText(encodeShareCode(codeSrv, shareSecret, dests, codeP2P))
+		txtShareCode.SetText(encodeShareCode(codeSrv, shareUser, shareSecret, dests, codeP2P))
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
 	}
 	startShare := func() {
@@ -924,9 +924,9 @@ func runGui() {
 		// Session snapshot: hot-add while running reuses it; editing server.toml while running does not affect this tunnel.
 		shareSrv = srv
 		shareP2POK = p2pOK
-		if shareSecret == "" {
+		if shareSecret == "" || shareUser == "" {
 			var err error
-			shareSecret, _, err = share.LoadOrCreateGroupSecret(share.DefaultShareTTL)
+			shareSecret, shareUser, _, err = share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 			if err != nil {
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
@@ -947,7 +947,7 @@ func runGui() {
 		role = "share"
 		shareRunning.Store(true)
 		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
-		txtShareCode.SetText(encodeShareCode(srv, shareSecret, dests, p2pOK))
+		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, p2pOK))
 		btnShareToggle.SetText(i18n.T("St&op"))
 		setStatus(i18n.Tf("Host running with %d target(s). %s", len(dests), natNote))
 		refreshShareTable()
@@ -1368,7 +1368,7 @@ func runGui() {
 				return
 			}
 			// The server changed, so the single share code is re-encoded (names and keys unchanged, only the frps address/port swaps).
-			txtShareCode.SetText(encodeShareCode(srv, shareSecret, dests, true))
+			txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, true))
 			setStatus(i18n.T("Server config saved to ") + srvPath)
 		}
 	})

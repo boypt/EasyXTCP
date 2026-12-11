@@ -112,10 +112,10 @@ func cmdShare(args []string) {
 	// Reuse the key within TTL for the same target: re-sharing yields the same share code, so the client does not need to change codes.
 	// Force rotation: --ttl 0, or delete the cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
 	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
-	user := share.HostUser()
-	// One key for the whole code: reuse it while the group cache has not expired, so re-sharing yields the same code.
+	// One identity for the whole code (frp user + shared key): reuse it while the group cache has not
+	// expired, so re-sharing yields the same code. The user is the OS user name plus a random suffix.
 	// Force rotation: --ttl 0, or delete the group cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
-	secret, reused, err := share.LoadOrCreateGroupSecret(ttl)
+	user, secret, reused, err := share.LoadOrCreateGroupIdentity(ttl)
 	if err != nil {
 		fatal(err)
 	}
@@ -155,6 +155,7 @@ func cmdShare(args []string) {
 
 	fmt.Println(styleTitle.Render(i18n.T("=== Share config ready ===")))
 	fmt.Println(i18n.T("frpc config:"), confPath)
+	fmt.Println(i18n.T("Host user: ") + user)
 	if reused {
 		fmt.Println(i18n.T("Group key reused: this code is identical, no client update needed."))
 	} else {
