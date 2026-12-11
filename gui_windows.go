@@ -79,14 +79,15 @@ func (v guiVisitEntry) display() string {
 // 273 for STCP rows and 272 for XTCP rows in the tables.
 // If a future Windows build renumbers them, only these constants change.
 const (
-	shellIconAdd   = 17
-	shellIconStart = 137
-	shellIconStop  = 131
-	shellIconCopy  = 54
-	shellIconCfg   = 71
-	shellIconRfr   = 238
-	shellIconStcp  = 273
-	shellIconXtcp  = 272
+	shellIconAdd    = 17
+	shellIconBrowse = 4
+	shellIconStart  = 137
+	shellIconStop   = 131
+	shellIconCopy   = 54
+	shellIconCfg    = 71
+	shellIconRfr    = 238
+	shellIconStcp   = 273
+	shellIconXtcp   = 272
 )
 
 // buttonImageList mirrors the Win32 BUTTON_IMAGELIST struct for BCM_SETIMAGELIST
@@ -234,6 +235,26 @@ func fitButtonWidthRight(btn *ui.Button, parent win.HWND) {
 	w := int(rc2.Right - rc2.Left)
 	_ = btn.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(right - w), Y: pt.Y}, win.SIZE{},
 		co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+}
+
+// widenButtonRight adds a small amount of width while keeping the button's right edge fixed.
+func widenButtonRight(btn *ui.Button, parent win.HWND, extra int) {
+	if btn.Hwnd() == 0 || extra <= 0 {
+		return
+	}
+	rc, err := btn.Hwnd().GetWindowRect()
+	if err != nil {
+		return
+	}
+	pt := win.POINT{X: rc.Left, Y: rc.Top}
+	if err := parent.ScreenToClientPt(&pt); err != nil {
+		return
+	}
+	width := int(rc.Right-rc.Left) + extra
+	height := int(rc.Bottom - rc.Top)
+	right := int(pt.X) + int(rc.Right-rc.Left)
+	_ = btn.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(right - width), Y: pt.Y},
+		win.SIZE{Cx: int32(width), Cy: int32(height)}, co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 }
 
 // setButtonIcon puts a shell32.dll icon left of the button text via BCM_SETIMAGELIST
@@ -554,7 +575,7 @@ func runGui() {
 
 	// ===== Custom page: load a complete user-owned frpc config =====
 	ui.NewStatic(customPage, ui.OptsStatic().Text(i18n.T("Config file")).Position(ui.Dpi(20, 22)))
-	btnBrowseCustom := ui.NewButton(customPage, ui.OptsButton().Text(i18n.T("&Browse")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
+	btnBrowseCustom := ui.NewButton(customPage, ui.OptsButton().Text(i18n.T("&Browse")).Position(ui.Dpi(510, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	txtCustomPath := ui.NewEdit(customPage, ui.OptsEdit().
 		Position(ui.Dpi(112, 20)).Width(ui.DpiX(378)).
 		CtrlStyle(co.ES_READONLY|co.ES_AUTOHSCROLL))
@@ -819,6 +840,7 @@ func runGui() {
 			setButtonIcon(btnAddShare, shellIconAdd)
 			setButtonIcon(btnCopyCode, shellIconCopy)
 			setButtonIcon(btnVisitAdd, shellIconAdd)
+			setButtonIcon(btnBrowseCustom, shellIconBrowse)
 			setButtonIcon(btnToggle, shellIconStart)
 			setButtonIconOnly(btnConfig, shellIconCfg)
 			setButtonIconOnly(btnStatus, shellIconRfr)
@@ -829,6 +851,7 @@ func runGui() {
 			fitButtonWidthRight(btnVisitAdd, visitPage.Hwnd())
 			fitButtonWidth(btnToggle)
 			fitButtonWidthRight(btnBrowseCustom, customPage.Hwnd())
+			widenButtonRight(btnBrowseCustom, customPage.Hwnd(), ui.DpiX(8))
 			if refreshModeButtons != nil {
 				refreshModeButtons()
 			}
