@@ -53,7 +53,7 @@ func TestCustomModeTranslations(t *testing.T) {
 		"Role":                                     "角色",
 		"Name":                                     "名称",
 		"Dest./Local":                              "目标/本地",
-		"Summary":                                  "摘要",
+		"Others":                                   "其他",
 	} {
 		if got := T(source); got != want {
 			t.Errorf("T(%q) = %q, want %q", source, got, want)

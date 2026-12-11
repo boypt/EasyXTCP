@@ -601,7 +601,7 @@ func runGui() {
 		Column(i18n.T("Name"), ui.DpiX(115)).
 		Column(i18n.T("Type"), ui.DpiX(55)).
 		Column(i18n.T("Dest./Local"), ui.DpiX(135)).
-		Column(i18n.T("Summary"), ui.DpiX(150)).
+		Column(i18n.T("Others"), ui.DpiX(150)).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT|co.LVS_EX_GRIDLINES|co.LVS_EX_DOUBLEBUFFER))
 
 	// ===== Host page: multi-target list =====

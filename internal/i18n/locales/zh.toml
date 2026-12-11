@@ -664,8 +664,8 @@ other = "请先打开一个自定义 frpc 配置文件。"
 ["Role"]
 other = "角色"
 
-["Summary"]
-other = "摘要"
+["Others"]
+other = "其他"
 
 ["Invalid listen address"]
 other = "监听地址无效"
