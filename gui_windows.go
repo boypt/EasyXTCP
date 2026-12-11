@@ -520,7 +520,7 @@ func runGui() {
 	txtTargetPort := ui.NewEdit(sharePage, ui.OptsEdit().Position(ui.Dpi(294, 20)).Width(ui.DpiX(60)).Text("3389"))
 	// UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
-	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
+	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	attachPortSpinner(upTargetPort, txtTargetPort)
 	// Add feeds the table below; the single global Start/Stop in the bottom bar runs everything.
 	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
@@ -650,7 +650,7 @@ func runGui() {
 	txtListen := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 54)).Width(ui.DpiX(100)).Text("127.0.0.1"))
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen port")).Position(ui.Dpi(208, 56)))
 	txtBind := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(285, 54)).Width(ui.DpiX(60)).Text("6000"))
-	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(345, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP))
+	upBind := ui.NewUpDown(visitPage, ui.OptsUpDown().Position(ui.Dpi(345, 54)).Height(ui.DpiY(23)).Range(1, 65535).Value(6000).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	attachPortSpinner(upBind, txtBind)
 
 	lvVisits = ui.NewListView(visitPage, ui.OptsListView().
@@ -694,6 +694,19 @@ func runGui() {
 		}
 		if !shownOnce {
 			shownOnce = true
+			// Windigo puts each Tab page's controls inside a child container.
+			// Mark those containers as control parents so IsDialogMessage can
+			// recursively include all page controls in keyboard Tab traversal.
+			for _, page := range []*ui.Control{sharePage, visitPage} {
+				if exStyle, err := page.Hwnd().GetWindowLongPtr(co.GWLP_EXSTYLE); err == nil {
+					_, _ = page.Hwnd().SetWindowLongPtr(co.GWLP_EXSTYLE, exStyle|uintptr(co.WS_EX_CONTROLPARENT))
+				}
+				// The page container itself is not an interactive stop. Leaving its
+				// default WS_TABSTOP set can trap traversal inside the page.
+				if style, err := page.Hwnd().GetWindowLongPtr(co.GWLP_STYLE); err == nil {
+					_, _ = page.Hwnd().SetWindowLongPtr(co.GWLP_STYLE, style&^uintptr(co.WS_TABSTOP))
+				}
+			}
 			// D4: monospace log font (Consolas, Vista+; GDI substitutes on miss, so no
 			// hard fallback needed - a CreateFont error simply keeps the default font).
 			// Height -12px ~= 9pt at 96dpi via DpiY scaling; FIXED_PITCH|MODERN requests monospace.
@@ -818,6 +831,28 @@ func runGui() {
 	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 	btnConfig = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(104, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
 	btnStatus = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(140, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
+
+	// Read-only multiline edits can consume Tab instead of returning focus to
+	// IsDialogMessage. These are the last tab stops on their pages, so explicitly
+	// let forward Tab leave the nested page and continue at the global Start button.
+	for _, edit := range []*ui.Edit{txtShareCode, txtVisitMap} {
+		hwnd := edit.Hwnd
+		events := edit.OnSubclass()
+		events.Wm(co.WM_GETDLGCODE, func(p ui.Wm) uintptr {
+			code := hwnd().DefSubclassProc(p.Msg, p.WParam, p.LParam)
+			if co.VK(p.WParam) == co.VK_TAB && win.GetAsyncKeyState(co.VK_SHIFT)&0x8000 == 0 {
+				code |= uintptr(co.DLGC_WANTTAB)
+			}
+			return code
+		})
+		events.Wm(co.WM_KEYDOWN, func(p ui.Wm) uintptr {
+			if co.VK(p.WParam) == co.VK_TAB && win.GetAsyncKeyState(co.VK_SHIFT)&0x8000 == 0 {
+				btnToggle.Hwnd().SetFocus()
+				return 0
+			}
+			return hwnd().DefSubclassProc(p.Msg, p.WParam, p.LParam)
+		})
+	}
 
 	// True status bar (msctls_statusbar32, auto-docked to the parent bottom): part 0 = status text, part 1 = role, part 2 = counts.
 	sbar = ui.NewStatusBar(wnd, ui.OptsStatusBar().
