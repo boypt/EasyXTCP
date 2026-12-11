@@ -25,7 +25,7 @@ English version: [README.md](README.md).
   控制端页可添加多个连接（多段分享码须同源且同用户），每个连接独立本地端口对。
   底部栏一个全局启动/停止按钮驱动单个 frpc 进程同时跑两端；运行中增删改自动热加载（不断现有隧道、不重登录），删光则自动停止。
   点 X 关闭窗口即停转发并退出程序。
-- **Linux**：命令行/交互式菜单（charmbracelet/huh 表单：选择模式→填表→确认；无 TTY 时自动回退行读取，管道/脚本可用）。
+- **Linux**：仅使用命令行参数，通过 `share` 或 `visit` 子命令运行；不带参数时显示用法。
   状态行用 lipgloss 着色展示（管道重定向时自动退化纯文本）。
 
 ## 国际化
@@ -73,7 +73,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # --bind/--p2p-bind 中的 host 会覆盖对应协议的 --listen。
 ./xfrp visit --code xfrp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
 
-# 交互式（Linux 无参数）
+# Linux 下不带参数时显示用法
 ./xfrp
 ```
 

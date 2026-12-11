@@ -5,7 +5,7 @@
 //	xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: one code for multiple connections, ports +2 in order, probe one by one and pick one
 //	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
-// With no arguments it enters the interactive menu (the main way to use it on Linux).
+// With no arguments it opens the Windows GUI or prints CLI usage on Linux.
 package main
 
 import (
@@ -62,7 +62,7 @@ func main() {
 			os.Exit(2)
 		}
 	}
-	// Windows double-click with no arguments: enter the GUI; Linux with no arguments: interactive CLI.
+	// Windows double-click with no arguments: enter the GUI; Linux shows CLI usage.
 	runGui()
 }
 
@@ -75,10 +75,10 @@ func writeUsage(w io.Writer) {
 Usage:
   xfrp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
   xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
-  xfrp gui                            open the GUI (Windows) or interactive menu (Linux)
+  xfrp gui                            open the GUI (Windows)
   xfrp help [share|visit|gui]         this text
 
-With no arguments, opens the GUI on Windows and the interactive menu on Linux.`))
+With no arguments, opens the GUI on Windows and prints this help on Linux.`))
 }
 
 func cmdShare(args []string) {

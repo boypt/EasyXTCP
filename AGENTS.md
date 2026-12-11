@@ -3,7 +3,7 @@
 An frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with other operators
 remotely via STCP/XTCP tunnels; works with a user-configured frps server (`server.toml`).
 One-click switching between host (share) and client (connect).
-Windows native GUI (windigo), Linux CLI/interactive menu.
+Windows native GUI (windigo), Linux CLI.
 
 English is the primary language for this repo (source code, README.md, this file);
 Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-CN.md`).
@@ -20,7 +20,7 @@ make test vet        # unit tests / static checks
 
 ## Architecture
 
-- `main.go` / `gui_stub.go` (`!windows` interactive CLI) / `gui_windows.go` (`windows` native GUI)
+- `main.go` / `gui_stub.go` (`!windows` usage-only GUI stub) / `gui_windows.go` (`windows` native GUI)
 - `internal/config`: `server.toml` parsing (`load.go`) + frpc.toml generation (`toml.go`)
 - `internal/share`: share code `xfrp1.` + base64url(JSON), random names/keys
 - `internal/frpc`: frpc lookup next to the binary, child process start/stop, webServer status polling
@@ -109,9 +109,8 @@ make test vet        # unit tests / static checks
     frpc's http middleware logs two lines per API access (`http request/response [/api/...]`); our 5s polling would flood the screen,
     so `Manager.pump` filters `[/api/` access lines by default (`isSelfPollNoise`),
     CLI `--debug` shows them via `ShowAPILog`; login-state extraction happens before filtering, unaffected.
-16. Linux interactive menu uses charmbracelet/huh (`gui_stub.go`, `//go:build !windows`): Select mode →
-    Input/Confirm form fields (Validate for instant checks, `ErrUserAborted` exits silently); falls back to
-    `runGuiPlain` line reading without a TTY (pipe/script friendly); lipgloss dresses up titles and probe lines (auto plain-text when not a TTY).
+16. Linux is command-line only: `share`/`visit` flags provide all inputs; running without arguments prints usage.
+    The TTY status dashboard uses Bubble Tea, while debug and redirected output use line-by-line status.
 17. CLI status display: on a TTY without debug, a Bubble Tea dashboard takes over (`cli_dashboard*.go`), one row per target
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, q to quit.
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);

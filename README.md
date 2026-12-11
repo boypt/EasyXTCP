@@ -27,7 +27,7 @@ Works with your own frps server (`server.toml`).
   One global Start/Stop in the bottom bar drives a single frpc process for both roles at once;
   adding/removing while running hot-reloads automatically (existing tunnels keep running, no re-login); deleting everything stops the process.
   Closing the window (X) stops forwarding and exits.
-- **Linux**: CLI/interactive menu (charmbracelet/huh form: pick mode → fill in → confirm; falls back to line reading without a TTY, pipe/script friendly).
+- **Linux**: command-line only. Use `share` or `visit` with their flags; running without arguments prints usage.
   Status lines are colored with lipgloss (degrades to plain text when piped).
 
 ## i18n
@@ -75,7 +75,7 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 # A host inside --bind/--p2p-bind overrides --listen for that protocol.
 ./xfrp visit --code xfrp1.xxxxx --listen 0.0.0.0 --bind 0.0.0.0:6000
 
-# Interactive (Linux, no arguments)
+# On Linux, no arguments prints usage
 ./xfrp
 ```
 
