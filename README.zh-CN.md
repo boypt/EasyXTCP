@@ -7,6 +7,10 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 - **Host（映射端，类似 frpc 的 proxy）**：选择要分享的本地服务，启动映射，并生成 share code。
 - **Client（访问端，类似 frpc 的 visitor）**：输入 share code，启动本地监听，然后通过本机地址访问已分享的服务。
 
+## 界面截图
+
+![EasyXTCP Host 图形界面](docs/images/easyxtcp-host.jpg)
+
 ## Share code 使用流程
 
 1. 在两台电脑上配置 EasyXTCP，使其使用同一台 frps 服务器。

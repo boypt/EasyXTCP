@@ -7,6 +7,10 @@ EasyXTCP lets you map local services such as SSH, RDP, or a development server s
 - **Host** (similar to an frpc **proxy**): selects the local service or services to share, starts the mapping, and gets a share code.
 - **Client** (similar to an frpc **visitor**): enters the share code, starts a local connection, and accesses the shared service through that local address.
 
+## GUI screenshot
+
+![EasyXTCP Host GUI](docs/images/easyxtcp-host.jpg)
+
 ## Share code workflow
 
 1. Configure EasyXTCP on both computers to use the same frps server.
