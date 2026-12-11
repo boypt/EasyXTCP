@@ -114,12 +114,13 @@ func ensureMainVisible(hWnd win.HWND) {
 // The Host page can add multiple targets sharing one frpc process (one toml, multiple proxy groups).
 // There is only the single server in server.toml; closing the window stops forwarding (Stop + destroy the window in WmClose, no background persistence).
 func runGui() {
-	// Crash guard: windowsgui binaries have no console, so a startup panic would
+	// Crash guard: windowsgui binaries have no console, so a main-thread panic would
 	// vanish without a trace (no window, no lingering process). Surface it instead.
+	// (Title says panic, not startup: this catches any main-thread panic, including button handlers.)
 	// Background goroutines (probes, 5s tickers) are not covered; they fail via setStatus paths.
 	defer func() {
 		if r := recover(); r != nil {
-			msg := fmt.Sprintf("xfrp crashed during startup:\n%v\n\n%s", r, debug.Stack())
+			msg := fmt.Sprintf("xfrp panic:\n%v\n\n%s", r, debug.Stack())
 			if len(msg) > 4000 {
 				msg = msg[:4000] + "\n...(truncated)"
 			}
@@ -293,7 +294,7 @@ func runGui() {
 		for _, lv := range []struct {
 			lv        *ui.ListView
 			statusCol int
-		}{{lvDests, 3}, {lvVisits, 4}} {
+		}{{lvDests, 3}, {lvVisits, 3}} { // status column index: both lists have 4 columns (…/Status), index 3; a wrong index panics in SetText (LVM_SETITEMTEXT)
 			if lv.lv != nil && lv.lv.Hwnd() != 0 {
 				for i := 0; i < lv.lv.ItemCount(); i++ {
 					lv.lv.Item(i).SetText(lv.statusCol, "—")
@@ -560,7 +561,7 @@ func runGui() {
 
 	// D2 registrations must come after lvVisits exists (nil before its NewListView above).
 	lvDests.On().NmCustomDraw(rowTint(lvDests, 3))
-	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 4))
+	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 3)) // same 4-column layout as above, status index 3
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Link Info")).Position(ui.Dpi(20, 204)))
 	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant

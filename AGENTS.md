@@ -76,7 +76,9 @@ make test vet        # unit tests / static checks
     After registering `WmClose` you must call `DestroyWindow()` explicitly, otherwise windigo no longer routes `DefWindowProc`
     and clicking X does nothing (learned the hard way); background probe goroutines check the `closed` atomic flag before touching UI;
     tab page controls use `tabs.Item(i).Child()` as parent; ListView uses
-    `AddCol/AddItem/SelectedItems/Index` for row IO.
+    `AddCol/AddItem/SelectedItems/Index` for row IO. Status column indices must equal the `Column()` count minus one
+    (both lists have 4 columns, status index 3): `SetText` panics on an out-of-range column (`LVM_SETITEMTEXT i/col failed`,
+    learned the hard way: Stop with client rows crashed on `{lvVisits, 4}`), while `Text` silently returns "" (row tint just stops working).
 12. windigo control HWNDs are lazily created (only when the parent window receives `WM_CREATE`): initial values must go through `OptsEdit().Text()` /
     `OptsCheckBox().State()`; calling `SetText`/`SetCheck` before `ShowModal`/`RunAsMain` hits a null handle and is silently lost (learned the hard way: editor not showing current values).
 13. Closing a modal must go through `SendMessage(WM_CLOSE)` for default handling (restores parent window enable);
