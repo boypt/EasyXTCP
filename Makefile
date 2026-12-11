@@ -9,7 +9,7 @@ DIST     := dist
 # so the linux binary is statically linked and portable across distros; windows is static anyway.
 export CGO_ENABLED := 0
 FRPC_LIN := bin/frp_0.72.0_linux_amd64/frpc
-FRPC_WIN := bin/frp_0.72.0_windows_amd64/frpc.exe
+FRPC_WIN := bin/frp_v0.72.0_windows_amd64_win7/frpc.exe
 # The win7 frpc comes from another repo; point FRPC_WIN7 at it to bundle, otherwise ship xfrp only
 FRPC_WIN7 ?=
 GOWIN7   := /opt/go-win7/bin/go
@@ -36,12 +36,18 @@ test:
 vet:
 	go vet ./...
 
-# Plain release (binary + same-platform frpc + server template + docs)
-dist: linux windows
-	mkdir -p $(DIST)/linux-amd64 $(DIST)/windows-amd64
-	cp $(DIST)/$(APP)-linux-amd64 $(FRPC_LIN) server.toml.example README.md README.zh-CN.md $(DIST)/linux-amd64/
-	cp $(DIST)/$(APP)-windows-amd64.exe $(FRPC_WIN) server.toml.example README.md README.zh-CN.md $(DIST)/windows-amd64/
-	@echo "dist ready: $(DIST)/linux-amd64 $(DIST)/windows-amd64"
+# Release (Linux amd64 + Win7-compatible Windows amd64, with matching frpc + server template + docs)
+dist: linux windows-win7
+	@set -eu; \
+	mkdir -p "$(DIST)"; \
+	stage=$$(mktemp -d "$(DIST)/.dist.XXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	mkdir -p "$$stage/linux-amd64" "$$stage/windows-amd64"; \
+	cp "$(DIST)/$(APP)-linux-amd64" "$(FRPC_LIN)" server.toml.example README.md README.zh-CN.md "$$stage/linux-amd64/"; \
+	cp "$(DIST)/$(APP)-windows-amd64-win7.exe" "$(FRPC_WIN)" server.toml.example README.md README.zh-CN.md "$$stage/windows-amd64/"; \
+	rm -f "$(DIST)/linux-amd64.zip" "$(DIST)/windows-amd64.zip"; \
+	(cd "$$stage" && zip -qr "$(CURDIR)/$(DIST)/linux-amd64.zip" linux-amd64 && zip -qr "$(CURDIR)/$(DIST)/windows-amd64.zip" windows-amd64); \
+	echo "dist ready: $(DIST)/linux-amd64.zip $(DIST)/windows-amd64.zip"
 
 # win7 release: xfrp(amd64) + template + docs; build the win7 frpc in the other repo and copy it next to xfrp
 dist-win7: windows-win7
