@@ -227,6 +227,24 @@ func TestPairStatesReportsLoggedErrors(t *testing.T) {
 	}
 }
 
+func TestPairStatesReportsLoggedErrorsWithTargetNames(t *testing.T) {
+	// 新命名把目标写进代理名（含点和冒号）：日志报错必须能关联到对应行。
+	m := testManagerWithWeb(t, []VisitorPair{
+		{Name: "stcp_127.0.0.1:18851_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_127.0.0.1:18851_visitor", XtcpBind: "127.0.0.1:6001"},
+	}, "stcp_127.0.0.1:18851_visitor", "xtcp_127.0.0.1:18851_visitor")
+	m.pump(strings.NewReader("2026-12-11 [W] [stcp_127.0.0.1:18851_visitor] dialRawVisitorConn error: custom listener for [stcp_127.0.0.1:18851] doesn't exist\n"))
+	states := m.PairStates()
+	if len(states) != 1 {
+		t.Fatalf("expected 1 state: %+v", states)
+	}
+	if got := states[0].StcpErr; got != "对端不存在" {
+		t.Fatalf("stcp err = %q, want 对端不存在", got)
+	}
+	if states[0].XtcpErr != "" {
+		t.Fatalf("xtcp should have no error: %+v", states[0])
+	}
+}
+
 func TestShortVisitorErr(t *testing.T) {
 	for raw, want := range map[string]string{
 		`[s_visitor] dialRawVisitorConn error: custom listener for [s] doesn't exist`: "对端不存在",

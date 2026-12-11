@@ -177,8 +177,9 @@ func (m *Manager) pump(r io.Reader) {
 	}
 }
 
-// visitorErrNameRe matches the [xxx_visitor] name in the log.
-var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-]+_visitor)\]`)
+// visitorErrNameRe matches the [xxx_visitor] name in the log. Names carry the peer
+// target (stcp_/xtcp_ prefix + host:port), so dots and colons must be in the class.
+var visitorErrNameRe = regexp.MustCompile(`\[([A-Za-z0-9_.\-:]+_visitor)\]`)
 
 // visitorErrKeywords are error keywords (matched lowercase): only a hit is recorded as a tunnel error,
 // ordinary informational lines (including start visitor success) are unaffected.
