@@ -90,6 +90,6 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 1. Copy `server.toml.example` to `server.toml`, fill in the real frps info, and place it in the **working directory** where `xfrp` runs (`server.toml` is in `.gitignore`, so it is never committed).
    `transport.*` lines are passed through verbatim into the generated frpc config.
-2. Ship the matching platform's frpc binary next to `xfrp` (the repo's `bin/` keeps frp 0.72.0 linux/windows archives for reference).
+2. Ship the matching platform's frpc binary next to `xfrp`. `make dist` creates `dist/linux-amd64.zip` and `dist/windows-amd64.zip`; its Windows executable is built with the Go toolchain at `/opt/go-win7`, from [XTLS/go-win7](https://github.com/XTLS/go-win7). The Windows archive bundles the Win7-compatible frpc from [boypt/frp-win7](https://github.com/boypt/frp-win7) (stored under `bin/frp_v0.72.0_windows_amd64_win7/`). The repo's `bin/` also keeps the Linux frp 0.72.0 archive for reference.
 3. Build and verify the GUI on Windows (this machine is Linux; only the CLI plus cross-compilation are guaranteed here).
 4. Closing the window stops forwarding; nothing stays in the background; share codes are `xfrp1.` + base64 text.

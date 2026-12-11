@@ -88,6 +88,6 @@ go build -trimpath -ldflags "-s -w -H=windowsgui" -o xfrp.exe .
 
 1. 把 `server.toml.example` 复制为 `server.toml`，填真实 frps 信息，放在 `xfrp` **运行时的当前目录**下（`server.toml` 已加入 `.gitignore`，不会误提交）。
    `transport.*` 行会原样透传进生成的 frpc 配置。
-2. 把对应平台的 frpc 二进制与 `xfrp` 放在同一目录分发（仓库 `bin/` 下已有 frp 0.72.0 的 linux/windows 包备查）。
+2. 把对应平台的 frpc 二进制与 `xfrp` 放在同一目录分发。`make dist` 会生成 `dist/linux-amd64.zip` 和 `dist/windows-amd64.zip`；Windows 程序使用 `/opt/go-win7` 下的 Go 工具链构建，该工具链来自 [XTLS/go-win7](https://github.com/XTLS/go-win7)。Windows 压缩包内的 Win7 兼容版 frpc 来自 [boypt/frp-win7](https://github.com/boypt/frp-win7)（存放在 `bin/frp_v0.72.0_windows_amd64_win7/`）。仓库 `bin/` 下也保留了 Linux frp 0.72.0 包供参考。
 3. 在 Windows 上编译验证 GUI（本机为 Linux，仅保证 CLI 与交叉编译通过）。
 4. 关闭窗口即停止转发，不驻留后台；分享码为 `xfrp1.` + base64 文本。

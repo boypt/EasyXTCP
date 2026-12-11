@@ -12,7 +12,7 @@ Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-
 
 ```bash
 make linux windows   # cross-compiled amd64 builds (verified to cross-compile)
-make dist            # assemble dist/linux-amd64 dist/windows-amd64 (with frpc binary + templates + README)
+make dist            # create dist/linux-amd64.zip and dist/windows-amd64.zip (Win7 Go build + matching frpc + templates + README)
 make test vet        # unit tests / static checks
 ./xfrp share --target 127.0.0.1:3389        # host side
 ./xfrp visit --code xfrp1.xxx --bind 127.0.0.1:6000  # client side
@@ -49,7 +49,7 @@ make test vet        # unit tests / static checks
 7. Standard integration routine: `python3 -m http.server <port>` as fake target → `share` → take the share code →
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,
    generated `frpc-*.toml` deleted after each test (already gitignored).
-8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching platform frpc from there.
+8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching Linux frpc and Win7-compatible Windows frpc from there. The Windows executable in `make dist` is built with `/opt/go-win7` (from `XTLS/go-win7`); the plain `windows` target uses the regular Go toolchain.
 9. Dual-protocol: each host target gets one STCP+XTCP group (proxy names are the target address with an
    `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback),
    always dual-protocol: per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
