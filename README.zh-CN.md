@@ -10,8 +10,7 @@ English version: [README.md](README.md).
   通则提示优先用 P2P 端口（XTCP 低延迟），不通则提示用 STCP 中转端口；多码须与进程服务器同源（一个进程只连一台 frps）。
 - 生成的配置带 frp `user`：顶层 `user` 是受控端登录名加随机后缀（如 `alice-3f9a2c1b`；其中的点会换成横杠，不与 `user.代理名` 的分隔点混淆），每个 visitor 带显式的 `serverUser`，每个受控端代理带 `allowUsers = ["*"]`（密钥才是真正的凭证）。frps 以 `user.代理名` 前缀区分不同组，同用户默认互访，有 `allowUsers` 时跨用户也可互访。
 - 分享码一码多目标：一个用户加一个全部目标共用的密钥。
-- 受控端启动前用 `frpc nathole discover` 检测本机 NAT：EasyNAT/公网走双协议；
-  HardNAT 打洞成功率低，只建 STCP（分享码对应目标无 XTCP，控制端自动只连中转）。
+- 两端永远走双协议；启动后按连接实拨探测，P2P 和中转二选一（并行逐个）；HardNAT 主机上的 XTCP 行会报隧道异常，控制端自动回落到中转。
   STUN 不可达等检测失败时 fail-open，仍尝试双协议。
 - 每次生成配置都会启用 frpc 自带 `webServer`，程序轮询其 API 在界面上反映连接状态：
   受控端读 `GET /api/status`（STCP/XTCP 运行态）；控制端因 frp 未提供 visitor 运行态接口（已用 deepwiki 向 fatedier/frp 源码确认），

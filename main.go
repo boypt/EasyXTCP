@@ -105,10 +105,6 @@ func cmdShare(args []string) {
 	if err != nil {
 		fatal(fmt.Errorf(i18n.T("Invalid ttl (e.g. 24h, 30m, 0): %v"), err))
 	}
-	// NAT pre-check: when the local machine is unsuitable for punching (HardNAT), build STCP only.
-	fmt.Println(styleDim.Render(i18n.T("Detecting local NAT type (nathole discover)…")))
-	p2pOK, natNote := checkNAT(srv)
-	fmt.Println(styleDim.Render(natNote))
 	// One identity for the whole code (frp user + shared key, user = OS name plus random suffix):
 	// reuse it while the group cache has not expired, so re-sharing yields the same share code.
 	// Force rotation: --ttl 0, or delete the group cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
@@ -122,24 +118,15 @@ func cmdShare(args []string) {
 	targetOf := make(map[string]string, 2*len(dests))
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(d.String())
-		if !p2pOK {
-			xtcpName = ""
-		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName})
 		targetOf[stcpName] = d.String()
-		if xtcpName != "" {
-			targetOf[xtcpName] = d.String()
-		}
-		xtcpShow := xtcpName
-		if xtcpShow == "" {
-			xtcpShow = i18n.T("disabled")
-		}
+		targetOf[xtcpName] = d.String()
 		reuseMark := ""
 		if reused {
 			reuseMark = i18n.T(" (key reused, code unchanged)")
 		}
-		fmt.Printf(i18n.T("--- Target %d: %s (STCP %s / XTCP %s)%s\n"), i+1, d.String(), stcpName, xtcpShow, reuseMark)
+		fmt.Printf(i18n.T("--- Target %d: %s (STCP %s / XTCP %s)%s\n"), i+1, d.String(), stcpName, xtcpName, reuseMark)
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -296,32 +283,6 @@ func cmdVisit(args []string) {
 	fmt.Println(i18n.T("frpc config:"), confPath)
 	fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
 	runFrpcLoop(confPath, web, pairs, *debug, targetOfVisit)
-}
-
-// checkNAT uses frpc's nathole discover to judge whether the local machine is suitable for punching.
-// Returns (whether to build XTCP, result note). When the frpc binary is missing or detection fails, fail open with true:
-// STUN itself is jittery; a single failed detection must not cut the P2P opportunity.
-func checkNAT(srv config.ServerConf) (bool, string) {
-	bin, err := frpc.FindBinary()
-	if err != nil {
-		return true, ""
-	}
-	stun := srv.NatHoleStunServer
-	if stun == "" {
-		stun = frpc.DefaultNATStunServer
-	}
-	info, err := frpc.DiscoverNAT(bin, stun, 30*time.Second)
-	if err != nil {
-		note := strings.TrimSpace(err.Error())
-		if len(note) > 120 {
-			note = note[:120] + "…"
-		}
-		return true, i18n.T("NAT check incomplete, trying dual-protocol anyway (") + note + ")"
-	}
-	if frpc.SuitableForP2P(info) {
-		return true, i18n.Tf("Local NAT type %s (%s), good for punching", info.Type, info.Behavior)
-	}
-	return false, i18n.Tf("Local NAT type %s (%s), punching unlikely; STCP relay only", info.Type, info.Behavior)
 }
 
 // runFrpcLoop starts frpc and polls the webServer API to reflect connection status; Ctrl+C exits.

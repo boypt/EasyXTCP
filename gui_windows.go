@@ -38,15 +38,12 @@ type guiShareDest struct {
 }
 
 // encodeShareCode packs all targets into one share code (one code for multiple targets, one shared key).
-// User is the group frp user (OS name plus random suffix, same on the visitor side); withXtcp=false drops XName (NAT unsuitable for hole punching, STCP only).
-func encodeShareCode(srv config.ServerConf, user, key string, dests []guiShareDest, withXtcp bool) string {
+// User is the group frp user (OS name plus random suffix, same on the visitor side); the code always
+// carries both STCP and XTCP names — per-connection live probes pick P2P vs relay at runtime.
+func encodeShareCode(srv config.ServerConf, user, key string, dests []guiShareDest) string {
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	for _, d := range dests {
-		xname := d.xtcp
-		if !withXtcp {
-			xname = ""
-		}
-		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname})
+		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: d.xtcp})
 	}
 	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: user, Key: key, Dests: infos}.Encode()
 }
@@ -84,6 +81,8 @@ const (
 	shellIconStart = 137
 	shellIconStop  = 131
 	shellIconCopy  = 54
+	shellIconCfg   = 71
+	shellIconRfr   = 238
 	shellIconStcp  = 273
 	shellIconXtcp  = 272
 )
@@ -167,6 +166,74 @@ func setRowProtoIcon(lv *ui.ListView, row, img int) {
 	_, _ = lv.Hwnd().SendMessage(co.LVM_SETITEM, 0, win.LPARAM(unsafe.Pointer(&lvi)))
 }
 
+// iconOnlyCache keeps one HICON per shell32 ordinal for the process lifetime
+// (icon-only buttons reference them directly via BM_SETIMAGE).
+var iconOnlyCache = map[int]win.HICON{}
+
+// setButtonIconOnly puts a shell32.dll icon alone on the button (no text) via BM_SETIMAGE;
+// the button must be created with the BS_ICON style. No-op without HWND or icon.
+func setButtonIconOnly(btn *ui.Button, shellIndex int) {
+	if btn.Hwnd() == 0 {
+		return
+	}
+	hIcon, ok := iconOnlyCache[shellIndex]
+	if !ok {
+		if hIcon = shellSmallIcon(shellIndex); hIcon == win.HICON(0) {
+			return
+		}
+		iconOnlyCache[shellIndex] = hIcon
+	}
+	_, _ = btn.Hwnd().SendMessage(co.BM_SETIMAGE, win.WPARAM(co.IMAGE_ICON), win.LPARAM(hIcon))
+}
+
+// fitButtonWidth resizes the button to fit its icon + text (BCM_GETIDEALSIZE),
+// so short labels don't leave trailing blank space in any locale. No-op without HWND.
+func fitButtonWidth(btn *ui.Button) {
+	if btn.Hwnd() == 0 {
+		return
+	}
+	var sz win.SIZE
+	if _, err := btn.Hwnd().SendMessage(co.BCM_GETIDEALSIZE, 0, win.LPARAM(unsafe.Pointer(&sz))); err != nil {
+		return
+	}
+	if sz.Cx <= 0 {
+		return
+	}
+	var rc win.RECT
+	var err error
+	if rc, err = btn.Hwnd().GetWindowRect(); err != nil {
+		return
+	}
+	h := rc.Bottom - rc.Top
+	_ = btn.Hwnd().SetWindowPos(win.HWND(0), win.POINT{}, win.SIZE{Cx: sz.Cx + int32(ui.DpiX(10)), Cy: h},
+		co.SWP_NOMOVE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+}
+
+// fitButtonWidthRight shrinks the button to its content like fitButtonWidth,
+// then shifts it left so its right edge stays where it was (parent client coords).
+func fitButtonWidthRight(btn *ui.Button, parent win.HWND) {
+	if btn.Hwnd() == 0 {
+		return
+	}
+	rc, err := btn.Hwnd().GetWindowRect()
+	if err != nil {
+		return
+	}
+	pt := win.POINT{X: rc.Left, Y: rc.Top}
+	if err := parent.ScreenToClientPt(&pt); err != nil {
+		return
+	}
+	right := int(pt.X) + int(rc.Right-rc.Left)
+	fitButtonWidth(btn)
+	rc2, err := btn.Hwnd().GetWindowRect()
+	if err != nil {
+		return
+	}
+	w := int(rc2.Right - rc2.Left)
+	_ = btn.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(right - w), Y: pt.Y}, win.SIZE{},
+		co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+}
+
 // setButtonIcon puts a shell32.dll icon left of the button text via BCM_SETIMAGELIST
 // (needs comctl32 v6, already required by the manifest). No-op when the control
 // has no HWND yet or the icon cannot be loaded.
@@ -204,6 +271,33 @@ func mainTitle(srv config.ServerConf, srvPath string) string {
 		return i18n.T("xfrp Port Mapper (server not configured)")
 	}
 	return i18n.Tf("xfrp Port Mapper - %s:%d", srv.ServerAddr, srv.ServerPort)
+}
+
+// attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
+// (which locale-formats the buddy, e.g. "3,389"). The Edit keeps raw digits and
+// stays authoritative; spinner clicks and arrow keys adjust it through here.
+// Call after both controls exist; event registration needs no HWND.
+func attachPortSpinner(up *ui.UpDown, buddy *ui.Edit) {
+	up.On().UdnDeltaPos(func(p *win.NMUPDOWN) int {
+		cur, err := strconv.Atoi(digitsOnly(buddy.Text()))
+		if err != nil {
+			if p.IDelta >= 0 {
+				cur = 1
+			} else {
+				cur = 65535
+			}
+		} else {
+			cur += int(p.IDelta)
+		}
+		if cur < 1 {
+			cur = 1
+		}
+		if cur > 65535 {
+			cur = 65535
+		}
+		buddy.SetText(strconv.Itoa(cur))
+		return 1 // buddy set by hand; prevent default handling
+	})
 }
 
 // ensureMainVisible clamps the main window back into the visible area of the primary screen on first show.
@@ -294,6 +388,7 @@ func runGui() {
 	var pbProbe *ui.ProgressBar
 	var btnToggle *ui.Button // single global Start/Stop for the one frpc process
 	var btnAddShare, btnVisitAdd *ui.Button
+	var btnConfig, btnStatus *ui.Button
 	var linkSrv *ui.SysLink
 	var linkAddr string // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
@@ -369,33 +464,6 @@ func runGui() {
 		setStatus(i18n.Tf("%s copied to clipboard", what))
 	}
 
-	// attachPortSpinner wires manual stepping for a port UpDown WITHOUT UDS_SETBUDDYINT
-	// (which locale-formats the buddy, e.g. "3,389"). The Edit keeps raw digits and
-	// stays authoritative; spinner clicks and arrow keys adjust it through here.
-	// Call after both controls exist; event registration needs no HWND.
-	attachPortSpinner := func(up *ui.UpDown, buddy *ui.Edit) {
-		up.On().UdnDeltaPos(func(p *win.NMUPDOWN) int {
-			cur, err := strconv.Atoi(digitsOnly(buddy.Text()))
-			if err != nil {
-				if p.IDelta >= 0 {
-					cur = 1
-				} else {
-					cur = 65535
-				}
-			} else {
-				cur += int(p.IDelta)
-			}
-			if cur < 1 {
-				cur = 1
-			}
-			if cur > 65535 {
-				cur = 65535
-			}
-			buddy.SetText(strconv.Itoa(cur))
-			return 1 // buddy set by hand; prevent default handling
-		})
-	}
-
 	// Closing the window stops forwarding and exits: the window must be destroyed explicitly,
 	// otherwise after registering WmClose windigo no longer routes DefWindowProc, and clicking X does nothing.
 	wnd.On().WmClose(func() {
@@ -415,6 +483,7 @@ func runGui() {
 		if btnToggle.Hwnd() != 0 {
 			btnToggle.SetText(i18n.T("&Start"))
 			setButtonIcon(btnToggle, shellIconStart)
+			fitButtonWidth(btnToggle)
 		}
 		for _, lv := range []struct {
 			lv        *ui.ListView
@@ -638,6 +707,14 @@ func runGui() {
 			setButtonIcon(btnCopyCode, shellIconCopy)
 			setButtonIcon(btnVisitAdd, shellIconAdd)
 			setButtonIcon(btnToggle, shellIconStart)
+			setButtonIconOnly(btnConfig, shellIconCfg)
+			setButtonIconOnly(btnStatus, shellIconRfr)
+			// Shrink icon+text buttons to their content (kills the trailing blank of fixed widths);
+			// Add/Copy stay right-aligned against the list edge.
+			fitButtonWidthRight(btnAddShare, sharePage.Hwnd())
+			fitButtonWidthRight(btnCopyCode, sharePage.Hwnd())
+			fitButtonWidthRight(btnVisitAdd, visitPage.Hwnd())
+			fitButtonWidth(btnToggle)
 		}
 		if !needSetup {
 			return
@@ -734,11 +811,11 @@ func runGui() {
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
 
-	// ===== Bottom of the main window: start/stop, config / status / log =====
+	// ===== Bottom of the main window: start/stop + two icon-only buttons, status / log =====
 	// One global Start/Stop drives the single frpc process (Host + Client merged); tabs only edit their lists.
 	btnToggle = ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Start")).Position(ui.Dpi(10, 400)).CtrlStyle(co.BS_PUSHBUTTON | co.BS_LEFT))
-	btnConfig := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("Con&fig")).Position(ui.Dpi(150, 400)))
-	btnStatus := ui.NewButton(wnd, ui.OptsButton().Text(i18n.T("&Refresh")).Position(ui.Dpi(290, 400)))
+	btnConfig = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(104, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
+	btnStatus = ui.NewButton(wnd, ui.OptsButton().Position(ui.Dpi(140, 400)).Width(ui.DpiX(30)).CtrlStyle(co.BS_ICON))
 
 	// True status bar (msctls_statusbar32, auto-docked to the parent bottom): part 0 = status text, part 1 = role, part 2 = counts.
 	sbar = ui.NewStatusBar(wnd, ui.OptsStatusBar().
@@ -759,12 +836,10 @@ func runGui() {
 	// activeWeb holds this process's webServer credentials: reload does not touch the listen config,
 	// so rewriting the toml while running must reuse them verbatim, otherwise the admin API becomes unreachable.
 	var activeWeb config.WebUI
-	// procSrv/shareP2POK is this session's snapshot: hot changes reuse it (avoids a repeated NAT pre-check,
-	// keeps share code and tunnel consistent); editing server.toml while running only affects the next launch.
+	// procSrv is this session's snapshot: hot changes reuse it; editing server.toml while running only affects the next launch.
 	// When hosting, the process server is server.toml; when only visiting, it is the codes' shared origin.
 	// shareSecret/shareUser is this Host session's group-wide identity: every target in one share code shares it.
 	var procSrv config.ServerConf
-	var shareP2POK = true
 	var shareSecret, shareUser string
 
 	// buildVisitData assembles toml entries and runtime pairs from the current connection list.
@@ -790,11 +865,7 @@ func runGui() {
 	writeFrpcToml := func() error {
 		sd := make([]config.ShareDest, 0, len(dests))
 		for _, d := range dests {
-			xname := d.xtcp
-			if !shareP2POK {
-				xname = ""
-			}
-			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: xname, SecretKey: shareSecret, LocalIP: d.lip, LocalPort: d.lport})
+			sd = append(sd, config.ShareDest{StcpName: d.stcp, XtcpName: d.xtcp, SecretKey: shareSecret, LocalIP: d.lip, LocalPort: d.lport})
 		}
 		entries, _ := buildVisitData()
 		user := ""
@@ -808,12 +879,13 @@ func runGui() {
 
 	// refreshShareCodeText re-encodes the Host share code box from the current target list.
 	// An empty list clears the box: a code with no targets is invalid and must not linger.
-	refreshShareCodeText := func(srv config.ServerConf, p2pOK bool) {
+	// The code is final at add time (always dual-protocol); starting never rewrites it.
+	refreshShareCodeText := func(srv config.ServerConf) {
 		if len(dests) == 0 {
 			txtShareCode.SetText("")
 			return
 		}
-		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests, p2pOK))
+		txtShareCode.SetText(encodeShareCode(srv, shareUser, shareSecret, dests))
 	}
 
 	// applyConfig hot-applies the current toml: reload if the process is alive, start it if dead;
@@ -939,13 +1011,13 @@ func runGui() {
 				dests = dests[:len(dests)-1]
 				rebuildShareList()
 				_ = writeFrpcToml()
-				refreshShareCodeText(procSrv, shareP2POK)
+				refreshShareCodeText(procSrv)
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 			rebuildShareList()
 			refreshShareTable()
-			refreshShareCodeText(procSrv, shareP2POK)
+			refreshShareCodeText(procSrv)
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
@@ -953,7 +1025,7 @@ func runGui() {
 		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", "—").Index(), protoImgStcp)
 		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", "—").Index(), protoImgXtcp)
 		fitLastCol(lvDests, 2)
-		refreshShareCodeText(srv, true)
+		refreshShareCodeText(srv)
 		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
 	}
 
@@ -1023,9 +1095,9 @@ func runGui() {
 		}
 		oldDests := dests
 		dests = kept
-		codeSrv, codeP2P := srv, true
+		codeSrv := srv
 		if hot {
-			codeSrv, codeP2P = procSrv, shareP2POK
+			codeSrv = procSrv
 			if err := writeFrpcToml(); err != nil {
 				dests = oldDests
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
@@ -1035,13 +1107,13 @@ func runGui() {
 				dests = oldDests
 				rebuildShareList()
 				_ = writeFrpcToml()
-				refreshShareCodeText(procSrv, shareP2POK)
+				refreshShareCodeText(procSrv)
 				wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
 				return
 			}
 		}
 		rebuildShareList()
-		refreshShareCodeText(codeSrv, codeP2P)
+		refreshShareCodeText(codeSrv)
 		// Nothing left to forward: stop instead of idling with an empty config.
 		if len(dests) == 0 && len(visits) == 0 {
 			stopAll()
@@ -1078,14 +1150,10 @@ func runGui() {
 				}
 			}
 		}
-		// NAT pre-check only matters when hosting: when this machine is unsuited to hole punching (HardNAT), create STCP only.
-		p2pOK, natNote := true, ""
-		if len(dests) > 0 {
-			setStatus(i18n.T("Detecting local NAT type…"))
-			p2pOK, natNote = checkNAT(procSrv)
-		}
+		// Always dual-protocol: the share code is final at add time, and per-connection
+		// live probes already pick P2P vs relay with STCP fallback. No pre-start NAT
+		// detect: on HardNAT hosts the XTCP rows simply report tunnel errors.
 		// Session snapshot: hot changes while running reuse it; editing server.toml while running does not affect this tunnel.
-		shareP2POK = p2pOK
 		if len(dests) > 0 && (shareSecret == "" || shareUser == "") {
 			var err error
 			shareSecret, shareUser, _, err = share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
@@ -1111,15 +1179,15 @@ func runGui() {
 			return
 		}
 		running.Store(true)
-		// The code follows the config: when starting STCP-only, the share code drops XTCP in sync.
 		if len(dests) > 0 {
-			refreshShareCodeText(procSrv, p2pOK)
+			refreshShareCodeText(procSrv)
 		}
 		btnToggle.SetText(i18n.T("St&op"))
 		setButtonIcon(btnToggle, shellIconStop)
+		fitButtonWidth(btnToggle)
 		note := ""
 		if len(dests) > 0 {
-			note = i18n.Tf("Host running with %d target(s). %s", len(dests), natNote)
+			note = i18n.Tf("Host running with %d target(s).", len(dests))
 		}
 		if len(visits) > 0 {
 			if note != "" {
@@ -1127,7 +1195,7 @@ func runGui() {
 			}
 			note += i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs))
 		}
-		setStatus(strings.TrimSpace(note))
+		setStatus(note)
 		refreshShareTable()
 		refreshVisitTable()
 		go func() {
@@ -1492,7 +1560,7 @@ func runGui() {
 				return
 			}
 			// The server changed, so the single share code is re-encoded (names and keys unchanged, only the frps address/port swaps).
-			refreshShareCodeText(srv, true)
+			refreshShareCodeText(srv)
 			setStatus(i18n.T("Server config saved to ") + srvPath)
 		}
 	})

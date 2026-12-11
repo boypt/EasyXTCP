@@ -67,15 +67,22 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 	f.addr = newRow(i18n.T("Server address"), cur.ServerAddr, 300)
 	// Server port gets an UpDown buddy: narrower Edit so the spinner fits on the same row.
 	// The UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
+	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("7,100"); stepping is manual instead.
 	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Server port")).Position(ui.Dpi(10, y+2)))
 	f.port = ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(270)).Text(portText(cur.ServerPort)))
 	portOpts := ui.OptsUpDown().Position(ui.Dpi(410, y)).Height(ui.DpiY(23)).Range(1, 65535).WndStyle(co.WS_CHILD | co.WS_VISIBLE | co.WS_TABSTOP)
+	portOpts.CtrlStyle(co.UDS_AUTOBUDDY | co.UDS_ALIGNRIGHT | co.UDS_ARROWKEYS | co.UDS_HOTTRACK)
 	if cur.ServerPort >= 1 && cur.ServerPort <= 65535 {
 		portOpts.Value(cur.ServerPort)
 	}
 	f.portUp = ui.NewUpDown(parent, portOpts)
+	attachPortSpinner(f.portUp, f.port)
 	y += 32
-	f.token = newRow(i18n.T("Token (optional)"), cur.Token, 300)
+	// Token goes in a password box.
+	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Token (optional)")).Position(ui.Dpi(10, y+2)))
+	f.token = ui.NewEdit(parent, ui.OptsEdit().Position(ui.Dpi(140, y)).Width(ui.DpiX(300)).Text(cur.Token).
+		CtrlStyle(co.ES_PASSWORD|co.ES_AUTOHSCROLL|co.ES_NOHIDESEL))
+	y += 32
 
 	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Options")).Position(ui.Dpi(10, y+4)))
 	check := co.BST_UNCHECKED
@@ -149,7 +156,7 @@ func writeServerFile(path string, s config.ServerConf) error {
 
 // openServerConfigEditor opens the server config Modal (the parent window must already exist); returns true on a successful save.
 func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *string) bool {
-	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps Server Settings")).Size(ui.Dpi(470, 400)))
+	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps Server Settings")).Size(ui.Dpi(470, 300)))
 	staticBg(dlg, win.HBRUSH(co.COLOR_BTNFACE+1))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)

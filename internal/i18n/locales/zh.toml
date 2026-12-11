@@ -124,12 +124,6 @@ other = "已删除 %d 个，剩余 %d 个"
 ["Deleted %d, %d remaining. Share code updated."]
 other = "已删除 %d 个，剩余 %d 个，分享码已更新"
 
-["Detecting local NAT type (nathole discover)…"]
-other = "正在检测本机 NAT 类型（nathole discover）…"
-
-["Detecting local NAT type…"]
-other = "正在检测本机 NAT 类型…"
-
 ["Enable TLS (match frps)"]
 other = "启用 TLS(与 frps 保持一致)"
 
@@ -166,8 +160,8 @@ other = "受控端"
 ["Host+Client"]
 other = "受控端+控制端"
 
-["Host running with %d target(s). %s"]
-other = "受控端运行中 %d 个目标。%s"
+["Host running with %d target(s)."]
+other = "受控端运行中 %d 个目标。"
 
 ["Host running: %d/%d proxies running (%s)"]
 other = "受控端运行中：%d/%d 个代理运行中（%s）"
@@ -205,12 +199,6 @@ other = "本地监听"
 ["Listen port"]
 other = "本地监听端口"
 
-["Local NAT type %s (%s), good for punching"]
-other = "本机 NAT 类型 %s（%s），适合打洞"
-
-["Local NAT type %s (%s), punching unlikely; STCP relay only"]
-other = "本机 NAT 类型 %s（%s），打洞成功率低，仅启用 STCP 中转"
-
 ["Local STCP listen (default 127.0.0.1:6000): "]
 other = "本地监听 STCP (默认 127.0.0.1:6000): "
 
@@ -228,12 +216,6 @@ other = "已登录服务器，等待对端连接"
 
 ["Missing --code. Paste the share code from the host"]
 other = "缺少 --code，请贴入受控端生成的分享码"
-
-["NAT check incomplete, trying dual-protocol anyway ("]
-other = "NAT 检测未完成，仍尝试双协议（"
-
-["NAT type not recognized (output: %s)"]
-other = "未识别出 NAT 类型（输出：%s）"
 
 ["New key, share code updated"]
 other = "新密钥，分享码已更新"
@@ -463,9 +445,6 @@ other = "[状态]"
 ["[Status] "]
 other = "[状态] "
 
-["disabled"]
-other = "未启用"
-
 ["frpc admin API unreachable, will retry."]
 other = "frpc 管理接口暂不可达，稍后自动重试。"
 
@@ -489,12 +468,6 @@ other = "frps 服务器配置"
 
 ["host:port, comma-separated for multiple"]
 other = "host:port，多个用逗号分隔"
-
-["nathole discover failed: %v"]
-other = "nathole discover 执行失败: %v"
-
-["nathole discover failed: %v (output: %s)"]
-other = "nathole discover 失败: %v（输出：%s）"
 
 ["server.toml missing required serverAddr / serverPort"]
 other = "server.toml 缺少必填项 serverAddr / serverPort"

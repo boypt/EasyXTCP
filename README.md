@@ -9,8 +9,7 @@ Works with your own frps server (`server.toml`).
   success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; extra codes must share the process server's origin (one process talks to one frps).
 - The generated configs carry the frp `user`: top-level `user` is the host's login name plus a random suffix (e.g. `alice-3f9a2c1b`; dots become dashes so it never blurs with the `user.proxy` separator), every visitor carries its explicit `serverUser`, and every host proxy carries `allowUsers = ["*"]` (the key stays the real credential). frps tells groups apart by the `user.proxy` prefix; same-user visits work by default, cross-user visits work given `allowUsers`.
 - Share codes pack multiple targets into one code: one frp user plus one secretKey shared by all targets.
-- Before starting, the host runs `frpc nathole discover` to detect local NAT: EasyNAT/public IP uses dual-protocol;
-  HardNAT has a low punching success rate, so only STCP is built (that target has no XTCP in the share code, and the client automatically uses relay only).
+- Both sides start dual-protocol; per-connection live probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
   Detection failures (e.g. unreachable STUN) fail open and still try dual-protocol.
 - Every generated config enables frpc's built-in `webServer`, and the program polls its API to reflect connection status in the UI:
   the host reads `GET /api/status` (STCP/XTCP running state); the client side has no visitor runtime API from frp (confirmed against fatedier/frp sources via deepwiki),

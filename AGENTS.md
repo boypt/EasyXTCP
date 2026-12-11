@@ -51,8 +51,7 @@ make test vet        # unit tests / static checks
 8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching platform frpc from there.
 9. Dual-protocol: each host target gets one STCP+XTCP group (proxy names are the target address with an
    `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback),
-   the host runs `frpc nathole discover` before starting (`internal/frpc/nathole.go`): EasyNAT/public → dual-protocol,
-   HardNAT → STCP only (empty XName, client auto-degrades), detection failure fails open to dual-protocol.
+   always dual-protocol: per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
    top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
    and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
@@ -85,6 +84,8 @@ make test vet        # unit tests / static checks
     learned the hard way: Stop with client rows crashed on `{lvVisits, 4}`), while `Text` silently returns "" (row tint just stops working).
     Buttons carry shell32.dll icons by ordinal via `BCM_SETIMAGELIST` + a cached `HIMAGELIST` (a plain `BS_ICON` button would drop the text);
     assign only after the HWND exists (first show), swap the Start/Stop icon together with the toggle text.
+    Widths auto-fit to icon+text via `BCM_GETIDEALSIZE`; right-aligned buttons re-anchor afterwards (`fitButtonWidthRight`: screen rect → parent client coords).
+    Icon-only buttons use `BS_ICON` + `BM_SETIMAGE` with a directly referenced `HICON` instead.
     Icon buttons also need `BS_LEFT`, otherwise the text stays centered and a gap opens between the left icon and the text.
     `BCM_SETIMAGELIST` is comctl32 v6-only: every GUI exe needs its own v6 manifest+syso (the iconview picker went out with none and showed text-only buttons).
 12. windigo control HWNDs are lazily created (only when the parent window receives `WM_CREATE`): initial values must go through `OptsEdit().Text()` /
