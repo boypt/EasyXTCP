@@ -1730,6 +1730,24 @@ func runGui() {
 			lvVisits.SelectAllItems(true)
 		}
 	})
+	lvCustom.On().NmRClick(func(prm *win.NMITEMACTIVATE) {
+		idx := int(prm.IItem)
+		destLocal := ""
+		if idx >= 0 && idx < lvCustom.ItemCount() {
+			if !lvCustom.Item(idx).IsSelected() {
+				lvCustom.SelectAllItems(false)
+				lvCustom.Item(idx).Select(true)
+				lvCustom.Item(idx).Focus()
+			}
+			destLocal = lvCustom.Item(idx).Text(3)
+		}
+		switch popup([]popupItem{
+			{1, i18n.T("Copy Dest./Local"), destLocal != ""},
+		}) {
+		case 1:
+			copyText(destLocal, i18n.T("Dest./Local"))
+		}
+	})
 
 	// D1 routing: toolbar clicks arrive as WM_COMMAND with HIWORD 0 (co.CMD_MENU).
 	// Command IDs are small ints; auto control IDs count down from 0xdfff, no collision.

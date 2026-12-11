@@ -562,6 +562,9 @@ other = "%s 已复制到剪贴板"
 ["Copy Listen"]
 other = "复制监听地址"
 
+["Copy Dest./Local"]
+other = "复制目标/本地地址"
+
 ["Copy share code"]
 other = "复制分享码"
 
