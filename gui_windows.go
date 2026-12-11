@@ -257,6 +257,24 @@ func widenButtonRight(btn *ui.Button, parent win.HWND, extra int) {
 		win.SIZE{Cx: int32(width), Cy: int32(height)}, co.SWP_NOZORDER|co.SWP_NOACTIVATE)
 }
 
+// alignButtonRight moves a button so its right edge matches a parent-client x coordinate.
+func alignButtonRight(btn *ui.Button, parent win.HWND, right int) {
+	if btn.Hwnd() == 0 {
+		return
+	}
+	rc, err := btn.Hwnd().GetWindowRect()
+	if err != nil {
+		return
+	}
+	pt := win.POINT{X: rc.Left, Y: rc.Top}
+	if err := parent.ScreenToClientPt(&pt); err != nil {
+		return
+	}
+	width := int(rc.Right - rc.Left)
+	_ = btn.Hwnd().SetWindowPos(win.HWND(0), win.POINT{X: int32(right - width), Y: pt.Y}, win.SIZE{},
+		co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOACTIVATE)
+}
+
 // setButtonIcon puts a shell32.dll icon left of the button text via BCM_SETIMAGELIST
 // (needs comctl32 v6, already required by the manifest). No-op when the control
 // has no HWND yet or the icon cannot be loaded.
@@ -850,8 +868,14 @@ func runGui() {
 			fitButtonWidthRight(btnCopyCode, sharePage.Hwnd())
 			fitButtonWidthRight(btnVisitAdd, visitPage.Hwnd())
 			fitButtonWidth(btnToggle)
-			fitButtonWidthRight(btnBrowseCustom, customPage.Hwnd())
+			fitButtonWidth(btnBrowseCustom)
 			widenButtonRight(btnBrowseCustom, customPage.Hwnd(), ui.DpiX(8))
+			if rc, err := lvCustom.Hwnd().GetWindowRect(); err == nil {
+				pt := win.POINT{X: rc.Right, Y: rc.Top}
+				if customPage.Hwnd().ScreenToClientPt(&pt) == nil {
+					alignButtonRight(btnBrowseCustom, customPage.Hwnd(), int(pt.X))
+				}
+			}
 			if refreshModeButtons != nil {
 				refreshModeButtons()
 			}
