@@ -109,11 +109,8 @@ func cmdShare(args []string) {
 	fmt.Println(styleDim.Render(i18n.T("Detecting local NAT type (nathole discover)…")))
 	p2pOK, natNote := checkNAT(srv)
 	fmt.Println(styleDim.Render(natNote))
-	// Reuse the key within TTL for the same target: re-sharing yields the same share code, so the client does not need to change codes.
-	// Force rotation: --ttl 0, or delete the cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
-	local := share.LocalAddrFor(srv.ServerAddr, srv.ServerPort)
-	// One identity for the whole code (frp user + shared key): reuse it while the group cache has not
-	// expired, so re-sharing yields the same code. The user is the OS user name plus a random suffix.
+	// One identity for the whole code (frp user + shared key, user = OS name plus random suffix):
+	// reuse it while the group cache has not expired, so re-sharing yields the same share code.
 	// Force rotation: --ttl 0, or delete the group cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
 	user, secret, reused, err := share.LoadOrCreateGroupIdentity(ttl)
 	if err != nil {
@@ -124,12 +121,12 @@ func cmdShare(args []string) {
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	targetOf := make(map[string]string, 2*len(dests))
 	for i, d := range dests {
-		stcpName, xtcpName := share.ProxyPairFor(local, d.String())
+		stcpName, xtcpName := share.ProxyPairFor(d.String())
 		if !p2pOK {
 			xtcpName = ""
 		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
-		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName, Target: d.String()})
+		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName})
 		targetOf[stcpName] = d.String()
 		if xtcpName != "" {
 			targetOf[xtcpName] = d.String()

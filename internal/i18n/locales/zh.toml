@@ -595,11 +595,8 @@ other = "空闲"
 ["%s copied to clipboard"]
 other = "%s 已复制到剪贴板"
 
-["Connection info"]
-other = "连接信息"
-
-["Copy connection info"]
-other = "复制连接信息"
+["Copy Listen"]
+other = "复制监听地址"
 
 ["Copy share code"]
 other = "复制分享码"

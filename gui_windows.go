@@ -43,7 +43,7 @@ func encodeShareCode(srv config.ServerConf, user, key string, dests []guiShareDe
 		if !withXtcp {
 			xname = ""
 		}
-		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname, Target: d.target})
+		infos = append(infos, share.ShareDestInfo{Name: d.stcp, XName: xname})
 	}
 	return share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: user, Key: key, Dests: infos}.Encode()
 }
@@ -775,7 +775,7 @@ func runGui() {
 				return
 			}
 		}
-		stcp, xtcp := share.ProxyPairFor(share.LocalAddrFor(srv.ServerAddr, srv.ServerPort), target)
+		stcp, xtcp := share.ProxyPairFor(target)
 		secret, u, reused, err := share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 		if err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "xfrp", co.MB_ICONERROR)
@@ -1255,13 +1255,24 @@ func runGui() {
 		}
 		hasSel := len(lvVisits.SelectedItems()) > 0
 		switch popup([]popupItem{
-			{1, i18n.T("Copy connection info"), strings.TrimSpace(txtVisitMap.Text()) != ""},
+			{1, i18n.T("Copy Listen"), hasSel},
 			{2, i18n.T("Delete selected"), hasSel},
 			{3, i18n.T("Delete all"), len(visits) > 0},
 			{4, i18n.T("Select all"), lvVisits.ItemCount() > 0},
 		}) {
 		case 1:
-			copyText(txtVisitMap.Text(), i18n.T("Connection info"))
+			// Copy the selected row's listen address:port (column 0). STCP-only connections
+			// show "—" on their XTCP row; fall back to the connection's STCP listen then.
+			if sel := lvVisits.SelectedItems(); len(sel) > 0 {
+				row := sel[0].Index()
+				listen := lvVisits.Item(row).Text(0)
+				if listen == "—" {
+					if i := row / 2; i >= 0 && i < len(visits) {
+						listen = visits[i].stcpBind
+					}
+				}
+				copyText(listen, listen)
+			}
 		case 2:
 			delVisit()
 		case 3:

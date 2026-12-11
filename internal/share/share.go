@@ -2,33 +2,38 @@ package share
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"os"
-	"strconv"
 	"strings"
 	"xfrp/internal/i18n"
 )
 
-// ShareDestInfo is one target in a share code: STCP/XTCP proxy name pair + display target.
-// The secretKey is shared by the whole code (ShareInfo.Key), so it is not repeated per target;
+// Protocol prefixes: proxy names are the target address with one of these prefixes,
+// so frps lists readable user.stcp_host:port entries and no separate display field is needed.
+const (
+	StcpPrefix = "stcp_"
+	XtcpPrefix = "xtcp_"
+)
+
+// ShareDestInfo is one target in a share code: STCP/XTCP proxy name pair.
+// The names carry the peer target (prefix + host:port); the secretKey is shared
+// by the whole code (ShareInfo.Key), so it is not repeated per target;
 // frps tells groups apart by the top-level user (ShareInfo.User), which becomes the frpc
 // `user` on both sides (same user visits by default, no allowUsers/serverUser needed).
 type ShareDestInfo struct {
-	Name   string `json:"name"`   // STCP proxy name (the visitor's serverName must match it)
-	XName  string `json:"xname"`  // XTCP proxy name (empty when NAT is unsuitable for hole punching, i.e. pure STCP)
-	Target string `json:"target"` // address forwarded by the controlled side, host:port (display only, falls back to Name when absent)
+	Name  string `json:"name"`            // STCP proxy name: stcp_ prefix + target (the visitor's serverName must match it)
+	XName string `json:"xname,omitempty"` // XTCP proxy name: xtcp_ prefix + target (empty when NAT is unsuitable for hole punching, i.e. pure STCP)
 }
 
-// Display is the name used in lists: Target (peer address) preferred, falling back to Name when older codes lack it.
+// Display is the peer target address shown in lists: the protocol prefix stripped from the proxy name.
 func (d ShareDestInfo) Display() string {
-	if d.Target != "" {
-		return d.Target
+	if s, ok := strings.CutPrefix(d.Name, StcpPrefix); ok {
+		return s
+	}
+	if s, ok := strings.CutPrefix(d.Name, XtcpPrefix); ok {
+		return s
 	}
 	return d.Name
 }
@@ -88,31 +93,10 @@ func randomString(n int, alphabet string) string {
 	return string(b)
 }
 
-// ProxyPairFor derives a deterministic suffix from the local address + target (reruns on the same machine and target get the same names),
-// truncated to 8 hex characters (same length as the old random suffix, so logs stay comparable; the chance of two targets colliding is negligible).
-func ProxyPairFor(local, target string) (stcp, xtcp string) {
-	sum := sha256.Sum256([]byte(local + "|" + target))
-	suffix := hex.EncodeToString(sum[:])[:8]
-	return "stcp_" + suffix, "xtcp_" + suffix
-}
-
-// LocalAddrFor obtains the local egress IP used to reach the frps server;
-// falls back to hostname on failure, then to "local" (used for naming only, does not affect the tunnel).
-func LocalAddrFor(serverAddr string, serverPort int) string {
-	if c, err := net.Dial("udp", net.JoinHostPort(serverAddr, strconv.Itoa(serverPort))); err == nil {
-		if addr, ok := c.LocalAddr().(*net.UDPAddr); ok && addr.IP != nil {
-			ip := addr.IP.String()
-			c.Close()
-			if ip != "" {
-				return ip
-			}
-		}
-		c.Close()
-	}
-	if h, err := os.Hostname(); err == nil && h != "" {
-		return h
-	}
-	return "local"
+// ProxyPairFor derives the tunnel names from the target: protocol prefix + host:port.
+// Identical on reruns for the same target, distinct per protocol and per target.
+func ProxyPairFor(target string) (stcp, xtcp string) {
+	return StcpPrefix + target, XtcpPrefix + target
 }
 
 // RandomSecret generates a random secretKey (24 characters).

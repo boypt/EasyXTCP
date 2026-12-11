@@ -4,7 +4,7 @@ A Go frpc wrapper for sharing local service ports (SSH, RDP, MySQL…) with othe
 the host shares targets with one click, the client connects by pasting one share code.
 Works with your own frps server (`server.toml`).
 
-- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names hash the local egress IP and target, so reruns on the same machine/target reuse names; one key is shared by the whole code, cached per user, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
+- **Host**: pick target address(es) and port(s) in the UI → one STCP+XTCP proxy group per target (proxy names are the target address with an `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; one key is shared by the whole code, cached per user, see below) → emits `frpc-share.toml` plus **one** share code (covers all targets, paste it once).
 - **Client**: paste **one** share code → it is automatically split into lines (one local port pair per line, ports auto-increment by 2) → generates local multi-listen STCP+XTCP visitors (`frpc-visitor.toml`, single frpc process) → after starting, each connection is auto-probed for XTCP hole punching:
   success means prefer the P2P port (XTCP, lower latency), otherwise use the STCP relay port; mixing codes from different servers or users is not allowed (same frps and same user required).
 - Both sides write the same frp `user` (the host's login name plus a random suffix, e.g. `alice-3f9a2c1b`; dots become dashes so it never blurs with the `user.proxy` separator) into the generated configs, so frps tells groups apart by the `user.proxy` prefix and same-user visits work by default.

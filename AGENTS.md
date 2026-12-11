@@ -47,7 +47,8 @@ make test vet        # unit tests / static checks
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,
    generated `frpc-*.toml` deleted after each test (already gitignored).
 8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching platform frpc from there.
-9. Dual-protocol: each host target gets one STCP+XTCP group (suffix = first 8 hex of sha256(local egress IP|target), same key; reruns on the same machine/target reuse names; XTCP = P2P-first, STCP relay fallback),
+9. Dual-protocol: each host target gets one STCP+XTCP group (proxy names are the target address with an
+   `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback),
    the host runs `frpc nathole discover` before starting (`internal/frpc/nathole.go`): EasyNAT/public → dual-protocol,
    HardNAT → STCP only (empty XName, client auto-degrades), detection failure fails open to dual-protocol.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes the same
