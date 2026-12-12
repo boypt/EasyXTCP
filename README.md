@@ -6,7 +6,7 @@ EasyXTCP lets you map local services such as SSH, RDP, or a development server s
 
 - **Host** (similar to an frpc **proxy**): selects the local service or services to share, starts the mapping, and gets a share code.
 - **Client** (similar to an frpc **visitor**): enters the share code, starts a local connection, and accesses the shared service through that local address.
-- **Custom**: browsing to or dropping a `.toml` frpc config opens it in the table and starts it immediately. Custom runs as a separate process and can run alongside Host/Client.
+- **Custom**: browsing to or dropping a `.toml` frpc config opens it in the table and starts it immediately. Launching EasyXTCP with a `.toml` path also opens it in Custom and starts it; on Windows, you can drag a `.toml` file onto the EasyXTCP `.exe` to launch that config directly. Custom runs as a separate process and can run alongside Host/Client.
 
 ## GUI screenshot
 

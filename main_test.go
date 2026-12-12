@@ -22,6 +22,26 @@ func TestWriteUsageShowsVersion(t *testing.T) {
 	}
 }
 
+func TestGuiConfigPath(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{args: []string{"config.toml"}, want: "config.toml"},
+		{args: []string{"CONFIG.TOML"}, want: "CONFIG.TOML"},
+		{args: []string{"not-a-config.txt"}, want: ""},
+		{args: []string{"--help"}, want: ""},
+		{args: nil, want: ""},
+	} {
+		if got := guiConfigPath(tc.args); got != tc.want {
+			t.Errorf("guiConfigPath(%q) = %q, want %q", tc.args, got, tc.want)
+		}
+	}
+	if !isTomlConfigPath(`C:\configs\frpc.toml`) {
+		t.Fatal("expected Windows TOML path to be recognized")
+	}
+}
+
 func TestSummarizeStatusEnglish(t *testing.T) {
 	i18n.SetEnglish(true)
 	defer i18n.SetEnglish(false)

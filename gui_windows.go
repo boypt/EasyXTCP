@@ -371,7 +371,7 @@ func ensureMainVisible(hWnd win.HWND) {
 
 // Native Windows GUI (windigo): Host and Client share one managed frpc process;
 // Custom runs a separate frpc process from a user-selected config.
-func runGui() {
+func runGui(startupConfigPath string) {
 	// Crash guard: windowsgui binaries have no console, so a main-thread panic would
 	// vanish without a trace (no window, no lingering process). Surface it instead.
 	// (Title says panic, not startup: this catches any main-thread panic, including button handlers.)
@@ -580,7 +580,11 @@ func runGui() {
 	}
 
 	// ===== Tab pages: Host / Client / Custom =====
-	tabs := ui.NewTab(wnd, ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("Host"), i18n.T("Client"), i18n.T("Custom")))
+	tabOpts := ui.OptsTab().Position(ui.Dpi(10, 10)).Size(ui.Dpi(610, 380)).Titles(i18n.T("Host"), i18n.T("Client"), i18n.T("Custom"))
+	if startupConfigPath != "" {
+		tabOpts.Selected(2)
+	}
+	tabs := ui.NewTab(wnd, tabOpts)
 	sharePage := tabs.Item(0).Child()
 	visitPage := tabs.Item(1).Child()
 	customPage := tabs.Item(2).Child()
@@ -923,6 +927,9 @@ func runGui() {
 				refreshToggle()
 			}
 			refreshCurrentLog()
+			if startupConfigPath != "" {
+				loadCustomConfig(startupConfigPath)
+			}
 		}
 	})
 

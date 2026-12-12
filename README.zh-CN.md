@@ -6,7 +6,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 - **Host（映射端，类似 frpc 的 proxy）**：选择要分享的本地服务，启动映射，并生成 share code。
 - **Client（访问端，类似 frpc 的 visitor）**：输入 share code，启动本地监听，然后通过本机地址访问已分享的服务。
-- **Custom（自定义）**：浏览选择或拖入 `.toml` frpc 配置后，会在表格中列出配置并立即启动；作为独立进程运行，可与 Host/Client 同时运行。
+- **Custom（自定义）**：浏览选择或拖入 `.toml` frpc 配置后，会在表格中列出配置并立即启动；启动程序时传入 `.toml` 文件路径，也会自动进入 Custom 并启动配置。在 Windows 上，可将 `.toml` 文件拖到 EasyXTCP 的 `.exe` 上，直接用该配置启动。Custom 作为独立进程运行，可与 Host/Client 同时运行。
 
 ## 界面截图
 

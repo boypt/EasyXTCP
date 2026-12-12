@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,7 +42,7 @@ func main() {
 			cmdVisit(os.Args[2:])
 			return
 		case "gui":
-			runGui()
+			runGui(guiConfigPath(os.Args[1:]))
 			return
 		case "-h", "--help", "help":
 			if len(os.Args) > 2 {
@@ -57,13 +58,29 @@ func main() {
 			writeUsage(os.Stdout)
 			return
 		default:
+			if isTomlConfigPath(os.Args[1]) {
+				runGui(os.Args[1])
+				return
+			}
 			fmt.Fprintf(os.Stderr, i18n.T("unknown subcommand: %s")+"\n\n", os.Args[1])
 			writeUsage(os.Stderr)
 			os.Exit(2)
 		}
 	}
 	// Windows double-click with no arguments: enter the GUI; Linux shows CLI usage.
-	runGui()
+	runGui("")
+}
+
+// guiConfigPath accepts an optional TOML path after the explicit "gui" command.
+func guiConfigPath(args []string) string {
+	if len(args) > 0 && isTomlConfigPath(args[0]) {
+		return args[0]
+	}
+	return ""
+}
+
+func isTomlConfigPath(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".toml")
 }
 
 // writeUsage prints the command-line synopsis (used by -h/--help/help and
@@ -75,7 +92,7 @@ func writeUsage(w io.Writer) {
 Usage:
   easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
   easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
-  easyxtcp gui                            open the GUI (Windows)
+  easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config
   easyxtcp help [share|visit|gui]         this text
 
 With no arguments, opens the GUI on Windows and prints this help on Linux.`, version))
