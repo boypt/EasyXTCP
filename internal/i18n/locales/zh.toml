@@ -31,9 +31,6 @@ other = "%s：P2P %s 优先"
 ["%s: relay via %s"]
 other = "%s：中转 %s"
 
-["(one per line)"]
-other = "(一行一条)"
-
 [")"]
 other = "）"
 
@@ -129,9 +126,6 @@ other = "回车自动（取 STCP 端口+1）"
 
 ["Error:"]
 other = "错误:"
-
-["Extra transport lines"]
-other = "透传行 transport.*"
 
 ["Fill in the frps address/port/token per comments, then rerun."]
 other = "请按注释填入 frps 地址/端口/token 后重新运行。"

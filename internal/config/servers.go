@@ -12,7 +12,8 @@ type ServerConf struct {
 	// natHoleStunServer = "stun.xxx:3478" in server.toml is enough to pass it through into the generated frpc.toml.
 	NatHoleStunServer string `json:"natHoleStunServer,omitempty"`
 	// Extra passthrough lines: dotted keys such as transport.* in server.toml,
-	// written verbatim into the generated frpc.toml (e.g. transport.tls.enable / wireProtocol / serverName).
+	// re-encoded as canonical "key = value" lines and written into the
+	// generated frpc.toml (e.g. transport.tls.enable / wireProtocol / serverName).
 	Extra []string `json:"-"`
 }
 

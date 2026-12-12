@@ -30,7 +30,9 @@ make test vet        # unit tests / static checks
 1. **frps info is only read from `server.toml`** (current working dir → program dir), the real `server.toml` is never committed
    (`.gitignore` covers it). Only edit the template `server.toml.example`.
 2. **`transport.*` passthrough**: dotted keys like `transport.tls.enable / wireProtocol / serverName` in `server.toml`
-   are written verbatim into the generated frpc.toml; the flat `tlsEnable` key is only a fallback when no passthrough lines exist.
+   are parsed with BurntSushi/toml and re-encoded as canonical sorted `key = value` lines into the generated frpc.toml
+   (values semantically verbatim; quoting/spacing normalized, comments and original order dropped; strict TOML —
+   duplicate keys and mistyped values fail at load, not in frpc); the flat `tlsEnable` key is only a fallback when no passthrough lines exist.
 3. **frp has no visitor runtime API** (double-confirmed against fatedier/frp sources via deepwiki + live tests,
    `/api/status` only ever returns proxies). The client table = `GET /api/visitor/{name}/config` existence check
    + frpc log tunnel state (`[xxx_visitor]` + error keywords, 3-minute validity; `recordVisitorState`) + frpc's own
@@ -63,6 +65,7 @@ make test vet        # unit tests / static checks
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
     Extra lines win); GUI "Server config" opens a modal editor without a first-run wizard, and Host validates server.toml on Start.
+    The modal editor does not edit passthrough (Extra) lines: they are carried over untouched on save and edited directly in server.toml.
     Client-only mode follows its share code and does not require server.toml; CLI generates a blank template and asks you to fill it in when missing.
     Empty `serverAddr`/invalid port fail parsing.
 11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView + custom config table),

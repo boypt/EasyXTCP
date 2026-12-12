@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,5 +31,37 @@ func TestLoadServer(t *testing.T) {
 	}
 	if len(s2.Extra) != 2 || s2.Extra[1] != `transport.tls.serverName = "a.com"` {
 		t.Fatalf("extra passthrough mismatch: %+v", s2.Extra)
+	}
+	// 引号内的 # 是值的一部分；数组值透传为一行点号键
+	s3, err := parseServerToml("serverAddr = \"x\"\nserverPort = 1\ntoken = \"a#b\"\ntransport.list = [\"a\", \"b\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s3.Token != "a#b" {
+		t.Fatalf("quoted # should stay in token: %+v", s3)
+	}
+	// auth.token 折叠进 Token（并覆盖 token）
+	s4, err := parseServerToml("serverAddr = \"x\"\nserverPort = 1\ntoken = \"old\"\nauth.token = \"tok2\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s4.Token != "tok2" || len(s4.Extra) != 0 {
+		t.Fatalf("auth.token should fold into Token: %+v", s4)
+	}
+	foundList := false
+	for _, line := range s3.Extra {
+		if strings.HasPrefix(line, "transport.list = [") && strings.Contains(line, `"b"`) {
+			foundList = true
+		}
+	}
+	if !foundList {
+		t.Fatalf("array passthrough mismatch: %+v", s3.Extra)
+	}
+	// 严格 TOML：重复键、引号端口都应报错（旧手写解析会放行）
+	if _, err := parseServerToml("serverAddr = \"x\"\nserverPort = 1\nserverPort = 2\n"); err == nil {
+		t.Fatal("duplicate key should fail")
+	}
+	if _, err := parseServerToml("serverAddr = \"x\"\nserverPort = \"7000\"\n"); err == nil {
+		t.Fatal("quoted port should fail")
 	}
 }

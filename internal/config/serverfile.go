@@ -100,7 +100,7 @@ func FormatServer(s ServerConf) string {
 	hasTLS := false
 	for _, line := range s.Extra {
 		b.WriteString(line + "\n")
-		if strings.HasPrefix(line, "transport.tls.enable") {
+		if strings.HasPrefix(line, "transport.tls.enable =") {
 			hasTLS = true
 		}
 	}
@@ -117,7 +117,7 @@ func FormatServer(s ServerConf) string {
 // if Extra contains a transport.tls.enable line, it wins; otherwise TLSEnable is used.
 func EffectiveTLS(s ServerConf) bool {
 	for _, line := range s.Extra {
-		if strings.HasPrefix(line, "transport.tls.enable") {
+		if strings.HasPrefix(line, "transport.tls.enable =") {
 			kv := strings.SplitN(line, "=", 2)
 			if len(kv) == 2 {
 				if b, err := strconv.ParseBool(strings.Trim(strings.TrimSpace(kv[1]), `"`)); err == nil {
@@ -132,7 +132,7 @@ func EffectiveTLS(s ServerConf) bool {
 // ApplyTLS writes the checkbox value from the UI back: if Extra contains that line, change its value; otherwise record it into TLSEnable.
 func ApplyTLS(s *ServerConf, enabled bool) {
 	for i, line := range s.Extra {
-		if strings.HasPrefix(line, "transport.tls.enable") {
+		if strings.HasPrefix(line, "transport.tls.enable =") {
 			s.Extra[i] = fmt.Sprintf("transport.tls.enable = %v", enabled)
 			return
 		}

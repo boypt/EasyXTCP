@@ -31,7 +31,7 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
 	tlsSet := false
 	for _, line := range s.Extra {
 		b.WriteString(line + "\n")
-		if strings.HasPrefix(line, "transport.tls.enable") {
+		if strings.HasPrefix(line, "transport.tls.enable =") {
 			tlsSet = true
 		}
 	}

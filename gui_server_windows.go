@@ -47,10 +47,13 @@ type serverForm struct {
 	token  *ui.Edit
 	tls    *ui.CheckBox
 	stun   *ui.Edit
-	extras *ui.Edit
+	// extra holds the passthrough lines (transport.*) loaded from server.toml.
+	// They are not edited here — users change them in the file directly — but
+	// saving the form must carry them over untouched, not drop them.
+	extra []string
 }
 
-// buildServerForm lays controls out on parent starting from y coordinate y0: address/port/Token/TLS toggle/STUN/passthrough lines.
+// buildServerForm lays controls out on parent starting from y coordinate y0: address/port/Token/TLS toggle/STUN.
 // Returns the form and the starting y coordinate available for subsequent controls.
 func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverForm, int) {
 	y := y0
@@ -63,7 +66,7 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 		return e
 	}
 
-	f := &serverForm{}
+	f := &serverForm{extra: append([]string(nil), cur.Extra...)}
 	f.addr = newRow(i18n.T("Server address"), cur.ServerAddr, 300)
 	// Server port gets an UpDown buddy: narrower Edit so the spinner fits on the same row.
 	// The UpDown must be created immediately after its buddy Edit (AUTOBUDDY takes the previous control in Z-order).
@@ -94,15 +97,6 @@ func buildServerForm(parent ui.Parent, cur config.ServerConf, y0 int) (*serverFo
 
 	f.stun = newRow(i18n.T("STUN (optional)"), cur.NatHoleStunServer, 300)
 
-	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("Extra transport lines")).Position(ui.Dpi(10, y+2)))
-	ui.NewStatic(parent, ui.OptsStatic().Text(i18n.T("(one per line)")).Position(ui.Dpi(10, y+20)))
-	f.extras = ui.NewEdit(parent, ui.OptsEdit().
-		Position(ui.Dpi(140, y)).Width(ui.DpiX(300)).Height(ui.DpiY(76)).
-		Text(strings.Join(cur.Extra, "\r\n")).
-		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_WANTRETURN).
-		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
-	y += 84
-
 	return f, y
 }
 
@@ -127,18 +121,17 @@ func (f *serverForm) read() (config.ServerConf, error) {
 	}
 	s.ServerPort = p
 	s.Token = strings.TrimSpace(f.token.Text())
+	// Passthrough lines are edited in server.toml directly; carry them over
+	// untouched. Assigned before ApplyTLS so the checkbox converges into an
+	// existing transport.tls.enable line instead of being shadowed by it.
+	s.Extra = append([]string(nil), f.extra...)
 	s.TLSEnable = true // on by default; ApplyTLS converges it per the checkbox
 	config.ApplyTLS(&s, f.tls.IsChecked())
 	s.NatHoleStunServer = strings.TrimSpace(f.stun.Text())
 	if s.NatHoleStunServer != "" && !strings.Contains(s.NatHoleStunServer, ":") {
 		return s, errors.New(i18n.T("STUN format: host:port"))
 	}
-	for _, line := range strings.Split(strings.ReplaceAll(f.extras.Text(), "\r\n", "\n"), "\n") {
-		if t := strings.TrimSpace(line); t != "" {
-			s.Extra = append(s.Extra, t)
-		}
-	}
-	// Validate everything once up front, to catch format problems in hand-written passthrough lines.
+	// Validate the converged form once up front before writing.
 	if _, err := config.ParseServerToml(config.FormatServer(s)); err != nil {
 		return s, err
 	}
@@ -156,7 +149,7 @@ func writeServerFile(path string, s config.ServerConf) error {
 
 // openServerConfigEditor opens the server config Modal (the parent window must already exist); returns true on a successful save.
 func openServerConfigEditor(parent ui.Parent, pSrv *config.ServerConf, pPath *string) bool {
-	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps Server Settings")).Size(ui.Dpi(470, 300)))
+	dlg := ui.NewModal(parent, ui.OptsModal().Title(i18n.T("frps Server Settings")).Size(ui.Dpi(470, 216)))
 	staticBg(dlg, win.HBRUSH(co.COLOR_BTNFACE+1))
 
 	form, y := buildServerForm(dlg, *pSrv, 12)
