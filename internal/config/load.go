@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -136,4 +137,16 @@ func encodeTomlLeaf(v any) (string, error) {
 		return "", err
 	}
 	return strings.TrimPrefix(strings.TrimSpace(string(b)), "v = "), nil
+}
+
+// tomlQuote renders s as a TOML basic string for generated configs. Unlike
+// Go's %q (which emits \x/\a/\v escapes that are illegal in TOML), the TOML
+// encoder escapes control characters as \uXXXX/\n/\t etc., so generated
+// output always re-parses.
+func tomlQuote(s string) string {
+	enc, err := encodeTomlLeaf(s)
+	if err != nil {
+		return strconv.Quote(s) // unreachable for strings
+	}
+	return enc
 }

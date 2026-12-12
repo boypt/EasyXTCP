@@ -93,9 +93,9 @@ func EnsureServerToml() (string, bool, error) {
 func FormatServer(s ServerConf) string {
 	var b strings.Builder
 	b.WriteString(i18n.T("# EasyXTCP server config (can be generated in the Server settings UI, editable by hand)\n"))
-	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
+	b.WriteString(fmt.Sprintf("serverAddr = %s\nserverPort = %d\n", tomlQuote(s.ServerAddr), s.ServerPort))
 	if s.Token != "" {
-		b.WriteString(fmt.Sprintf("token = %q\n", s.Token))
+		b.WriteString(fmt.Sprintf("token = %s\n", tomlQuote(s.Token)))
 	}
 	hasTLS := false
 	for _, line := range s.Extra {
@@ -108,7 +108,7 @@ func FormatServer(s ServerConf) string {
 		b.WriteString(fmt.Sprintf("transport.tls.enable = %v\n", s.TLSEnable))
 	}
 	if s.NatHoleStunServer != "" {
-		b.WriteString(fmt.Sprintf("natHoleStunServer = %q\n", s.NatHoleStunServer))
+		b.WriteString(fmt.Sprintf("natHoleStunServer = %s\n", tomlQuote(s.NatHoleStunServer)))
 	}
 	return b.String()
 }

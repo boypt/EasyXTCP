@@ -17,16 +17,16 @@ type WebUI struct {
 // user is the frp user (same value on host and visitor): frps tells groups apart by the `user.proxy`
 // prefix, and same-user visits work by default (no allowUsers/serverUser needed).
 func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
-	b.WriteString(fmt.Sprintf("serverAddr = %q\nserverPort = %d\n", s.ServerAddr, s.ServerPort))
+	b.WriteString(fmt.Sprintf("serverAddr = %s\nserverPort = %d\n", tomlQuote(s.ServerAddr), s.ServerPort))
 	// The long-running process copes with server disconnects/restarts: a login failure only retries, never exits (closing the GUI window / CLI Ctrl+C still kills the process as usual).
 	b.WriteString("loginFailExit = false\n")
 	if user != "" {
-		b.WriteString(fmt.Sprintf("user = %q\n", user))
+		b.WriteString(fmt.Sprintf("user = %s\n", tomlQuote(user)))
 	}
 	// Disable frpc log color codes: the Windows GUI log window is a plain-text Edit, so ANSI escape sequences shown directly would be garbled.
 	b.WriteString("log.disablePrintColor = true\n")
 	if s.Token != "" {
-		b.WriteString(fmt.Sprintf("auth.token = %q\n", s.Token))
+		b.WriteString(fmt.Sprintf("auth.token = %s\n", tomlQuote(s.Token)))
 	}
 	tlsSet := false
 	for _, line := range s.Extra {
@@ -39,11 +39,11 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
 		b.WriteString(fmt.Sprintf("transport.tls.enable = %v\n", s.TLSEnable))
 	}
 	if s.NatHoleStunServer != "" {
-		b.WriteString(fmt.Sprintf("natHoleStunServer = %q\n", s.NatHoleStunServer))
+		b.WriteString(fmt.Sprintf("natHoleStunServer = %s\n", tomlQuote(s.NatHoleStunServer)))
 	}
 	b.WriteString("\n[webServer]\n")
-	b.WriteString(fmt.Sprintf("addr = %q\nport = %d\nuser = %q\npassword = %q\n",
-		"127.0.0.1", w.Port, w.User, w.Password))
+	b.WriteString(fmt.Sprintf("addr = %s\nport = %d\nuser = %s\npassword = %s\n",
+		tomlQuote("127.0.0.1"), w.Port, tomlQuote(w.User), tomlQuote(w.Password)))
 }
 
 // ShareDest is one target on the controlled side: one STCP+XTCP pair sharing the code-wide secret key and a local target.
@@ -71,12 +71,12 @@ func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) s
 func writeProxySection(b *strings.Builder, dests []ShareDest) {
 	for _, d := range dests {
 		b.WriteString("\n[[proxies]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nallowUsers = [\"*\"]\nlocalIP = %q\nlocalPort = %d\n",
-			d.StcpName, "stcp", d.SecretKey, d.LocalIP, d.LocalPort))
+		b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nsecretKey = %s\nallowUsers = [\"*\"]\nlocalIP = %s\nlocalPort = %d\n",
+			tomlQuote(d.StcpName), tomlQuote("stcp"), tomlQuote(d.SecretKey), tomlQuote(d.LocalIP), d.LocalPort))
 		if d.XtcpName != "" {
 			b.WriteString("\n[[proxies]]\n")
-			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nsecretKey = %q\nallowUsers = [\"*\"]\nlocalIP = %q\nlocalPort = %d\n",
-				d.XtcpName, "xtcp", d.SecretKey, d.LocalIP, d.LocalPort))
+			b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nsecretKey = %s\nallowUsers = [\"*\"]\nlocalIP = %s\nlocalPort = %d\n",
+				tomlQuote(d.XtcpName), tomlQuote("xtcp"), tomlQuote(d.SecretKey), tomlQuote(d.LocalIP), d.LocalPort))
 		}
 	}
 }
@@ -109,16 +109,16 @@ func FrpcTomlVisitMulti(s ServerConf, user string, entries []VisitEntry, w WebUI
 func writeVisitorSection(b *strings.Builder, entries []VisitEntry) {
 	for _, e := range entries {
 		b.WriteString("\n[[visitors]]\n")
-		b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nserverUser = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-			e.StcpVisitor, "stcp", e.StcpServer, e.ServerUser, e.SecretKey, e.BindAddr, e.StcpPort))
+		b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nserverName = %s\nserverUser = %s\nsecretKey = %s\nbindAddr = %s\nbindPort = %d\n",
+			tomlQuote(e.StcpVisitor), tomlQuote("stcp"), tomlQuote(e.StcpServer), tomlQuote(e.ServerUser), tomlQuote(e.SecretKey), tomlQuote(e.BindAddr), e.StcpPort))
 		if e.XtcpVisitor != "" && e.XtcpServer != "" && e.XtcpPort != 0 {
 			addr := e.XtcpAddr
 			if addr == "" {
 				addr = e.BindAddr
 			}
 			b.WriteString("\n[[visitors]]\n")
-			b.WriteString(fmt.Sprintf("name = %q\ntype = %q\nserverName = %q\nserverUser = %q\nsecretKey = %q\nbindAddr = %q\nbindPort = %d\n",
-				e.XtcpVisitor, "xtcp", e.XtcpServer, e.ServerUser, e.SecretKey, addr, e.XtcpPort))
+			b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nserverName = %s\nserverUser = %s\nsecretKey = %s\nbindAddr = %s\nbindPort = %d\n",
+				tomlQuote(e.XtcpVisitor), tomlQuote("xtcp"), tomlQuote(e.XtcpServer), tomlQuote(e.ServerUser), tomlQuote(e.SecretKey), tomlQuote(addr), e.XtcpPort))
 		}
 	}
 }

@@ -3,7 +3,39 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
+
+// Strings needing TOML escapes (quote, backslash, newline, control chars)
+// must survive generation: Go %q would emit illegal \x escapes, the TOML
+// encoder emits \uXXXX/\n that frpc (and our own parser) can read back.
+func TestTomlGenerationSpecialChars(t *testing.T) {
+	token := "a\"b\\c\nd\te\x01f"
+	secret := "s\"e\\c\tr\x01et"
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, Token: token, TLSEnable: true}
+	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
+	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+		{StcpName: "stcp_x", XtcpName: "xtcp_x", SecretKey: secret, LocalIP: "127.0.0.1", LocalPort: 3389},
+	}, web)
+	var cfg struct {
+		Auth struct {
+			Token string `toml:"token"`
+		} `toml:"auth"`
+		Proxies []struct {
+			SecretKey string `toml:"secretKey"`
+		} `toml:"proxies"`
+	}
+	if _, err := toml.Decode(out, &cfg); err != nil {
+		t.Fatalf("generated toml does not re-parse: %v\n%s", err, out)
+	}
+	if cfg.Auth.Token != token {
+		t.Fatalf("auth.token mismatch: %q", cfg.Auth.Token)
+	}
+	if len(cfg.Proxies) != 2 || cfg.Proxies[0].SecretKey != secret || cfg.Proxies[1].SecretKey != secret {
+		t.Fatalf("secretKey mismatch: %+v", cfg.Proxies)
+	}
+}
 
 func TestTomlGeneration(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, Token: "tok", TLSEnable: true}

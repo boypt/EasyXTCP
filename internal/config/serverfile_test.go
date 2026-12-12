@@ -45,6 +45,25 @@ func TestFormatParseRoundtrip(t *testing.T) {
 	}
 }
 
+// FormatServer must emit valid TOML for values needing escapes, so the
+// strict parser can read its own output back unchanged.
+func TestFormatServerSpecialCharsRoundtrip(t *testing.T) {
+	in := ServerConf{
+		ServerAddr:        "frps.example.com",
+		ServerPort:        7100,
+		Token:             "a\"b\\c\nd\te\x01f\x7f",
+		TLSEnable:         true,
+		NatHoleStunServer: "stun\\example.com:3478",
+	}
+	out, err := ParseServerToml(FormatServer(in))
+	if err != nil {
+		t.Fatalf("roundtrip parse failed: %v\n%s", err, FormatServer(in))
+	}
+	if out.Token != in.Token || out.NatHoleStunServer != in.NatHoleStunServer || out.ServerAddr != in.ServerAddr {
+		t.Fatalf("roundtrip mismatch:\nin: %+v\nout: %+v", in, out)
+	}
+}
+
 func TestEffectiveApplyTLS(t *testing.T) {
 	s := ServerConf{TLSEnable: true, Extra: []string{"transport.tls.enable = false"}}
 	if EffectiveTLS(s) {
