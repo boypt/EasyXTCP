@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 )
 
@@ -85,12 +86,16 @@ func Decode(code string) (ShareInfo, error) {
 }
 
 func randomString(n int, alphabet string) string {
+	// crypto/rand.Int rejection-samples uniformly; a plain byte % len(alphabet)
+	// would bias toward the first (256 % len) characters of the alphabet.
+	max := big.NewInt(int64(len(alphabet)))
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
 	for i := range b {
-		b[i] = alphabet[int(b[i])%len(alphabet)]
+		idx, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			panic(err)
+		}
+		b[i] = alphabet[idx.Int64()]
 	}
 	return string(b)
 }
