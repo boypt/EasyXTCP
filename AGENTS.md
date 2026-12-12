@@ -134,14 +134,16 @@ make test vet        # unit tests / static checks
     without it everything renders in comctl32 v5 classic style with inconsistent fonts; v6 unifies on Visual Styles.
     Re-run `make manifest` after touching the manifest (needs network for the rsrc tool); daily builds just use the committed syso.
 20. i18n: English-first. Code calls `internal/i18n.T("English source")` (the English text is the message ID and the fallback) and
-    `i18n.Tf(format, args...)` for formatted strings; `i18n.TID(id, fallback)` only where identical English needs different
-    translations per context (currently the two list separators). Chinese lives in exactly one place:
-    `internal/i18n/locales/zh.toml` (embedded via `go:embed`, loaded with go-i18n/v2 + `golang.org/x/text/language` matching,
-    unknown locales fall back to English). Locale detection: `LANG`/`LC_*` on Linux, display language on Windows
-    (`locale_windows.go` via `GetUserPreferredUILanguages`); no go-locale dependency (it does the same thing on these two platforms).
+    `i18n.Tf(format, args...)` for formatted strings (lookup first, then `fmt.Sprintf` applies the `%` verbs — no message templating);
+    `i18n.TID(id, fallback)` only where identical English needs different translations per context (currently the two list separators).
+    Chinese lives in exactly one place: `internal/i18n/locales/zh.toml` (embedded via `go:embed`, decoded with BurntSushi/toml into a
+    plain ID → `other` lookup map; no go-i18n dependency). Locale matching is hand-written (`matchTag`/`normalizeTag`): LANG-style
+    values are normalized (strip `.UTF-8`/`@modifier` suffixes, `_` → `-`), `zh` or `zh-<1–8-char alnum subtags>` selects Chinese and
+    everything else falls back to English. Locale detection: on Windows the display language (`locale_windows.go` via x/sys/windows
+    `GetUserPreferredUILanguages`), on Linux `LC_ALL` → `LC_MESSAGES` → `LANG`; no go-locale dependency (it does the same thing on these two platforms).
     English buttons use short words (Add/Delete/Start/Stop/Config/Refresh/Save) to fit fixed widths; tests lock Chinese with `init` + EN cases for dual coverage.
     Note: `fmt.Errorf(T(...))` with no args trips vet's non-constant-format check — use `errors.New`; with args it is fine as-is.
-    `go-i18n` templates are not used (only ID lookup); `%` verbs stay in `fmt.Sprintf`/`Tf` land. Verify with `go test ./...`, `go vet ./...`, `GOOS=windows go build ./...`.
+    Verify with `go test ./...`, `go vet ./...`, `GOOS=windows go build ./...`.
 21. win7 builds pin amd64 (`make` emits linux-amd64 + windows-win7-amd64 by default, `/opt/go-win7` toolchain, `dist/windows-amd64-win7/`):
     i686 is abandoned — windigo upstream has too many 32-bit calling bugs (POINT packing truncation, `Center(true)` flies off-window on 386,
     upstream PR `rodrigocfd/windigo#61` filed); amd64 directly uses the committed `app_windows_amd64.syso`,
