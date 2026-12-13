@@ -47,7 +47,7 @@ dist: linux windows-win7
 	cp "$(DIST)/$(APP)-linux-amd64" "$(FRPC_LIN)" server.toml.example README.md README.zh-CN.md LICENSE "$$stage/linux-amd64/"; \
 	cp "$(DIST)/$(APP)-windows-amd64-win7.exe" "$(FRPC_WIN)" server.toml.example README.md README.zh-CN.md LICENSE "$$stage/windows-amd64/"; \
 	rm -f "$(DIST)/$(APP)-linux-amd64.zip" "$(DIST)/$(APP)-windows-amd64.zip"; \
-	(cd "$$stage" && zip -qr "$(CURDIR)/$(DIST)/$(APP)-linux-amd64.zip" linux-amd64 && zip -qr "$(CURDIR)/$(DIST)/$(APP)-windows-amd64.zip" windows-amd64); \
+	(cd "$$stage/linux-amd64" && zip -qr "$(CURDIR)/$(DIST)/$(APP)-linux-amd64.zip" .) && (cd "$$stage/windows-amd64" && zip -qr "$(CURDIR)/$(DIST)/$(APP)-windows-amd64.zip" .); \
 	echo "dist ready: $(DIST)/$(APP)-linux-amd64.zip $(DIST)/$(APP)-windows-amd64.zip"
 
 # win7 release: easyxtcp(amd64) + template + docs; build the win7 frpc in the other repo and copy it next to easyxtcp
