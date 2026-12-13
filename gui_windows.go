@@ -441,6 +441,7 @@ func runGui(startupConfigPath string) {
 	var isCustomMode func() bool = func() bool { return false }
 	var refreshToggle func()
 	var refreshModeButtons func()
+	var startAll func() bool // assigned below; addShare (defined earlier) calls it on cold adds
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
 
 	renderLogLines := func(lines []string) {
@@ -620,7 +621,8 @@ func runGui(startupConfigPath string) {
 	// No UDS_SETBUDDYINT: the system would locale-format the buddy ("3,389"); stepping is manual instead.
 	upTargetPort := ui.NewUpDown(sharePage, ui.OptsUpDown().Position(ui.Dpi(354, 20)).Height(ui.DpiY(23)).Range(1, 65535).Value(3389).CtrlStyle(co.UDS_AUTOBUDDY|co.UDS_ALIGNRIGHT|co.UDS_ARROWKEYS|co.UDS_HOTTRACK).WndStyle(co.WS_CHILD|co.WS_VISIBLE))
 	attachPortSpinner(upTargetPort, txtTargetPort)
-	// Add feeds the table below; the bottom Start/Stop controls the selected instance.
+	// Add feeds the table below and cold-starts (or hot-reloads) forwarding;
+	// the bottom Start/Stop retries a staged start or stops the selected instance.
 	btnAddShare = ui.NewButton(sharePage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 
 	lvDests = ui.NewListView(sharePage, ui.OptsListView().
@@ -679,10 +681,18 @@ func runGui(startupConfigPath string) {
 		if err != nil {
 			rebuildCustomTable(nil)
 			setStatus(i18n.Tf("Could not parse custom frpc config: %v", err))
-		} else {
-			rebuildCustomTable(entries)
-			setStatus(i18n.Tf("Loaded %d custom frpc entries.", len(entries)))
+			// Only a config the parser accepts auto-starts. Stop any previous
+			// custom process so a rejected file never leaves it running invisibly.
+			if customMgr.Running() {
+				customMgr.Stop()
+			}
+			if refreshToggle != nil {
+				refreshToggle()
+			}
+			return
 		}
+		rebuildCustomTable(entries)
+		setStatus(i18n.Tf("Loaded %d custom frpc entries.", len(entries)))
 		if customMgr.Running() {
 			customMgr.Stop()
 		}
@@ -1304,8 +1314,14 @@ func runGui(startupConfigPath string) {
 		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", "—").Index(), protoImgStcp)
 		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", "—").Index(), protoImgXtcp)
 		fitLastCol(lvDests, 2)
-		refreshShareCodeText(srv)
-		setStatus(i18n.Tf("Added %s (%d total). %s. Click Start to apply.", target, len(dests), note))
+		// First add cold-starts forwarding; on failure the row stays staged for a
+		// manual Start retry (startAll already popped the error).
+		if startAll() {
+			setStatus(i18n.Tf("Added %s (%d total). %s. Started.", target, len(dests), note))
+		} else {
+			refreshShareCodeText(srv)
+			setStatus(i18n.Tf("Added %s (%d total). %s. Not started.", target, len(dests), note))
+		}
 	}
 
 	// visitMapText joins the selected connection's "config ↔ local port" mapping into multiline text.
@@ -1400,10 +1416,16 @@ func runGui(startupConfigPath string) {
 		}
 		setStatus(i18n.Tf("Deleted %d, %d remaining. Share code updated.", len(drop), len(dests)))
 	}
-	startAll := func() {
+	// startAll cold-launches the merged process for the current Host/Client lists and
+	// reports whether it is running afterwards. Never trigger it by simulating a
+	// Start-button click: toggleRun stops the process while it is running.
+	startAll = func() bool {
+		if mgr.Running() {
+			return true
+		}
 		if len(dests) == 0 && len(visits) == 0 {
 			wnd.Hwnd().MessageBox(i18n.T("Add at least one target or share code first."), "EasyXTCP", co.MB_ICONWARNING)
-			return
+			return false
 		}
 		if len(dests) > 0 {
 			// Host needs the local server config; Client-only follows the origin in
@@ -1411,7 +1433,7 @@ func runGui(startupConfigPath string) {
 			loaded, path, err := config.LoadServerWithPath()
 			if err != nil {
 				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONWARNING)
-				return
+				return false
 			}
 			srv, srvPath = loaded, path
 			setTitle()
@@ -1425,7 +1447,7 @@ func runGui(startupConfigPath string) {
 			for _, v := range visits[1:] {
 				if v.addr != visits[0].addr || v.port != visits[0].port {
 					wnd.Hwnd().MessageBox(i18n.T("All share codes must come from the same frps server"), "EasyXTCP", co.MB_ICONWARNING)
-					return
+					return false
 				}
 			}
 			procSrv.ServerAddr, procSrv.ServerPort = visits[0].addr, visits[0].port
@@ -1433,7 +1455,7 @@ func runGui(startupConfigPath string) {
 			for _, v := range visits {
 				if v.addr != procSrv.ServerAddr || v.port != procSrv.ServerPort {
 					wnd.Hwnd().MessageBox(i18n.T("This share code points to a different frps than the Host targets."), "EasyXTCP", co.MB_ICONWARNING)
-					return
+					return false
 				}
 			}
 		}
@@ -1446,13 +1468,13 @@ func runGui(startupConfigPath string) {
 			shareSecret, shareUser, _, err = share.LoadOrCreateGroupIdentity(share.DefaultShareTTL)
 			if err != nil {
 				wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
-				return
+				return false
 			}
 		}
 		activeWeb = config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
 		if err := writeFrpcToml(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
-			return
+			return false
 		}
 		// Drop legacy split configs so a stale frpc-share.toml / frpc-visitor.toml is never mistaken for the live one.
 		_ = os.Remove("frpc-share.toml")
@@ -1463,7 +1485,7 @@ func runGui(startupConfigPath string) {
 		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
-			return
+			return false
 		}
 		running.Store(true)
 		if len(dests) > 0 {
@@ -1483,26 +1505,11 @@ func runGui(startupConfigPath string) {
 		setStatus(note)
 		refreshShareTable()
 		refreshVisitTable()
-		go func() {
-			t := time.NewTicker(5 * time.Second)
-			defer t.Stop()
-			for {
-				select {
-				case <-t.C:
-					if closed.Load() || !running.Load() {
-						return
-					}
-					wnd.UiThread(func() {
-						refreshShareTable()
-						refreshVisitTable()
-					})
-				}
-			}
-		}()
 		if len(visits) > 0 {
 			// Probe XTCP hole punching in the background: conclusions only go to the status bar text.
 			go probeVisitPairs(0, len(pairs))
 		}
+		return true
 	}
 
 	addVisit := func() {
@@ -1645,7 +1652,13 @@ func runGui(startupConfigPath string) {
 		}
 		// Advance the input box to the next port so the next add keeps incrementing; it can be edited manually.
 		txtBind.SetText(strconv.Itoa(next))
-		setStatus(i18n.Tf("Added %d connection(s) (%d total). Click Start to apply.", len(plans), len(visits)))
+		// First add cold-starts forwarding; on failure the rows stay staged for a
+		// manual Start retry (startAll already popped the error).
+		if startAll() {
+			setStatus(i18n.Tf("Added %d connection(s) (%d total). Started.", len(plans), len(visits)))
+		} else {
+			setStatus(i18n.Tf("Added %d connection(s) (%d total). Not started.", len(plans), len(visits)))
+		}
 	}
 
 	delVisit := func() {
@@ -1965,6 +1978,25 @@ func runGui(startupConfigPath string) {
 		}
 		setStatus(strings.Join(parts, i18n.T("; ")))
 	})
+
+	// One lifetime 5s table refresher for the whole GUI: it only refreshes while
+	// forwarding runs, so Stop -> Start cycles never stack duplicate tickers.
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				if closed.Load() || !running.Load() {
+					continue
+				}
+				wnd.UiThread(func() {
+					refreshShareTable()
+					refreshVisitTable()
+				})
+			}
+		}
+	}()
 
 	// Child processes can reject a config immediately after the OS-level Start
 	// succeeds. Keep the shared toggle truthful for whichever independent

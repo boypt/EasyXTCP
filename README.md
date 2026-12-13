@@ -33,9 +33,9 @@ EasyXTCP also requires the matching `frpc` executable (`frpc.exe` on Windows). P
 
 Run EasyXTCP to open the GUI:
 
-1. On the **Host** tab, add one or more local targets, start, then copy the share code.
-2. On the **Client** tab, paste the share code, set the local listening port if needed, and start.
-3. Or open the **Custom** tab, browse to or drop an frpc TOML config, review its proxies and visitors, and let it start automatically.
+1. On the **Host** tab, add one or more local targets — forwarding starts on the first add — then copy the share code.
+2. On the **Client** tab, paste the share code and set the local listening port if needed — the connection starts on add.
+3. Or open the **Custom** tab, browse to or drop an frpc TOML config, review its proxies and visitors — it starts automatically once the file parses successfully.
 4. Custom runs independently from Host/Client; the global Start/Stop button controls the instance belonging to the selected tab. Closing the window stops both.
 
 The Windows release is built with a Go toolchain compatible with Windows 7 and later.

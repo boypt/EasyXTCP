@@ -15,9 +15,9 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 ## Share code 使用流程
 
 1. 配置 Host 使用一台 frps 服务器；Client 会从分享码读取服务器地址。
-2. 在 **Host** 端添加要分享的目标，例如 `127.0.0.1:3389`，然后启动。
+2. 在 **Host** 端添加要分享的目标，例如 `127.0.0.1:3389`，添加后自动启动转发。
 3. 复制生成的 share code，私下发给需要访问的 **Client** 用户。请像保护密码一样保护此代码：持有者可以连接代码中包含的目标。
-4. **Client** 粘贴 share code，按需设置本地监听端口并启动，然后连接界面显示的本地地址和端口。
+4. **Client** 粘贴 share code，按需设置本地监听端口，添加后自动启动，然后连接界面显示的本地地址和端口。
 
 一个 Host share code 可以包含多个目标。使用映射期间，两端都需要保持 EasyXTCP 运行；任一端停止都会结束对应的连接。
 
@@ -33,10 +33,10 @@ EasyXTCP 还需要对应平台的 `frpc` 程序（Windows 下为 `frpc.exe`）�
 
 运行 EasyXTCP 打开图形界面：
 
-1. 在 **Host** 页添加一个或多个本地目标，启动后复制 share code。
-2. 在 **Client** 页粘贴 share code，按需设置本地监听端口并启动。
+1. 在 **Host** 页添加一个或多个本地目标（首次添加自动启动），然后复制 share code。
+2. 在 **Client** 页粘贴 share code，按需设置本地监听端口（添加后自动启动）。
 3. 连接 Client 页显示的本地地址（默认是 `127.0.0.1`）。
-4. 也可在 **Custom** 页浏览选择或拖入 frpc TOML 配置；查看其中的 proxies 和 visitors，程序会自动启动。
+4. 也可在 **Custom** 页浏览选择或拖入 frpc TOML 配置；查看其中的 proxies 和 visitors，文件解析无误时程序会自动启动。
 
 Custom 与 Host/Client 使用独立 frpc 进程，可并行运行。全局“启动/停止”按钮控制当前标签页对应的实例；关闭窗口时两个实例都会停止。
 

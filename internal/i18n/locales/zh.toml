@@ -61,17 +61,23 @@ other = "=== 受控端配置已生成 ==="
 ["Add at least one target or share code first."]
 other = "请先添加至少一个目标或分享码。"
 
-["Added %d connection(s) (%d total). Click Start to apply."]
-other = "已添加 %d 个连接（共 %d 个），点“启动”生效"
-
 ["Added %d connection(s) (%d total). Hot-reloaded."]
 other = "已添加 %d 个连接（共 %d 个），已热加载生效"
 
-["Added %s (%d total). %s. Click Start to apply."]
-other = "已添加 %s（共 %d 个），%s，点“启动”生效"
+["Added %d connection(s) (%d total). Not started."]
+other = "已添加 %d 个连接（共 %d 个），未启动"
+
+["Added %d connection(s) (%d total). Started."]
+other = "已添加 %d 个连接（共 %d 个），已启动"
 
 ["Added %s (%d total). %s. Hot-reloaded."]
 other = "已添加 %s（共 %d 个），%s，已热加载生效"
+
+["Added %s (%d total). %s. Not started."]
+other = "已添加 %s（共 %d 个），%s，未启动"
+
+["Added %s (%d total). %s. Started."]
+other = "已添加 %s（共 %d 个），%s，已启动"
 
 ["Address cannot be empty: %s"]
 other = "地址不能为空: %s"
