@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"net"
 	"strings"
 	"testing"
 
@@ -40,6 +42,18 @@ func TestGuiConfigPath(t *testing.T) {
 	if !isTomlConfigPath(`C:\configs\frpc.toml`) {
 		t.Fatal("expected Windows TOML path to be recognized")
 	}
+}
+
+func TestFreeWebPortReturnsBindablePort(t *testing.T) {
+	port := freeWebPort()
+	if port <= 0 || port > 65535 {
+		t.Fatalf("freeWebPort out of range: %d", port)
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skipf("returned port %d already taken again: %v", port, err)
+	}
+	ln.Close()
 }
 
 func TestSummarizeStatusEnglish(t *testing.T) {

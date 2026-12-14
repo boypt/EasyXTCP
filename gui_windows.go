@@ -1463,7 +1463,9 @@ func runGui(startupConfigPath string) {
 				return false
 			}
 		}
-		activeWeb = config.WebUI{Port: 7400, User: "admin", Password: share.RandomPassword()}
+		// Random free port per cold start (same helper as the CLI): a fixed 7400
+		// makes a second GUI instance's frpc die at startup on the webServer bind.
+		activeWeb = config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
 		if err := writeFrpcToml(); err != nil {
 			wnd.Hwnd().MessageBox(err.Error(), "EasyXTCP", co.MB_ICONERROR)
 			return false
@@ -1472,7 +1474,7 @@ func runGui(startupConfigPath string) {
 		_ = os.Remove("frpc-share.toml")
 		_ = os.Remove("frpc-visitor.toml")
 		mgr.ConfPath = "frpc.toml"
-		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:7400", activeWeb.User, activeWeb.Password
+		mgr.WebAddr, mgr.WebUser, mgr.WebPass = "127.0.0.1:"+strconv.Itoa(activeWeb.Port), activeWeb.User, activeWeb.Password
 		_, pairs := buildVisitData()
 		mgr.Pairs = pairs
 		if err := mgr.Start(); err != nil {

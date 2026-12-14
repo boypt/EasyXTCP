@@ -39,7 +39,7 @@ make test vet        # unit tests / static checks
    hole-punching success lines (word-root `successful`, covering version phrasing differences; latest log event wins and clears the other),
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
    XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
-4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer :7400);
+4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer on a random free port picked at cold start);
    Passing a .toml path at GUI startup (including dragging a .toml onto the Windows exe), browsing to, or dropping a .toml in Custom loads it and starts the selected user config in its own process; it does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
    The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
    Host requires server.toml when starting; pure visiting follows the share code's origin. **Closing the window stops both processes**
@@ -48,7 +48,7 @@ make test vet        # unit tests / static checks
    Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
    module cache (`go env GOMODCACHE/.../windigo@*/ui`) and deepwiki, don't guess
    (`ui.Static` has no `SetText`, use `Hwnd().SetWindowText`).
-6. **CLI uses a random free port for webServer each time** (avoids 7400 conflicts); GUI host 7400 / client 7401 fixed.
+6. **Both CLI and GUI pick a random free webServer port at each cold start** (`freeWebPort` in main.go; hot reload reuses the running snapshot port). A fixed 7400 kills a second instance at startup (frp binds the webServer synchronously) and nothing external depends on the port.
 7. Standard integration routine: `python3 -m http.server <port>` as fake target → `share` → take the share code →
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,
    generated `frpc-*.toml` deleted after each test (already gitignored).
