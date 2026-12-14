@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -508,6 +509,80 @@ func TestFindBinaryMissingHintsDownload(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "github.com/fatedier/frp/releases") {
 		t.Fatalf("缺失提示应给出下载地址：%v", err)
+	}
+}
+
+// A child that exits immediately must still deliver every log line (the
+// fatal tail is the whole diagnosis), followed by an exit line, all before
+// Running flips to false.
+func TestStartFastExitDeliversAllLines(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake frpc is a shell script")
+	}
+	script := filepath.Join(t.TempDir(), "fakefrpc")
+	body := "#!/bin/sh\n" +
+		"echo line1 start frpc service\n" +
+		"echo line2 frpc service stopped\n" +
+		"echo 'listen tcp 127.0.0.1:7400: bind: address already in use'\n" +
+		"exit 1\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var lines []string
+	m := &Manager{BinPath: script, ConfPath: "unused", OnLog: func(line string) {
+		mu.Lock()
+		lines = append(lines, line)
+		mu.Unlock()
+	}}
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && m.Running() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if m.Running() {
+		t.Fatal("manager still running after fast exit")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	joined := strings.Join(lines, "\n")
+	for _, want := range []string{"line1 start", "service stopped", "bind: address already in use", "[frpc exited]"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in fast-exit lines: %q", want, joined)
+		}
+	}
+}
+
+// An intentional Stop kills the child but must not report a spontaneous
+// exit line, and must not hang the drain waiting for pipe EOF.
+func TestStopDoesNotReportExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake frpc is a shell script")
+	}
+	script := filepath.Join(t.TempDir(), "fakefrpc")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho started\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var lines []string
+	m := &Manager{BinPath: script, ConfPath: "unused", OnLog: func(line string) {
+		mu.Lock()
+		lines = append(lines, line)
+		mu.Unlock()
+	}}
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	m.Stop()
+	// Give the waiter goroutine ample time to (wrongly) emit an exit line.
+	time.Sleep(500 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	joined := strings.Join(lines, "\n")
+	if strings.Contains(joined, "[frpc exited]") {
+		t.Fatalf("intentional stop must not report an exit: %q", joined)
 	}
 }
 

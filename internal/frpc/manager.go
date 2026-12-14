@@ -143,19 +143,69 @@ func (m *Manager) Start() error {
 		}
 		m.BinPath = bin
 	}
-	m.cmd = exec.Command(bin, "-c", m.ConfPath)
-	hideWindow(m.cmd) // on Windows, do not pop up an frpc console window
-	stdout, _ := m.cmd.StdoutPipe()
-	stderr, _ := m.cmd.StderrPipe()
-	if err := m.cmd.Start(); err != nil {
+	cmd := exec.Command(bin, "-c", m.ConfPath)
+	hideWindow(cmd) // on Windows, do not pop up an frpc console window
+	// Own the pipes instead of StdoutPipe/StderrPipe: Wait closes StdoutPipe's
+	// read ends when the process exits, racing the pumps and dropping the
+	// child's last lines — exactly the fatal error lines of a fast exit
+	// (e.g. webServer bind failure). With our own *os.File ends, Wait leaves
+	// the pipes alone and the pumps drain everything until EOF on child exit.
+	outR, outW, err := os.Pipe()
+	if err != nil {
 		return err
 	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		_ = outR.Close()
+		_ = outW.Close()
+		return err
+	}
+	cmd.Stdout = outW
+	cmd.Stderr = errW
+	m.cmd = cmd
+	if err := cmd.Start(); err != nil {
+		_ = outR.Close()
+		_ = outW.Close()
+		_ = errR.Close()
+		_ = errW.Close()
+		return err
+	}
+	_ = outW.Close() // parent drops its copies; child exit closes its own -> EOF
+	_ = errW.Close()
 	m.running.Store(true)
 	m.clearVisitorState() // new process, old state is void
-	go m.pump(stdout)
-	go m.pump(stderr)
+	done := make(chan struct{}, 2)
 	go func() {
-		_ = m.cmd.Wait()
+		m.pump(outR)
+		done <- struct{}{}
+	}()
+	go func() {
+		m.pump(errR)
+		done <- struct{}{}
+	}()
+	go func() {
+		waitErr := cmd.Wait()
+		// Drain before signalling: pumps hit EOF once the dead child's
+		// write ends close, so every buffered line has been delivered.
+		// The timeout only fires if a grandchild inherits the pipes and
+		// holds them open past the child's exit.
+		for i := 0; i < 2; i++ {
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				_ = outR.Close()
+				_ = errR.Close()
+			}
+		}
+		if m.cmd != cmd {
+			return // superseded by a newer Start; its state is not ours to clear
+		}
+		// Surface a spontaneous exit (still marked running: Stop clears the
+		// flag first) before flipping Running, so the reason lands in the
+		// log ahead of any watcher reacting to the state change.
+		if waitErr != nil && m.running.Load() && m.OnLog != nil {
+			m.OnLog(fmt.Sprintf("[frpc exited] %v", waitErr))
+		}
 		m.running.Store(false)
 		m.loggedIn.Store(false)
 	}()
