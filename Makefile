@@ -4,7 +4,9 @@
 # 32-bit calling bugs (POINT packing truncation, upstream PR #61 filed), so back to amd64.
 # Plain (linux / windows amd64) targets are kept for manual builds.
 APP      := easyxtcp
-VERSION  ?= 0.2.0
+# Default version comes from version.go (single source of truth); the release
+# workflow overrides it with the tag: make dist VERSION=<tag version>
+VERSION  ?= $(shell awk -F'"' '/^var version/{print $$2}' version.go)
 DIST     := dist
 # Pure Go (CGO_ENABLED=0): net/os(user) no longer links glibc,
 # so the linux binary is statically linked and portable across distros; windows is static anyway.
