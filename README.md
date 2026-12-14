@@ -66,17 +66,17 @@ Press `Ctrl+C` in the terminal to stop a CLI session. Closing the Windows window
 
 ## Build
 
-The built-in version is `0.2.0`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
+The built-in version is `0.2.1`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.2.0" -o easyxtcp .
+go build -ldflags "-X main.version=0.2.1" -o easyxtcp .
 
 # Windows GUI
-go build -ldflags "-H=windowsgui -X main.version=0.2.0" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=0.2.1" -o easyxtcp.exe .
 
 # Or use a Make target
-make linux VERSION=0.2.0
+make linux VERSION=0.2.1
 ```
 
 ## License

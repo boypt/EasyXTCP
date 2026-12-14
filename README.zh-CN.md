@@ -68,17 +68,17 @@ Host 分享多个服务时，用逗号分隔目标：
 
 ## 构建
 
-内置版本号为 `0.2.0`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
+内置版本号为 `0.2.1`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.2.0" -o easyxtcp .
+go build -ldflags "-X main.version=0.2.1" -o easyxtcp .
 
 # Windows 图形界面
-go build -ldflags "-H=windowsgui -X main.version=0.2.0" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=0.2.1" -o easyxtcp.exe .
 
 # 也可使用 Make 目标
-make linux VERSION=0.2.0
+make linux VERSION=0.2.1
 ```
 
 ## 许可证
