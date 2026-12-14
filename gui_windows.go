@@ -76,8 +76,8 @@ func (v guiVisitEntry) display() string {
 }
 
 // Button icons come from shell32.dll by ordinal (no embedded resources needed):
-// 17 for Add, 137 (play) while the toggle shows Start, 131 (prohibit) while it shows Stop, 54 for Copy,
-// 273 for STCP rows and 272 for XTCP rows in the tables.
+// 17 for Add and for the table row leading icons, 137 (play) while the toggle shows Start,
+// 131 (prohibit) while it shows Stop, 54 for Copy.
 // If a future Windows build renumbers them, only these constants change.
 const (
 	shellIconAdd    = 17
@@ -87,8 +87,6 @@ const (
 	shellIconCopy   = 54
 	shellIconCfg    = 71
 	shellIconRfr    = 238
-	shellIconStcp   = 273
-	shellIconXtcp   = 272
 )
 
 // buttonImageList mirrors the Win32 BUTTON_IMAGELIST struct for BCM_SETIMAGELIST
@@ -118,55 +116,49 @@ func shellSmallIcon(index int) win.HICON {
 	return small
 }
 
-// proto image indices in protoImgList: STCP row icon first, XTCP row icon second.
-const (
-	protoImgStcp = 0
-	protoImgXtcp = 1
-)
-
-// protoImgList holds the two table row icons (STCP/XTCP shell32 ordinals) for the
+// rowImgList holds the single table row-leading icon (shell32 ordinal 17) for the
 // process lifetime; ListView.SetIcon16 only takes resource IDs or file extensions,
 // so shell32 ordinals need this manual HIMAGELIST via LVM_SETIMAGELIST.
-var protoImgList win.HIMAGELIST
+var rowImgList win.HIMAGELIST
 
-// protoImgBound tracks which ListViews already carry protoImgList.
-var protoImgBound = map[*ui.ListView]bool{}
+// rowImgBound tracks which ListViews already carry rowImgList.
+var rowImgBound = map[*ui.ListView]bool{}
 
-// ensureProtoIcons builds the shared row-icon list once and assigns it to lv
+// ensureRowIcons builds the shared row-icon list once and assigns it to lv
 // (LVSIL_SMALL: report mode uses small icons). No-op without an HWND or when
-// the icons cannot be loaded (rows simply show no icon).
-func ensureProtoIcons(lv *ui.ListView) {
-	if protoImgBound[lv] || lv.Hwnd() == 0 {
+// the icon cannot be loaded (rows simply show no icon).
+func ensureRowIcons(lv *ui.ListView) {
+	if rowImgBound[lv] || lv.Hwnd() == 0 {
 		return
 	}
-	if protoImgList == win.HIMAGELIST(0) {
-		hStcp := shellSmallIcon(shellIconStcp)
-		hXtcp := shellSmallIcon(shellIconXtcp)
-		if hStcp == win.HICON(0) || hXtcp == win.HICON(0) {
+	if rowImgList == win.HIMAGELIST(0) {
+		hIcon := shellSmallIcon(shellIconAdd)
+		if hIcon == win.HICON(0) {
 			return
 		}
-		himl, err := win.ImageListCreate(16, 16, co.ILC_COLOR32|co.ILC_MASK, 2, 0)
+		himl, err := win.ImageListCreate(16, 16, co.ILC_COLOR32|co.ILC_MASK, 1, 0)
 		if err != nil {
 			return
 		}
-		if err := himl.AddIcon(hStcp, hXtcp); err != nil {
+		if err := himl.AddIcon(hIcon); err != nil {
 			return
 		}
-		protoImgList = himl
+		rowImgList = himl
 	}
-	if protoImgList == win.HIMAGELIST(0) {
+	if rowImgList == win.HIMAGELIST(0) {
 		return
 	}
-	_, _ = lv.Hwnd().SendMessage(co.LVM_SETIMAGELIST, win.WPARAM(co.LVSIL_SMALL), win.LPARAM(protoImgList))
-	protoImgBound[lv] = true
+	_, _ = lv.Hwnd().SendMessage(co.LVM_SETIMAGELIST, win.WPARAM(co.LVSIL_SMALL), win.LPARAM(rowImgList))
+	rowImgBound[lv] = true
 }
 
-// setRowProtoIcon assigns one protoImgList image to a row (LVIF_IMAGE).
-func setRowProtoIcon(lv *ui.ListView, row, img int) {
+// setRowIcon assigns the shared row-leading icon (image 0) to a row, so it
+// shows at the head of the first column (Listen/Target).
+func setRowIcon(lv *ui.ListView, row int) {
 	if lv.Hwnd() == 0 {
 		return
 	}
-	lvi := win.LVITEM{Mask: co.LVIF_IMAGE, IItem: int32(row), IImage: int32(img)}
+	lvi := win.LVITEM{Mask: co.LVIF_IMAGE, IItem: int32(row), IImage: 0}
 	_, _ = lv.Hwnd().SendMessage(co.LVM_SETITEM, 0, win.LPARAM(unsafe.Pointer(&lvi)))
 }
 
@@ -731,8 +723,8 @@ func runGui(startupConfigPath string) {
 		loadCustomConfig(path)
 	})
 
-	// Protocol icons (shell32 ordinals, zero resource cost): STCP/XTCP rows get distinct 16px icons
-	// from the shared protoImgList (assigned via LVM_SETIMAGELIST in ensureProtoIcons;
+	// Row leading icons (shell32 ordinal 17, zero resource cost): every row gets the same 16px
+	// icon from the shared rowImgList (assigned via LVM_SETIMAGELIST in ensureRowIcons;
 	// SetIcon16 only takes resource IDs or file extensions, so ordinals need this manual path).
 	// D2: row status tint (foreground only). Matched by leading symbol so it is
 	// locale-independent (● green, × red); the pre-start Pending placeholder goes
@@ -778,13 +770,13 @@ func runGui(startupConfigPath string) {
 		if lvDests.Hwnd() == 0 {
 			return
 		}
-		ensureProtoIcons(lvDests)
+		ensureRowIcons(lvDests)
 		lvDests.SetRedraw(false)
 		defer lvDests.SetRedraw(true)
 		lvDests.DeleteAllItems()
 		for _, d := range dests {
-			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "STCP", "—").Index(), protoImgStcp)
-			setRowProtoIcon(lvDests, lvDests.AddItem(d.target, "XTCP", "—").Index(), protoImgXtcp)
+			setRowIcon(lvDests, lvDests.AddItem(d.target, "STCP", "—").Index())
+			setRowIcon(lvDests, lvDests.AddItem(d.target, "XTCP", "—").Index())
 		}
 		fitLastCol(lvDests, 2)
 	}
@@ -948,13 +940,13 @@ func runGui(startupConfigPath string) {
 		if lvVisits.Hwnd() == 0 {
 			return
 		}
-		ensureProtoIcons(lvVisits)
+		ensureRowIcons(lvVisits)
 		lvVisits.SetRedraw(false)
 		defer lvVisits.SetRedraw(true)
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			setRowProtoIcon(lvVisits, lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).Index(), protoImgStcp)
-			setRowProtoIcon(lvVisits, lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).Index(), protoImgXtcp)
+			setRowIcon(lvVisits, lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).Index())
+			setRowIcon(lvVisits, lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).Index())
 		}
 		fitLastCol(lvVisits, 3)
 	}
@@ -1310,9 +1302,9 @@ func runGui(startupConfigPath string) {
 			setStatus(i18n.Tf("Added %s (%d total). %s. Hot-reloaded.", target, len(dests), note))
 			return
 		}
-		ensureProtoIcons(lvDests)
-		setRowProtoIcon(lvDests, lvDests.AddItem(target, "STCP", "—").Index(), protoImgStcp)
-		setRowProtoIcon(lvDests, lvDests.AddItem(target, "XTCP", "—").Index(), protoImgXtcp)
+		ensureRowIcons(lvDests)
+		setRowIcon(lvDests, lvDests.AddItem(target, "STCP", "—").Index())
+		setRowIcon(lvDests, lvDests.AddItem(target, "XTCP", "—").Index())
 		fitLastCol(lvDests, 2)
 		// First add cold-starts forwarding; on failure the row stays staged for a
 		// manual Start retry (startAll already popped the error).
@@ -1613,14 +1605,14 @@ func runGui(startupConfigPath string) {
 			if hot {
 				continue
 			}
-			ensureProtoIcons(lvVisits)
-			setRowProtoIcon(lvVisits, lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).Index(), protoImgStcp)
+			ensureRowIcons(lvVisits)
+			setRowIcon(lvVisits, lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).Index())
 			// STCP-only connections also take an XTCP row (content is —), keeping "two rows per connection" so row indices line up.
 			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
 				xShow, xState = p.xtcpBind, i18n.T("Pending")
 			}
-			setRowProtoIcon(lvVisits, lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).Index(), protoImgXtcp)
+			setRowIcon(lvVisits, lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).Index())
 		}
 		fitLastCol(lvVisits, 3)
 		txtCode.SetText("")
