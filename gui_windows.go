@@ -436,6 +436,12 @@ func runGui(startupConfigPath string) {
 	var startAll func() bool // assigned below; addShare (defined earlier) calls it on cold adds
 	// Log window limit: the most recent 300 lines (drop oldest by line), bounded memory.
 
+	// First-visible-line index after the last render pinned to the bottom.
+	// Appends only re-render while the view still sits there with no
+	// selection, so a live burst never wipes text the user is selecting
+	// or reading scrolled-up; buffered lines resync on the next append
+	// once back at the bottom unselected (or on EnKillFocus).
+	var logFirstVisible int
 	renderLogLines := func(lines []string) {
 		if txtLog.Hwnd() == 0 {
 			return
@@ -443,6 +449,20 @@ func runGui(startupConfigPath string) {
 		txtLog.SetText(strings.Join(lines, "\r\n"))
 		txtLog.SetSelection(1<<30, 1<<30)
 		_, _ = txtLog.Hwnd().SendMessage(co.EM_SCROLLCARET, 0, 0)
+		first, _ := txtLog.Hwnd().SendMessage(co.EM_GETFIRSTVISIBLELINE, 0, 0)
+		logFirstVisible = int(first)
+	}
+	logViewPinned := func() bool {
+		if txtLog.Hwnd() == 0 {
+			return true
+		}
+		var start, end int32
+		txtLog.Hwnd().SendMessage(co.EM_GETSEL, win.WPARAM(unsafe.Pointer(&start)), win.LPARAM(unsafe.Pointer(&end)))
+		if start != end {
+			return false
+		}
+		first, _ := txtLog.Hwnd().SendMessage(co.EM_GETFIRSTVISIBLELINE, 0, 0)
+		return int(first) == logFirstVisible
 	}
 	// Log histories are separate so the Custom page shows only its own frpc
 	// output, even while the managed Host/Client process runs concurrently.
@@ -451,7 +471,7 @@ func runGui(startupConfigPath string) {
 		if len(logLines) > 300 {
 			logLines = logLines[len(logLines)-300:]
 		}
-		if !isCustomMode() {
+		if !isCustomMode() && logViewPinned() {
 			renderLogLines(logLines)
 		}
 	}
@@ -460,7 +480,7 @@ func runGui(startupConfigPath string) {
 		if len(customLogLines) > 300 {
 			customLogLines = customLogLines[len(customLogLines)-300:]
 		}
-		if isCustomMode() {
+		if isCustomMode() && logViewPinned() {
 			renderLogLines(customLogLines)
 		}
 	}
@@ -472,8 +492,9 @@ func runGui(startupConfigPath string) {
 		}
 	}
 
-	// Log window is a read-only multiline: keeps the most recent 300 accumulated lines (total additionally capped at 32KB), pinned to the end,
-	// and does not accept focus (no caret).
+	// Log window is a read-only multiline: keeps the most recent 300 accumulated lines, pinned to the end
+	// while the user is not selecting or scrolled up (see logViewPinned), and stays focusable so
+	// lines can be selected and copied (Ctrl+C) into feedback reports.
 	// The frpc log pump runs on a worker thread; UI updates return to the UI thread via UiThread, and scroll to the bottom explicitly.
 	onBuiltinFrpcLog := func(line string) {
 		line = frpc.StripANSI(line)
@@ -1103,14 +1124,19 @@ func runGui(startupConfigPath string) {
 		FlexPart(1, i18n.T("Status: ")+i18n.T("Ready")).
 		FixedPart(ui.DpiX(110), i18n.T("Idle")).
 		FixedPart(ui.DpiX(150), "—"))
-	// Log window: read-only multiline, not in the Tab order; getting focus bounces straight back to the main window, hence no caret.
+	// Log window: read-only multiline, kept in the Tab order and focusable so users can
+	// select lines and copy them out for feedback (ES_READONLY still allows selection
+	// and Ctrl+C; it only blocks editing). Leaving the control resyncs any lines that
+	// were buffered while a selection/scroll-up paused rendering.
 	// Height reduced to make room for the status bar docked at the bottom.
 	txtLog = ui.NewEdit(wnd, ui.OptsEdit().
 		Position(ui.Dpi(10, 436)).Width(ui.DpiX(610)).Height(ui.DpiY(116)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_AUTOVSCROLL|co.ES_READONLY).
-		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
-	txtLog.On().EnSetFocus(func() {
-		_, _ = wnd.Hwnd().SetFocus()
+		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_GROUP|co.WS_VSCROLL|co.WS_BORDER))
+	txtLog.On().EnKillFocus(func() {
+		if !closed.Load() {
+			refreshCurrentLog()
+		}
 	})
 
 	// ===== Hot reload support: one frpc process lives for the whole GUI lifetime; config changes only rewrite the toml + /api/reload =====

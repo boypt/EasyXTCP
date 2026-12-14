@@ -106,8 +106,10 @@ make test vet        # unit tests / static checks
     Note windigo executes only the last-registered handler per message (`stop here`); `WmShowWindow` is registered exactly once program-wide,
     and the first-show block (header init + Win7 clamp + no-config popup) lives uniformly after the column definitions.
     To debug Windows crashes, build with a console (drop `-H=windowsgui`) and read the panic stack.
-15. Log window: read-only multi-line Edit (drop `WS_TABSTOP` + `EnSetFocus` bounces focus back to main window, so no caret); `appendLog` accumulates
-    the newest 300 lines (drops old lines first, bounded memory), joined with `\r\n`, `SetSelection(huge,huge)` pins to the end;
+15. Log window: read-only multi-line Edit kept focusable (`WS_TABSTOP`, no focus bounce) so users can select lines and Ctrl+C them into feedback;
+    `appendLog` accumulates the newest 300 lines (drops old lines first, bounded memory), joined with `\r\n`, and re-renders pinned to the end
+    (`SetSelection(huge,huge)`) only while nothing is selected and the view is still at the bottom (first-visible-line anchor, `logViewPinned`),
+    so a live burst never wipes a selection or scroll position — buffered lines resync on the next append back at the bottom, or on `EnKillFocus`;
     every status-bar change also logs a `[Status]` line into the log window (scrollable history); frpc child on Windows runs with
     `SysProcAttr{HideWindow:true}` in the background (`internal/frpc/hidewindow_*.go`, no-op on Linux).
     frpc log color codes: generated config sets `log.disablePrintColor = true` to kill them at the source (verified effective on 0.72),
