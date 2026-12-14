@@ -114,9 +114,10 @@ func cmdShare(args []string) {
 	if err != nil {
 		fatal(fmt.Errorf(i18n.T("Invalid ttl (e.g. 24h, 30m, 0): %v"), err))
 	}
-	// One identity for the whole code (frp user + shared key, user = OS name plus random suffix):
-	// reuse it while the group cache has not expired, so re-sharing yields the same share code.
-	// Force rotation: --ttl 0, or delete the group cache file under the system temp directory (a reboot that clears the temp directory also rotates it).
+	// One identity for the whole code: the frp user is derived from this device + OS user (stable
+	// across rotation; random-suffix fallback when no machine id is readable), the shared key is
+	// random and reused while the group cache has not expired, so re-sharing yields the same code.
+	// Force key rotation: --ttl 0, or delete the group cache file under the system temp directory.
 	user, secret, reused, err := share.LoadOrCreateGroupIdentity(ttl)
 	if err != nil {
 		fatal(err)

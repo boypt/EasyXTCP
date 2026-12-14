@@ -41,7 +41,7 @@ type guiShareDest struct {
 }
 
 // encodeShareCode packs all targets into one share code (one code for multiple targets, one shared key).
-// User is the group frp user (OS name plus random suffix, same on the visitor side); the code always
+// User is the group frp user (device-derived, same on the visitor side); the code always
 // carries both STCP and XTCP names — per-connection live probes pick P2P vs relay at runtime.
 func encodeShareCode(srv config.ServerConf, user, key string, dests []guiShareDest) string {
 	infos := make([]share.ShareDestInfo, 0, len(dests))

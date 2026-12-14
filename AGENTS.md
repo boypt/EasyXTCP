@@ -60,7 +60,8 @@ make test vet        # unit tests / static checks
    top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
    and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
    verified live: same-user visits work by default AND cross-user visits work given allowUsers, frps tells groups apart
-   by the `user.proxy` prefix). The user is `<os-user>-<8 hex random>` (never bare OS names, never dots). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
+   by the `user.proxy` prefix). The user is `<os-user>-<16 hex device hash>` (sha256 of the machine id with the OS user name;
+   never bare OS names, never dots, never the raw machine id; random-suffix fallback in §18). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
@@ -123,13 +124,22 @@ make test vet        # unit tests / static checks
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, q to quit.
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
-18. Share identity reuse: `internal/share/sharecache.go` caches one group-wide identity per OS user
+18. Share identity: the frp user is device-stable, the secretKey is the only rotating credential.
+    `internal/share/sharecache.go` caches one group-wide secretKey per OS user
     (`GroupCacheFilePath()`: a single file `easyxtcp-share-<user>.cache` in the system temp dir, 0600):
-    frp user `<os-user>-<8 hex random>` (OS name alone is guessable; dots become dashes so it never
-    blurs with the `user.proxy` separator on frps) plus a random secretKey, sharing one lifetime;
-    user name (env, falling back to uid) isolates users on shared machines;
+    user = `<os-user>-<16 hex>` derived in `internal/share/machineid.go` as
+    `sha256("easyxtcp-device-v1" + machineID + os-user-tag)` (first 16 hex chars);
+    machineID comes from `/etc/machine-id` (fallback `/var/lib/dbus/machine-id`) on Linux and the
+    registry `MachineGuid` on Windows (same `x/sys` dependency as the locale code, no new deps);
+    dots become dashes so it never blurs with the `user.proxy` separator on frps, and the raw machine
+    id never appears in the user, share code or logs (the user is not a credential — the key is);
+    user name (env, falling back to uid) enters both prefix and hash, isolating OS users on shared machines;
+    the user never expires (survives cache deletion, TTL expiry, key rotation, temp-dir clearing on reboot);
+    with no readable machine id it falls back to `<os-user>-<8 hex random>` stored in the cache, sharing the key's lifetime;
     stale files older than 30 days are cleaned on the way,
-    TTL (default 24h, CLI `--ttl` tunable, 0 forces rotation) reuses the same share code while unexpired;
+    TTL (default 24h, CLI `--ttl` tunable, 0 forces key rotation only) reuses the same share code while unexpired,
+    and a still-valid cached key whose stored user is not device-derived switches user immediately
+    (secret + CreatedAt kept; already-issued codes keep working via `allowUsers = ["*"]`);
     GUI follows the same rule (deleting + re-adding a target keeps the identity; the whole code shares it).
     Secrets are always randomly generated, never time-derived (predictable = unsafe).
 19. The Windows GUI needs manifest 6.0 (`easyxtcp.manifest` + `app_windows_amd64.syso` committed):

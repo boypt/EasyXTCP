@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// DefaultShareTTL is the default validity for reusing the group identity.
+// DefaultShareTTL is the default validity for reusing the group secretKey.
 const DefaultShareTTL = 24 * time.Hour
 
 // CacheFileName is the legacy single-file cache name (no longer used, kept for reference).
@@ -61,36 +61,50 @@ func sanitizeCacheTag(s string) string {
 }
 
 // GroupIdentity is the whole-code identity: the frp user plus the shared secretKey.
-// The user is "<os-user-tag>-<8 hex random>" (e.g. alice-3f9a2c1b): the OS user name alone is
-// guessable, so a random suffix is appended; it persists alongside the key (same lifetime),
-// so re-sharing yields the same share code while unexpired.
+// The user is device-derived (see deviceUserTag) and survives cache deletion,
+// TTL expiry and key rotation, so it has no lifetime of its own; only in
+// fallback mode (no readable machine id) is it an 8-hex random suffix sharing
+// the key's lifetime. CreatedAt anchors the secret's TTL only.
 type GroupIdentity struct {
 	User      string    `json:"user"`
 	Secret    string    `json:"secret"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// LoadOrCreateGroupIdentity gets the share identity of the whole code: reuse the cached user + key
-// while the group cache file has not expired (the share code stays the same),
-// otherwise generate a new random user suffix and key and write them back.
-// ttl<=0 forces rotation of both.
+// LoadOrCreateGroupIdentity gets the share identity of the whole code: reuse the cached key
+// while unexpired (the share code stays the same), otherwise generate a new random key and write
+// it back. The user is derived from the device (deviceUserTag) when a machine id is readable —
+// stable across TTL expiry and rotation — and only falls back to a cached random suffix otherwise.
+// ttl<=0 forces key rotation only (both, in fallback mode). A still-valid cached key whose stored
+// user predates device derivation is migrated immediately: user switches, secret and CreatedAt
+// stay, so already-issued codes keep working (host proxies allow any user).
 func LoadOrCreateGroupIdentity(ttl time.Duration) (user, secret string, reused bool, err error) {
 	path := GroupCacheFilePath()
+	deviceUser := deviceUserTag()
 	if ttl > 0 {
 		for i, candidate := range []string{path, legacyGroupCacheFilePath(path)} {
 			e, ok := readGroupIdentity(candidate, ttl)
 			if ok {
-				if i == 1 {
-					// Keep the cached credentials stable across the product rename.
+				user = e.User
+				if deviceUser != "" {
+					user = deviceUser
+				}
+				if i == 1 || user != e.User {
+					// Copy legacy credentials to the current file name, and/or
+					// persist the migrated device user (secret unchanged).
+					e.User = user
 					if werr := os.WriteFile(path, []byte(mustMarshal(e)), 0600); werr != nil {
 						return "", "", false, werr
 					}
 				}
-				return e.User, e.Secret, true, nil
+				return user, e.Secret, true, nil
 			}
 		}
 	}
-	user = strings.ReplaceAll(cacheUserTag(), ".", "-") + "-" + randomString(8, "0123456789abcdef")
+	user = deviceUser
+	if user == "" {
+		user = strings.ReplaceAll(cacheUserTag(), ".", "-") + "-" + randomString(8, "0123456789abcdef")
+	}
 	secret = RandomSecret()
 	if werr := os.WriteFile(path, []byte(mustMarshal(GroupIdentity{User: user, Secret: secret, CreatedAt: time.Now()})), 0600); werr != nil {
 		return "", "", false, werr
