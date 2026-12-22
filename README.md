@@ -48,10 +48,10 @@ Run EasyXTCP from a terminal. On the Host, specify one or more comma-separated t
 ./easyxtcp share --target 127.0.0.1:3389
 ```
 
-Copy the share code printed by the Host. On the Client, replace the example code and choose a local port:
+Copy the share code printed by the Host. On the Client, choose a local port, start the visit, and paste the code at the prompt (scripts may pass `--code` instead):
 
 ```bash
-./easyxtcp visit --code 'easyxtcp1.example' --bind 127.0.0.1:6000
+./easyxtcp visit --bind 127.0.0.1:6000
 ```
 
 Then connect your application to `127.0.0.1:6000`. The Client listener uses loopback by default, so it is available only on that computer.
@@ -66,17 +66,17 @@ Press `Ctrl+C` in the terminal to stop a CLI session. Closing the Windows window
 
 ## Build
 
-The built-in version is `0.2.1`. Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target.
+The version is built in from `version.go` (Make targets default to the same value). Override it at link time with `-X main.version=...`, or pass `VERSION=...` to a Make target:
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.2.1" -o easyxtcp .
+go build -ldflags "-X main.version=<version>" -o easyxtcp .
 
 # Windows GUI
-go build -ldflags "-H=windowsgui -X main.version=0.2.1" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=<version>" -o easyxtcp.exe .
 
 # Or use a Make target
-make linux VERSION=0.2.1
+make linux VERSION=<version>
 ```
 
 ## License

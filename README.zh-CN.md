@@ -50,10 +50,10 @@ Windows 发行版特意使用兼容 Windows 7 及更高版本的 Go 工具链构
 ./easyxtcp share --target 127.0.0.1:3389
 ```
 
-复制 Host 输出的 share code。在 Client 端替换示例代码，并选择本地监听端口：
+复制 Host 输出的 share code。在 Client 端选择本地监听端口，启动 visit 后按提示贴入分享码（脚本场景也可用 `--code` 传入）：
 
 ```bash
-./easyxtcp visit --code 'easyxtcp1.example' --bind 127.0.0.1:6000
+./easyxtcp visit --bind 127.0.0.1:6000
 ```
 
 然后将应用连接到 `127.0.0.1:6000`。Client 默认只监听本机回环地址，因此只能从 Client 所在电脑访问。
@@ -68,17 +68,17 @@ Host 分享多个服务时，用逗号分隔目标：
 
 ## 构建
 
-内置版本号为 `0.2.1`。可通过链接参数 `-X main.version=...` 覆盖，也可向 Make 目标传入 `VERSION=...`。
+版本号内置于 `version.go`（Make 目标默认取同一数值）。可通过链接参数 `-X main.version=...` 覆盖，或向 Make 目标传入 `VERSION=...`：
 
 ```bash
 # Linux
-go build -ldflags "-X main.version=0.2.1" -o easyxtcp .
+go build -ldflags "-X main.version=<version>" -o easyxtcp .
 
 # Windows 图形界面
-go build -ldflags "-H=windowsgui -X main.version=0.2.1" -o easyxtcp.exe .
+go build -ldflags "-H=windowsgui -X main.version=<version>" -o easyxtcp.exe .
 
 # 也可使用 Make 目标
-make linux VERSION=0.2.1
+make linux VERSION=<version>
 ```
 
 ## 许可证

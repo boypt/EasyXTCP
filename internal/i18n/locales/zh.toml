@@ -211,9 +211,6 @@ other = "已登录"
 ["Logged in. Waiting for peer."]
 other = "已登录服务器，等待对端连接"
 
-["Missing --code. Paste the share code from the host"]
-other = "缺少 --code，请贴入受控端生成的分享码"
-
 ["New key, share code updated"]
 other = "新密钥，分享码已更新"
 
@@ -222,6 +219,9 @@ other = "起始端口之后无空闲端口可用"
 
 ["No valid target. Use --target host:port (comma-separated for multiple)"]
 other = "未指定有效目标，用 --target host:port（多个用逗号分隔）"
+
+["No share code entered. Pass --code or paste the share code from the host"]
+other = "未贴入分享码。请用 --code 传入，或贴入受控端生成的分享码"
 
 ["Not logged in"]
 other = "未登录"
@@ -328,8 +328,8 @@ other = "分享码中的 "
 ["Share code from the host (covers all targets)"]
 other = "受控端给出的一段分享码（含全部目标）"
 
-["Share code from the host (required, one code covers all targets)"]
-other = "受控端给出的分享码（必填，一码含全部目标）"
+["Share code from the host (optional; prompted when omitted, one code covers all targets)"]
+other = "受控端给出的分享码（可选，省略时交互贴入，一码含全部目标）"
 
 ["Share code missing fields"]
 other = "分享码字段缺失"
@@ -607,8 +607,8 @@ other = "删除全部"
 ["Link Info"]
 other = "链接信息"
 
-["EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.\n\nUsage:\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  easyxtcp gui                            open the GUI (Windows)\n  easyxtcp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux."]
-other = "EasyXTCP v%s —— 基于 STCP/XTCP 隧道的远程端口映射。\n\n用法：\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   映射端（别名：host）\n  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   访问端（别名：client）\n  easyxtcp gui                            打开图形界面（Windows）\n  easyxtcp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。"
+["EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.\n\nUsage:\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)\n  easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)\n  easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config\n  easyxtcp help [share|visit|gui]         this text\n\nWith no arguments, opens the GUI on Windows and prints this help on Linux.\nWithout --code, visit prompts for the share code."]
+other = "EasyXTCP v%s —— 基于 STCP/XTCP 隧道的远程端口映射。\n\n用法：\n  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   映射端（别名：host）\n  easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   访问端（别名：client）\n  easyxtcp gui [config.toml]              打开图形界面（Windows），可附带自定义 frpc 配置\n  easyxtcp help [share|visit|gui]         本帮助\n\n无参数时在 Windows 打开图形界面，在 Linux 显示本帮助。\n不带 --code 时，visit 会提示贴入分享码。"
 
 ["Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"]
 other = "本地监听 IP（全局；--bind/--p2p-bind 中的 host 会覆盖它，0.0.0.0 为全地址）"

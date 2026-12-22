@@ -15,7 +15,7 @@ make linux windows   # cross-compiled amd64 builds (verified to cross-compile)
 make dist            # create flat dist/easyxtcp-linux-amd64.zip and dist/easyxtcp-windows-amd64.zip (no top-level folder; Win7 Go build + matching frpc + templates + README; the release workflow renames them to easyxtcp-v<version>-<platform>.zip before publishing)
 make test vet        # unit tests / static checks
 ./easyxtcp share --target 127.0.0.1:3389        # host side
-./easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000  # client side
+./easyxtcp visit --bind 127.0.0.1:6000  # client side: prompts for the share code on stdin when --code is omitted (scripts pass --code or pipe one line)
 ```
 
 ## Architecture
@@ -168,5 +168,6 @@ make test vet        # unit tests / static checks
     to keep the classic all-gray look use `grayPage` (erase-message brush gray + labels switch brushes too).
 23. Docs describe the present only: README.md, README.zh-CN.md and this file state what the current design
     is (share code fields, toml layout, cache behavior) and never recount superseded designs —
-    no version numbers (V3/V4), no "old code / new code", no migration or compatibility notes.
+    no version numbers (V3/V4; release versions live only in `version.go`, never in docs or examples),
+    no "old code / new code", no migration or compatibility notes.
     When the design changes, rewrite the affected passages in place instead of appending history.

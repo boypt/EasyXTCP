@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"easyxtcp/internal/i18n"
+	"easyxtcp/internal/share"
 )
 
 func init() {
@@ -21,6 +23,17 @@ func TestWriteUsageShowsVersion(t *testing.T) {
 	writeUsage(&out)
 	if !strings.Contains(out.String(), "EasyXTCP v"+version) {
 		t.Fatalf("usage should include version %q: %s", version, out.String())
+	}
+}
+
+func TestWriteUsageChinese(t *testing.T) {
+	i18n.SetEnglish(false)
+	defer i18n.SetEnglish(false)
+	var out bytes.Buffer
+	writeUsage(&out)
+	// The zh entry is keyed by the full English usage text; a stale key silently falls back to English.
+	if !strings.Contains(out.String(), "不带 --code 时，visit 会提示贴入分享码。") {
+		t.Fatalf("chinese usage missing prompt sentence (zh key mismatch?): %s", out.String())
 	}
 }
 
@@ -141,5 +154,74 @@ func TestSummarizeStatus(t *testing.T) {
 	plain := `STCP "a_visitor" 运行中`
 	if got := summarizeStatus(plain); got != plain {
 		t.Fatalf("plain text should pass through: %q", got)
+	}
+}
+
+func TestResolveVisitCode(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+	valid := share.ShareInfo{
+		Addr: "frps.example.com", Port: 7000, User: "alice-0123456789abcdef", Key: "secretsecretsecret123456",
+		Dests: []share.ShareDestInfo{{Name: "stcp_127.0.0.1:3389", XName: "xtcp_127.0.0.1:3389"}},
+	}.Encode()
+	read := func(s string) *bufio.Reader { return bufio.NewReader(strings.NewReader(s)) }
+
+	// --code given: trimmed, no prompt, stdin untouched.
+	var out bytes.Buffer
+	got, err := resolveVisitCode("  "+valid+"  ", read("ignored\n"), &out)
+	if err != nil || got != valid {
+		t.Fatalf("flag code: got %q err %v", got, err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("flag code should not prompt, wrote %q", out.String())
+	}
+
+	// Omitted: prompt once and accept the pasted line.
+	out.Reset()
+	got, err = resolveVisitCode("", read(valid+"\n"), &out)
+	if err != nil || got != valid {
+		t.Fatalf("pasted code: got %q err %v", got, err)
+	}
+	if n := strings.Count(out.String(), "Paste share code: "); n != 1 {
+		t.Fatalf("expected one prompt, got %d in %q", n, out.String())
+	}
+
+	// Blank lines reprompt instead of failing.
+	out.Reset()
+	got, err = resolveVisitCode("", read("\n\n"+valid+"\n"), &out)
+	if err != nil || got != valid {
+		t.Fatalf("blank lines then code: got %q err %v", got, err)
+	}
+	if n := strings.Count(out.String(), "Paste share code: "); n != 3 {
+		t.Fatalf("expected three prompts, got %d in %q", n, out.String())
+	}
+
+	// Invalid paste shows the decode error and reprompts; a following valid paste wins.
+	out.Reset()
+	got, err = resolveVisitCode("", read("!!!not-base64!!!\n"+valid+"\n"), &out)
+	if err != nil || got != valid {
+		t.Fatalf("invalid then valid: got %q err %v", got, err)
+	}
+	if !strings.Contains(out.String(), "Bad share code") {
+		t.Fatalf("invalid paste should surface the decode error: %q", out.String())
+	}
+
+	// EOF with no input (closed/piped-empty stdin) fails cleanly and mentions --code.
+	out.Reset()
+	if _, err := resolveVisitCode("", read(""), &out); err == nil || !strings.Contains(err.Error(), "No share code entered") {
+		t.Fatalf("empty stdin: err = %v", err)
+	}
+
+	// Invalid paste followed by EOF returns the decode error, not a hang or a blank prompt loop.
+	out.Reset()
+	if _, err := resolveVisitCode("", read("!!!not-base64!!!\n"), &out); err == nil || !strings.Contains(err.Error(), "Bad share code") {
+		t.Fatalf("invalid then EOF: err = %v", err)
+	}
+
+	// A piped code without a trailing newline (EOF right after the paste) still counts.
+	out.Reset()
+	got, err = resolveVisitCode("", read(valid), &out)
+	if err != nil || got != valid {
+		t.Fatalf("code without newline: got %q err %v", got, err)
 	}
 }

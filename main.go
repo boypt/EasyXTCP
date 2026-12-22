@@ -2,7 +2,7 @@
 // Usage:
 //
 //	easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)
-//	easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: one code for multiple connections, ports +2 in order, probe one by one and pick one
+//	easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: prompts for the code when --code is omitted; one code for multiple connections, ports +2 in order, probe one by one and pick one
 //	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
 // With no arguments it opens the Windows GUI or prints CLI usage on Linux.
@@ -91,11 +91,12 @@ func writeUsage(w io.Writer) {
 
 Usage:
   easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
-  easyxtcp visit --code easyxtcp1.xxx --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
+  easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
   easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config
   easyxtcp help [share|visit|gui]         this text
 
-With no arguments, opens the GUI on Windows and prints this help on Linux.`, version))
+With no arguments, opens the GUI on Windows and prints this help on Linux.
+Without --code, visit prompts for the share code.`, version))
 }
 
 func cmdShare(args []string) {
@@ -204,26 +205,29 @@ func parseTargetList(s string) ([]targetAddr, error) {
 
 func cmdVisit(args []string) {
 	fs := flag.NewFlagSet("visit", flag.ExitOnError)
-	code := fs.String("code", "", i18n.T("Share code from the host (required, one code covers all targets)"))
+	code := fs.String("code", "", i18n.T("Share code from the host (optional; prompted when omitted, one code covers all targets)"))
 	bind := fs.String("bind", "127.0.0.1:6000", i18n.T("First connection STCP relay listen host:port, later connections auto +2"))
 	p2pBind := fs.String("p2p-bind", "", i18n.T("First connection XTCP direct listen host:port (default bind port+1, or another free port; later connections auto +2)"))
 	listen := fs.String("listen", "127.0.0.1", i18n.T("Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
-	if *code == "" {
-		fatal(errors.New(i18n.T("Missing --code. Paste the share code from the host")))
-	}
-	info, err := share.Decode(*code)
-	if err != nil {
-		fatal(err)
-	}
-	entries := info.Dests
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	// Validate the listen flags before prompting, so a bad --bind/--listen fails fast instead of after the user pastes a code.
 	bindHost, bindPort, p2pHost, p2pPort, err := resolveVisitListen(*listen, *bind, *p2pBind, explicit["bind"], explicit["p2p-bind"])
 	if err != nil {
 		fatal(err)
 	}
+	// --code is optional: omitted means prompt on stdin for the share code (scripted use can still pass --code or pipe a line).
+	shareCode, err := resolveVisitCode(*code, bufio.NewReader(os.Stdin), os.Stdout)
+	if err != nil {
+		fatal(err)
+	}
+	info, err := share.Decode(shareCode)
+	if err != nil {
+		fatal(err)
+	}
+	entries := info.Dests
 	// Auto-increment allocation (same idea as the GUI): take the first free
 	// port at or after each cursor, so occupied binds are skipped instead of
 	// failing later at frpc startup. Cursors advance past each assigned block,
@@ -293,6 +297,40 @@ func cmdVisit(args []string) {
 	fmt.Println(i18n.T("frpc config:"), confPath)
 	fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
 	runFrpcLoop(confPath, web, pairs, *debug, targetOfVisit)
+}
+
+// resolveVisitCode returns the visitor share code: the --code value when given (trimmed, no prompt),
+// otherwise it prompts on out and reads pasted lines from r until a valid code arrives. Blank lines and
+// invalid pastes reprompt (the decode error is shown first); EOF with nothing valid entered returns an
+// error instead of hanging, so piped/closed stdin fails cleanly while a piped valid line still works.
+func resolveVisitCode(flagCode string, r *bufio.Reader, out io.Writer) (string, error) {
+	if code := strings.TrimSpace(flagCode); code != "" {
+		return code, nil
+	}
+	var lastErr error
+	for {
+		fmt.Fprint(out, i18n.T("Paste share code: "))
+		line, readErr := r.ReadString('\n')
+		code := strings.TrimSpace(line)
+		if code == "" {
+			if readErr != nil {
+				if lastErr != nil {
+					return "", lastErr
+				}
+				return "", errors.New(i18n.T("No share code entered. Pass --code or paste the share code from the host"))
+			}
+			continue
+		}
+		if _, err := share.Decode(code); err != nil {
+			if readErr != nil {
+				return "", err
+			}
+			fmt.Fprintln(out, err)
+			lastErr = err
+			continue
+		}
+		return code, nil
+	}
 }
 
 // runFrpcLoop starts frpc and polls the webServer API to reflect connection status; Ctrl+C exits.
@@ -544,12 +582,6 @@ func freeWebPort() int {
 	}
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port
-}
-
-func prompt(r *bufio.Reader, label string) string {
-	fmt.Print(label)
-	t, _ := r.ReadString('\n')
-	return strings.TrimSpace(t)
 }
 
 func fatal(err error) {
