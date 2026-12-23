@@ -33,3 +33,8 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// Vendored copy of the pinned windigo pseudo-version above, with one local
+// patch (ui/globalsPriv.go: the best-effort SetUserObjectInformation call in
+// initalGuiSetup ignores all errors instead of panicking). See AGENTS.md §5.
+replace github.com/rodrigocfd/windigo => ./third_party/windigo
