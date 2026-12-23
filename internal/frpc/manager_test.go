@@ -171,20 +171,33 @@ func testManagerWithWeb(t *testing.T, pairs []VisitorPair, okNames ...string) *M
 }
 
 func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip("无本地监听条件")
+	// All binds are ephemeral listeners, never fixed ports: Recommend really
+	// dials them, and a leftover frpc (or any service) on a fixed port like
+	// 6000 would answer the STCP anchor probe with an immediate close,
+	// which correctly reads as a dead tunnel and vetoes the XTCP result.
+	listen := func() net.Listener {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Skip("无本地监听条件")
+		}
+		t.Cleanup(func() { ln.Close() })
+		return ln
 	}
-	defer ln.Close()
+	ln := listen()     // pair0 xtcp: up, holds the connection => alive
+	stcp0 := listen()  // pair0 stcp anchor: up => alive (no veto)
+	stcp1 := listen()  // pair1 relay bind, shown in the recommendation
+	deadLn := listen() // pair1 xtcp: closed before probing => unready
+	deadAddr := deadLn.Addr().String()
+	deadLn.Close()
 	m := testManagerWithWeb(t, []VisitorPair{
-		{Name: "stcp_aa_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_aa_visitor", XtcpBind: ln.Addr().String()},
-		{Name: "stcp_bb_visitor", BindAddr: "127.0.0.1:6002", XtcpName: "xtcp_bb_visitor", XtcpBind: "127.0.0.1:1"},
+		{Name: "stcp_aa_visitor", BindAddr: stcp0.Addr().String(), XtcpName: "xtcp_aa_visitor", XtcpBind: ln.Addr().String()},
+		{Name: "stcp_bb_visitor", BindAddr: stcp1.Addr().String(), XtcpName: "xtcp_bb_visitor", XtcpBind: deadAddr},
 	}, "stcp_aa_visitor", "xtcp_aa_visitor", "stcp_bb_visitor")
 	s := m.Recommend()
 	if !strings.Contains(s, "P2P "+ln.Addr().String()+" 优先") {
 		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
 	}
-	if !strings.Contains(s, "stcp_bb_visitor：中转 127.0.0.1:6002") {
+	if !strings.Contains(s, "stcp_bb_visitor：中转 "+stcp1.Addr().String()) {
 		t.Fatalf("P2P 不可达应推荐 STCP（多连接逐个给出）：%s", s)
 	}
 	if m.ProbePairXtcp(0, 2*time.Second) {
