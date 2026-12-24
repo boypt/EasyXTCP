@@ -45,16 +45,9 @@ make test vet        # unit tests / static checks
    Host requires server.toml when starting; pure visiting follows the share code's origin. **Closing the window stops both processes**
    (`wnd.On().WmClose → mgr.Stop()` and the custom manager stop), no background persistence, no tray.
 5. **windigo files carry `//go:build windows`**; Linux `go vet/test` skips them;
-   Windows cross-compile `GOOS=windows go build ./...` must pass. windigo is vendored at
-   `third_party/windigo` (a copy of the pseudo-version pinned in go.mod, wired via `replace`;
-   upstream `_resources/`/`example.gif` dropped) and is the API source of truth locally — don't
-   guess (`ui.Static` has no `SetText`, use `Hwnd().SetWindowText`). The vendored copy carries one
-   local patch: in `ui/globalsPriv.go` (`initalGuiSetup`) the best-effort
-   `SetUserObjectInformation(UOI_TIMERPROC_EXCEPTION_SUPPRESSION)` call ignores all errors instead
-   of panicking (Windows Server 2012 R2 returns `ERROR_INVALID_FUNCTION` for it, which otherwise
-   crashes startup inside `ui.OptsMain`/`DpiX` before any window exists). Keep the vendored tree
-   diff-identical to upstream except for that patch (refresh procedure: re-copy the pinned module
-   from the module cache, re-apply the patch, re-verify with `diff -r`).
+   Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
+   module cache (`go env GOMODCACHE/.../windigo@*/ui`) and deepwiki, don't guess
+   (`ui.Static` has no `SetText`, use `Hwnd().SetWindowText`).
 6. **Both CLI and GUI pick a random free webServer port at each cold start** (`freeWebPort` in main.go; hot reload reuses the running snapshot port). A fixed 7400 kills a second instance at startup (frp binds the webServer synchronously) and nothing external depends on the port.
 7. Standard integration routine: `python3 -m http.server <port>` as fake target → `share` → take the share code →
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,

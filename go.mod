@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/bubbles v0.21.1-0.20250623103423-23b8fd6302d7
 	github.com/charmbracelet/bubbletea v1.3.6
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/rodrigocfd/windigo v0.2.8-0.20261211112938-f3edd058ecbb
+	github.com/rodrigocfd/windigo v0.2.8-0.20261223170130-1c6c8fe7b159
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 )
@@ -33,8 +33,3 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
-
-// Vendored copy of the pinned windigo pseudo-version above, with one local
-// patch (ui/globalsPriv.go: the best-effort SetUserObjectInformation call in
-// initalGuiSetup ignores all errors instead of panicking). See AGENTS.md §5.
-replace github.com/rodrigocfd/windigo => ./third_party/windigo
