@@ -71,11 +71,6 @@ jobs:
       - name: Build distribution archives
         run: make dist VERSION="$VERSION" GOWIN7="$RUNNER_TEMP/go-win7/bin/go"
 
-      - name: Add version to archive filenames
-        run: |
-          mv dist/easyxtcp-linux-amd64.zip "dist/easyxtcp-v${VERSION}-linux-amd64.zip"
-          mv dist/easyxtcp-windows-amd64.zip "dist/easyxtcp-v${VERSION}-windows-amd64.zip"
-
       - name: Verify distribution archives
         run: |
           for archive in "dist/easyxtcp-v${VERSION}-linux-amd64.zip" "dist/easyxtcp-v${VERSION}-windows-amd64.zip"; do
