@@ -116,6 +116,36 @@ func TestTomlShareMultiStcpOnly(t *testing.T) {
 	}
 }
 
+func TestTomlShareMultiXtcpOnly(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
+	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
+		{StcpName: "", XtcpName: "xtcp_bb", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
+	}, web)
+	if strings.Count(out, "[[proxies]]") != 3 {
+		t.Fatalf("dual + xtcp-only dests should yield 3 proxies:\n%s", out)
+	}
+	if strings.Contains(out, `name = ""`) || !strings.Contains(out, `name = "xtcp_bb"`) {
+		t.Fatalf("xtcp-only toml wrong:\n%s", out)
+	}
+}
+
+func TestTomlVisitMultiXtcpOnly(t *testing.T) {
+	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
+	web := WebUI{Port: 7401, User: "admin", Password: "pw"}
+	out := FrpcTomlVisitMulti(srv, "alice", []VisitEntry{
+		{XtcpVisitor: "xtcp_aa_visitor", XtcpServer: "xtcp_aa", ServerUser: "bob", SecretKey: "k1",
+			XtcpAddr: "127.0.0.1", XtcpPort: 6001},
+	}, web)
+	if strings.Count(out, "[[visitors]]") != 1 || strings.Contains(out, `"stcp"`) {
+		t.Fatalf("xtcp-empty-stcp entry should yield single xtcp visitor:\n%s", out)
+	}
+	if !strings.Contains(out, `bindPort = 6001`) {
+		t.Fatalf("xtcp-only visitor bind missing:\n%s", out)
+	}
+}
+
 func TestTomlVisitMultiStcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7401, User: "admin", Password: "pw"}

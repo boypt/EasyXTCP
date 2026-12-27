@@ -37,6 +37,24 @@ func TestWriteUsageChinese(t *testing.T) {
 	}
 }
 
+// --p2p/--relay are independent: neither defaults to XTCP-only, both together add both.
+func TestResolveShareProtos(t *testing.T) {
+	for _, tc := range []struct {
+		p2p, relay       bool
+		wantStcp, wantXt bool
+	}{
+		{false, false, false, true},
+		{true, false, false, true},
+		{false, true, true, false},
+		{true, true, true, true},
+	} {
+		s, x := resolveShareProtos(tc.p2p, tc.relay)
+		if s != tc.wantStcp || x != tc.wantXt {
+			t.Fatalf("resolveShareProtos(%v,%v) = (%v,%v), want (%v,%v)", tc.p2p, tc.relay, s, x, tc.wantStcp, tc.wantXt)
+		}
+	}
+}
+
 func TestGuiConfigPath(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

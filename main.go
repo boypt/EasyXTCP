@@ -1,7 +1,7 @@
 // Command easyxtcp provides remote port mapping for local services through STCP/XTCP tunnels.
 // Usage:
 //
-//	easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22  # host side: generate STCP+XTCP + share code (multiple targets, comma-separated)
+//	easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22 [--p2p] [--relay]  # host side: generate share code (multiple targets, comma-separated; XTCP by default)
 //	easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: prompts for the code when --code is omitted; one code for multiple connections, ports +2 in order, probe one by one and pick one
 //	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
@@ -90,7 +90,7 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, i18n.Tf(`EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.
 
 Usage:
-  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--debug]   host side (alias: host)
+  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--relay] [--p2p] [--debug]   host side (alias: host)
   easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
   easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config
   easyxtcp help [share|visit|gui]         this text
@@ -99,10 +99,19 @@ With no arguments, opens the GUI on Windows and prints this help on Linux.
 Without --code, visit prompts for the share code.`, version))
 }
 
+// resolveShareProtos maps the --p2p/--relay flags to the protocols a share run creates.
+// The flags are independent: --relay adds STCP, --p2p adds XTCP, both together add both,
+// and neither given defaults to XTCP only (P2P).
+func resolveShareProtos(p2p, relay bool) (useStcp, useXtcp bool) {
+	return relay, p2p || !relay
+}
+
 func cmdShare(args []string) {
 	fs := flag.NewFlagSet("share", flag.ExitOnError)
 	target := fs.String("target", "127.0.0.1:3389", i18n.T("Host target host:port, comma-separated for multiple"))
 	ttlStr := fs.String("ttl", "24h", i18n.T("Share-key reuse TTL (e.g. 24h; 0 forces rotation)"))
+	relayFlag := fs.Bool("relay", false, i18n.T("Add STCP (relay via frps) proxy"))
+	p2pFlag := fs.Bool("p2p", false, i18n.T("Add XTCP (P2P direct) proxy"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
 	_ = fs.Parse(args)
 
@@ -124,20 +133,38 @@ func cmdShare(args []string) {
 		fatal(err)
 	}
 
+	useStcp, useXtcp := resolveShareProtos(*p2pFlag, *relayFlag)
 	sd := make([]config.ShareDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	targetOf := make(map[string]string, 2*len(dests))
 	for i, d := range dests {
 		stcpName, xtcpName := share.ProxyPairFor(d.String())
+		if !useStcp {
+			stcpName = ""
+		}
+		if !useXtcp {
+			xtcpName = ""
+		}
 		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName})
-		targetOf[stcpName] = d.String()
-		targetOf[xtcpName] = d.String()
+		if stcpName != "" {
+			targetOf[stcpName] = d.String()
+		}
+		if xtcpName != "" {
+			targetOf[xtcpName] = d.String()
+		}
 		reuseMark := ""
 		if reused {
 			reuseMark = i18n.T(" (key reused, code unchanged)")
 		}
-		fmt.Printf(i18n.T("--- Target %d: %s (STCP %s / XTCP %s)%s\n"), i+1, d.String(), stcpName, xtcpName, reuseMark)
+		switch {
+		case useStcp && useXtcp:
+			fmt.Printf(i18n.T("--- Target %d: %s (STCP %s / XTCP %s)%s\n"), i+1, d.String(), stcpName, xtcpName, reuseMark)
+		case useStcp:
+			fmt.Printf(i18n.T("--- Target %d: %s (STCP %s)%s\n"), i+1, d.String(), stcpName, reuseMark)
+		default:
+			fmt.Printf(i18n.T("--- Target %d: %s (XTCP %s)%s\n"), i+1, d.String(), xtcpName, reuseMark)
+		}
 	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
@@ -254,10 +281,16 @@ func cmdVisit(args []string) {
 	pairs := make([]frpc.VisitorPair, 0, len(entries))
 	stcpCursor, xtcpCursor := bindPort, p2pPort
 	for i, e := range entries {
-		stcpBind, stcpPort := takeFreePort(bindHost, stcpCursor)
-		stcpVisitor := e.Name + "_visitor"
-		ve := config.VisitEntry{StcpVisitor: stcpVisitor, StcpServer: e.Name, ServerUser: info.User, SecretKey: info.Key,
-			BindAddr: bindHost, StcpPort: stcpPort}
+		// Allocate only the slots the dest actually carries (single-protocol dests).
+		ve := config.VisitEntry{ServerUser: info.User, SecretKey: info.Key, BindAddr: bindHost}
+		stcpBind, stcpPort := "", 0
+		if e.Name != "" {
+			stcpBind, stcpPort = takeFreePort(bindHost, stcpCursor)
+			ve.StcpVisitor = e.Name + "_visitor"
+			ve.StcpServer = e.Name
+			ve.StcpPort = stcpPort
+			stcpCursor = stcpPort + 1
+		}
 		xBind, xPort := "", 0
 		if e.XName != "" {
 			xBind, xPort = takeFreePort(p2pHost, xtcpCursor)
@@ -266,24 +299,30 @@ func cmdVisit(args []string) {
 			ve.XtcpAddr, ve.XtcpPort = p2pHost, xPort
 			xtcpCursor = xPort + 1
 		}
-		stcpCursor = stcpPort + 1
 		if xPort+1 > stcpCursor {
 			stcpCursor = xPort + 1
 		}
 		visitEntries = append(visitEntries, ve)
-		pairs = append(pairs, frpc.VisitorPair{Name: stcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
-		fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) STCP %s"), i+1, e.Display(), userShow(info.User), stcpBind)
-		if xBind != "" {
-			fmt.Printf(i18n.T("; XTCP %s"), xBind)
+		pairs = append(pairs, frpc.VisitorPair{Name: ve.StcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
+		if stcpBind != "" {
+			fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) STCP %s"), i+1, e.Display(), userShow(info.User), stcpBind)
+			if xBind != "" {
+				fmt.Printf(i18n.T("; XTCP %s"), xBind)
+			} else {
+				fmt.Print(i18n.T(" (STCP only on peer)"))
+			}
 		} else {
-			fmt.Print(i18n.T(" (STCP only on peer)"))
+			fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) XTCP %s"), i+1, e.Display(), userShow(info.User), xBind)
+			fmt.Print(i18n.T(" (XTCP only on peer)"))
 		}
 		fmt.Println()
 	}
 	targetOfVisit := make(map[string]string, 2*len(visitEntries))
 	for i, ve := range visitEntries {
 		disp := entries[i].Display()
-		targetOfVisit[ve.StcpVisitor] = disp
+		if ve.StcpVisitor != "" {
+			targetOfVisit[ve.StcpVisitor] = disp
+		}
 		if ve.XtcpVisitor != "" {
 			targetOfVisit[ve.XtcpVisitor] = disp
 		}

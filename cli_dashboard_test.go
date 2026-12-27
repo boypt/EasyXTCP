@@ -54,6 +54,32 @@ func TestClientDashboardPerProtocolRows(t *testing.T) {
 	}
 }
 
+// XTCP-only connection: STCP row is a placeholder, target resolved via the XTCP name.
+func TestClientDashboardXtcpOnlyRows(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+
+	m := &frpc.Manager{
+		Pairs: []frpc.VisitorPair{
+			{XtcpName: "xtcp_aaa_visitor", XtcpBind: "127.0.0.1:6001"},
+		},
+		TargetOf: map[string]string{
+			"xtcp_aaa_visitor": "127.0.0.1:3389",
+		},
+	}
+	d := newDashModel(m)
+	rows := d.tbl.Rows()
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2 (STCP placeholder + XTCP)", len(rows))
+	}
+	if rows[0][2] != "STCP" || rows[0][0] != "—" || rows[0][1] != "127.0.0.1:3389" {
+		t.Fatalf("XTCP-only STCP placeholder row wrong: %v", rows[0])
+	}
+	if rows[1][2] != "XTCP" || rows[1][0] != "127.0.0.1:6001" {
+		t.Fatalf("XTCP-only XTCP row wrong: %v", rows[1])
+	}
+}
+
 // Without a TargetOf entry the row falls back to the proxy name.
 func TestClientDashboardTargetFallback(t *testing.T) {
 	i18n.SetEnglish(true)

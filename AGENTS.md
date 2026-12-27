@@ -53,9 +53,13 @@ make test vet        # unit tests / static checks
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,
    generated `frpc-*.toml` deleted after each test (already gitignored).
 8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching Linux frpc and Win7-compatible Windows frpc from there. The Windows executable in `make dist` is built with `/opt/go-win7` (from `XTLS/go-win7`); the plain `windows` target uses the regular Go toolchain.
-9. Dual-protocol: each host target gets one STCP+XTCP group (proxy names are the target address with an
-   `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback),
-   always dual-protocol: per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
+9. Per-target protocol choice: each host dest carries STCP and/or XTCP (proxy names are the target address with an
+   `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback).
+   The GUI combobox picks one protocol per add (default P2P; the same target may be added again with the other protocol
+   as a separate row/dest — duplicates are judged per (target, protocol)); CLI `share` takes independent
+   `--p2p`/`--relay` flags, defaulting to XTCP-only when neither is given and dual when both are.
+   In share codes each slot may be empty but not both (`ShareDestInfo.Name`=STCP slot, `XName`=XTCP slot); on dual dests
+   per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
    top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
    and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
@@ -71,7 +75,7 @@ make test vet        # unit tests / static checks
     Empty `serverAddr`/invalid port fail parsing.
 11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView + custom config table),
     Host and Client share one managed frpc process (`FrpcToml` merges multiple proxy groups + multiple visitors into one toml;
-    each target/connection has its own local port pair,
+    each target/connection allocates ports only for its present protocol slots,
     `Manager.Pairs` carries multiple connections, states/probes/recommendations merged per item; multiple share codes must share origin, checked on add/connect).
     Custom is a second independent Manager, started with the selected file path unchanged; it does no API/status queries or log-state parsing and shows its unfiltered output in a bounded history.
     The instances may run together; both are stopped on window close. The managed frpc process lives for the whole GUI lifetime: adding/removing/editing while running only rewrites the toml + `GET /api/reload`

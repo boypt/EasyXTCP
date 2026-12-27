@@ -21,8 +21,8 @@ import (
 	"time"
 )
 
-// VisitorPair is one connection on the controlling side: STCP visitor (relay fallback) + optional XTCP visitor (P2P first).
-// Empty XtcpName/XtcpBind means a V1 share code (pure STCP).
+// VisitorPair is one connection on the controlling side: STCP visitor (relay) and/or XTCP visitor (P2P first).
+// Either side may be empty for single-protocol dests (empty Name/BindAddr = no STCP, empty XtcpName/XtcpBind = no XTCP).
 type VisitorPair struct {
 	Name     string // STCP visitor, e.g. stcp_xxx_visitor
 	BindAddr string // STCP local listen address, e.g. 127.0.0.1:6000
@@ -402,14 +402,16 @@ func (m *Manager) QueryStatus() (string, error) {
 	states := m.PairStates()
 	parts := []string{}
 	for _, st := range states {
-		if !st.StcpReady {
-			return "", fmt.Errorf(i18n.T("visitor %q not ready (%s)"), st.Name, m.loginText())
+		if st.Name != "" { // STCP-less (P2P-only) connections carry no STCP part at all
+			if !st.StcpReady {
+				return "", fmt.Errorf(i18n.T("visitor %q not ready (%s)"), st.Name, m.loginText())
+			}
+			s := i18n.Tf("STCP %q configured, local %s", st.Name, st.BindAddr)
+			if st.StcpErr != "" {
+				s += i18n.T(" (") + st.StcpErr + i18n.T(")")
+			}
+			parts = append(parts, s)
 		}
-		s := i18n.Tf("STCP %q configured, local %s", st.Name, st.BindAddr)
-		if st.StcpErr != "" {
-			s += i18n.T(" (") + st.StcpErr + i18n.T(")")
-		}
-		parts = append(parts, s)
 		if st.XtcpName != "" {
 			if !st.XtcpReady {
 				parts = append(parts, i18n.Tf("XTCP visitor %q not ready", st.XtcpName))
@@ -455,11 +457,13 @@ func (m *Manager) PairStates() []PairState {
 	out := make([]PairState, len(m.Pairs))
 	for i, p := range m.Pairs {
 		out[i] = PairState{Name: p.Name, BindAddr: p.BindAddr, XtcpName: p.XtcpName, XtcpBind: p.XtcpBind}
-		if _, err := m.get("/api/visitor/" + p.Name + "/config"); err == nil {
-			out[i].StcpReady = true
-		}
-		if msg, ok := m.visitorErrFor(p.Name); ok {
-			out[i].StcpErr = shortVisitorErr(msg)
+		if p.Name != "" {
+			if _, err := m.get("/api/visitor/" + p.Name + "/config"); err == nil {
+				out[i].StcpReady = true
+			}
+			if msg, ok := m.visitorErrFor(p.Name); ok {
+				out[i].StcpErr = shortVisitorErr(msg)
+			}
 		}
 		if p.XtcpName != "" {
 			if _, err := m.get("/api/visitor/" + p.XtcpName + "/config"); err == nil {

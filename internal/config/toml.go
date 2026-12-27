@@ -46,16 +46,17 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
 		tomlQuote("127.0.0.1"), w.Port, tomlQuote(w.User), tomlQuote(w.Password)))
 }
 
-// ShareDest is one target on the controlled side: one STCP+XTCP pair sharing the code-wide secret key and a local target.
+// ShareDest is one target on the controlled side, sharing the code-wide secret key and a local target.
+// Either proxy name may be empty (single-protocol dest: relay-only or P2P-only); both set means dual.
 type ShareDest struct {
-	StcpName  string
-	XtcpName  string // may be empty: only create STCP when NAT is not suitable for hole punching
+	StcpName  string // may be empty: P2P-only dest
+	XtcpName  string // may be empty: relay-only dest
 	SecretKey string // code-wide shared key (same value for every dest in one share code)
 	LocalIP   string
 	LocalPort int
 }
 
-// FrpcTomlShareMulti generates the multi-target config for the controlled side: one STCP+XTCP pair per target, sharing one frpc process.
+// FrpcTomlShareMulti generates the multi-target config for the controlled side: one or two proxies per target, sharing one frpc process.
 // user is the frp user (ShareInfo.User), identical on the visitor side.
 // allowUsers ["*"] lets visitors from any frp user in with the right secretKey (the key stays the real credential;
 // the user prefix was never unspoofable, so this loses no real security), which is what makes
@@ -67,12 +68,14 @@ func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) s
 	return b.String()
 }
 
-// writeProxySection appends one STCP+XTCP pair per target.
+// writeProxySection appends one proxy per non-empty slot of each dest (STCP and/or XTCP).
 func writeProxySection(b *strings.Builder, dests []ShareDest) {
 	for _, d := range dests {
-		b.WriteString("\n[[proxies]]\n")
-		b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nsecretKey = %s\nallowUsers = [\"*\"]\nlocalIP = %s\nlocalPort = %d\n",
-			tomlQuote(d.StcpName), tomlQuote("stcp"), tomlQuote(d.SecretKey), tomlQuote(d.LocalIP), d.LocalPort))
+		if d.StcpName != "" {
+			b.WriteString("\n[[proxies]]\n")
+			b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nsecretKey = %s\nallowUsers = [\"*\"]\nlocalIP = %s\nlocalPort = %d\n",
+				tomlQuote(d.StcpName), tomlQuote("stcp"), tomlQuote(d.SecretKey), tomlQuote(d.LocalIP), d.LocalPort))
+		}
 		if d.XtcpName != "" {
 			b.WriteString("\n[[proxies]]\n")
 			b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nsecretKey = %s\nallowUsers = [\"*\"]\nlocalIP = %s\nlocalPort = %d\n",
@@ -81,7 +84,8 @@ func writeProxySection(b *strings.Builder, dests []ShareDest) {
 	}
 }
 
-// VisitEntry is one connection on the controlling side: STCP visitor (guaranteed relay) + XTCP visitor (P2P preferred).
+// VisitEntry is one connection on the controlling side: STCP visitor (guaranteed relay) and/or XTCP visitor (P2P);
+// either side may be empty for single-protocol dests.
 type VisitEntry struct {
 	StcpVisitor string
 	XtcpVisitor string
@@ -105,12 +109,14 @@ func FrpcTomlVisitMulti(s ServerConf, user string, entries []VisitEntry, w WebUI
 	return b.String()
 }
 
-// writeVisitorSection appends one STCP (+ optional XTCP) visitor per entry.
+// writeVisitorSection appends one visitor per non-empty slot of each entry (STCP and/or XTCP).
 func writeVisitorSection(b *strings.Builder, entries []VisitEntry) {
 	for _, e := range entries {
-		b.WriteString("\n[[visitors]]\n")
-		b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nserverName = %s\nserverUser = %s\nsecretKey = %s\nbindAddr = %s\nbindPort = %d\n",
-			tomlQuote(e.StcpVisitor), tomlQuote("stcp"), tomlQuote(e.StcpServer), tomlQuote(e.ServerUser), tomlQuote(e.SecretKey), tomlQuote(e.BindAddr), e.StcpPort))
+		if e.StcpVisitor != "" && e.StcpServer != "" && e.StcpPort != 0 {
+			b.WriteString("\n[[visitors]]\n")
+			b.WriteString(fmt.Sprintf("name = %s\ntype = %s\nserverName = %s\nserverUser = %s\nsecretKey = %s\nbindAddr = %s\nbindPort = %d\n",
+				tomlQuote(e.StcpVisitor), tomlQuote("stcp"), tomlQuote(e.StcpServer), tomlQuote(e.ServerUser), tomlQuote(e.SecretKey), tomlQuote(e.BindAddr), e.StcpPort))
+		}
 		if e.XtcpVisitor != "" && e.XtcpServer != "" && e.XtcpPort != 0 {
 			addr := e.XtcpAddr
 			if addr == "" {

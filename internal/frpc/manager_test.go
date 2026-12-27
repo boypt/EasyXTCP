@@ -232,6 +232,24 @@ func TestPairStates(t *testing.T) {
 	}
 }
 
+// P2P-only pair (no STCP side): states and summary skip the STCP part entirely.
+func TestPairStatesXtcpOnly(t *testing.T) {
+	m := testManagerWithWeb(t, []VisitorPair{
+		{XtcpName: "xtcp_aa_visitor", XtcpBind: "127.0.0.1:6001"},
+	}, "xtcp_aa_visitor")
+	states := m.PairStates()
+	if len(states) != 1 || states[0].Name != "" || states[0].StcpReady || !states[0].XtcpReady {
+		t.Fatalf("xtcp-only pair state wrong: %+v", states)
+	}
+	s, err := m.QueryStatus()
+	if err != nil {
+		t.Fatalf("xtcp-only QueryStatus should not error: %v", err)
+	}
+	if !strings.Contains(s, "xtcp_aa_visitor") || strings.Contains(s, "STCP") {
+		t.Fatalf("xtcp-only summary wrong: %s", s)
+	}
+}
+
 func TestPairStatesReportsLoggedErrors(t *testing.T) {
 	m := testManagerWithWeb(t, []VisitorPair{
 		{Name: "stcp_v_visitor", BindAddr: "127.0.0.1:6000", XtcpName: "xtcp_v_visitor", XtcpBind: "127.0.0.1:6001"},

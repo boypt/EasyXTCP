@@ -125,8 +125,17 @@ func (d *dashModel) refresh() {
 		states := d.m.PairStates()
 		rows := make([]table.Row, 0, 2*len(states))
 		for _, s := range states {
-			target := d.showName(s.Name)
-			rows = append(rows, table.Row{s.BindAddr, target, "STCP", stateCell(s.StcpReady, s.StcpErr)})
+			// P2P-only connections have no STCP side: placeholder row, target from the XTCP name.
+			showName := s.Name
+			if showName == "" {
+				showName = s.XtcpName
+			}
+			target := d.showName(showName)
+			sBind, sState := "—", "—"
+			if s.Name != "" {
+				sBind, sState = s.BindAddr, stateCell(s.StcpReady, s.StcpErr)
+			}
+			rows = append(rows, table.Row{sBind, target, "STCP", sState})
 			xBind, xState := "\u2014", "\u2014"
 			if s.XtcpName != "" {
 				xBind, xState = s.XtcpBind, s.XtcpRowText()
