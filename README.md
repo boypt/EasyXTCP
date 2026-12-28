@@ -14,7 +14,7 @@ EasyXTCP lets you map local services such as SSH, RDP, or a development server s
 
 ## Share code workflow
 
-1. Configure the Host to use an frps server; the Client learns its address from the share code.
+1. Configure both the Host and the Client to use the same frps server (the share code carries no server address).
 2. On the **Host**, select a target such as `127.0.0.1:3389` and start sharing.
 3. Copy the generated share code and send it to the intended **Client** user. Treat the code like a password: anyone with it may connect to the shared targets.
 4. On the **Client**, paste the code, choose a local listening port, and start. Connect your application to the displayed local address and port.
@@ -23,7 +23,7 @@ A single Host share code can include multiple targets. Keep EasyXTCP running on 
 
 ## Configure the frps server
 
-For **Host**, copy `server.toml.example` to `server.toml` next to EasyXTCP, then set the address and port of your frps server. Add the token if your server requires authentication. EasyXTCP checks this config when Host forwarding starts. **Client** uses the server address in the share code and does not require a local `server.toml`.
+For **Host**, copy `server.toml.example` to `server.toml` next to EasyXTCP, then set the address and port of your frps server. Add the token if your server requires authentication. EasyXTCP checks this config when Host forwarding starts. The **Client** likewise connects to the frps in its own local `server.toml` (both sides must configure the same server); share codes no longer carry a server address or token.
 
 EasyXTCP also requires the matching `frpc` executable (`frpc.exe` on Windows). Place it next to EasyXTCP or make it available on `PATH`.
 

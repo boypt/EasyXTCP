@@ -17,7 +17,9 @@ func TestEncodeDecodeRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.V, out.V = 4, 4
+	// V5 drops the frps origin: Addr/Port come back empty.
+	in.Addr, in.Port = "", 0
+	in.V, out.V = 5, 5
 	if !reflect.DeepEqual(out, in) {
 		t.Fatalf("roundtrip mismatch: %+v vs %+v", out, in)
 	}
@@ -47,19 +49,46 @@ func TestEncodeDecodeSingleProtocol(t *testing.T) {
 	}
 }
 
-func TestDecodeLegacyXfrpCode(t *testing.T) {
-	info := ShareInfo{
-		Addr: "frps.example.com",
-		Port: 7000,
-		User: "alice-3f9a2c1b",
-		Key:  RandomSecret(),
-		Dests: []ShareDestInfo{
-			{Name: "stcp_127.0.0.1:3389", XName: "xtcp_127.0.0.1:3389"},
-		},
+func TestDecodeLegacyV4Code(t *testing.T) {
+	// A genuine V4 code (embedded frps origin, named dests) under the pre-V5 prefix.
+	v4 := `{"v":4,"addr":"frps.example.com","port":7000,"user":"alice-3f9a2c1b","key":"k","dests":[{"name":"stcp_127.0.0.1:3389","xname":"xtcp_127.0.0.1:3389"}]}`
+	code := "easyxtcp1." + base64.RawURLEncoding.EncodeToString([]byte(v4))
+	out, err := Decode(code)
+	if err != nil {
+		t.Fatalf("legacy V4 code should remain readable: %v", err)
 	}
-	code := strings.Replace(info.Encode(), "easyxtcp1.", "xfrp1.", 1)
-	if _, err := Decode(code); err != nil {
-		t.Fatalf("legacy xfrp code should remain readable: %v", err)
+	if out.V != 4 || out.Addr != "frps.example.com" || out.Port != 7000 || out.Dests[0].Display() != "127.0.0.1:3389" {
+		t.Fatalf("unexpected V4 decode: %+v", out)
+	}
+}
+
+func TestDecodeV5WireFormat(t *testing.T) {
+	// V5 on the wire: short fields, [mask, target] dests, no frps origin.
+	v5 := `{"v":5,"u":"alice-3f9a2c1b","k":"secret","d":[[3,"127.0.0.1:3389"],[1,"192.168.1.10:22"],[2,"10.0.0.1:3306"]]}`
+	code := "easyxtcp5." + base64.RawURLEncoding.EncodeToString([]byte(v5))
+	out, err := Decode(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ShareDestInfo{
+		{Name: "stcp_127.0.0.1:3389", XName: "xtcp_127.0.0.1:3389"},
+		{Name: "stcp_192.168.1.10:22"},
+		{XName: "xtcp_10.0.0.1:3306"},
+	}
+	if out.V != 5 || out.Addr != "" || out.Port != 0 || !reflect.DeepEqual(out.Dests, want) {
+		t.Fatalf("unexpected V5 decode: %+v", out)
+	}
+	// Encoding produces the same compact shape (no addr/port keys at all).
+	enc := ShareInfo{Addr: "frps.example.com", Port: 7000, User: "alice-3f9a2c1b", Key: "secret", Dests: want}.Encode()
+	if !strings.HasPrefix(enc, "easyxtcp5.") {
+		t.Fatalf("V5 code should carry the easyxtcp5. prefix: %s", enc)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(enc, "easyxtcp5."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "addr") || strings.Contains(string(raw), "frps.example.com") {
+		t.Fatalf("V5 code must not embed the frps origin: %s", raw)
 	}
 }
 
@@ -93,10 +122,24 @@ func TestDecodeRejectsGarbage(t *testing.T) {
 			t.Fatalf("code without user/key/dest names should be rejected: %s", oldJSON)
 		}
 	}
-	// 旧版结构不再接受
-	legacy := ShareInfo{V: 1, Addr: "frps.example.com", Port: 7000}
-	if _, err := Decode(legacy.Encode()); err == nil {
+	// 旧版结构不再接受: unsupported version on the wire.
+	v1 := `{"v":1,"addr":"frps.example.com","port":7000}`
+	badCode := "easyxtcp1." + base64.RawURLEncoding.EncodeToString([]byte(v1))
+	if _, err := Decode(badCode); err == nil {
 		t.Fatal("legacy single-dest code should be rejected")
+	}
+	// V5: invalid protocol masks and empty targets are rejected.
+	for _, badV5 := range []string{
+		`{"v":5,"u":"alice","k":"k","d":[[0,"127.0.0.1:3389"]]}`,
+		`{"v":5,"u":"alice","k":"k","d":[[4,"127.0.0.1:3389"]]}`,
+		`{"v":5,"u":"alice","k":"k","d":[[3,""]]}`,
+		`{"v":5,"u":"","k":"k","d":[[3,"127.0.0.1:3389"]]}`,
+		`{"v":5,"u":"alice","k":"k","d":[]}`,
+	} {
+		code := "easyxtcp1." + base64.RawURLEncoding.EncodeToString([]byte(badV5))
+		if _, err := Decode(code); err == nil {
+			t.Fatalf("invalid V5 code should be rejected: %s", badV5)
+		}
 	}
 }
 

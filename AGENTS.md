@@ -22,7 +22,7 @@ make test vet        # unit tests / static checks
 
 - `main.go` / `gui_stub.go` (`!windows` usage-only GUI stub) / `gui_windows.go` (`windows` native GUI)
 - `internal/config`: `server.toml` parsing (`load.go`) + frpc.toml generation (`toml.go`)
-- `internal/share`: share code `easyxtcp1.` + base64url(JSON), random names/keys
+- `internal/share`: share code `easyxtcp5.` + base64url(JSON) (legacy `easyxtcp1.` prefix still decodes), random names/keys
 - `internal/frpc`: frpc lookup next to the binary, child process start/stop, webServer status polling
 
 ## Key conventions (learned the hard way — do not regress)
@@ -42,7 +42,7 @@ make test vet        # unit tests / static checks
 4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer on a random free port picked at cold start);
    Passing a .toml path at GUI startup (including dragging a .toml onto the Windows exe), browsing to, or dropping a .toml in Custom loads it and starts the selected user config in its own process; it does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
    The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
-   Host requires server.toml when starting; pure visiting follows the share code's origin. **Closing the window stops both processes**
+   Host requires server.toml when starting; pure visiting uses the local server.toml for V5 codes (which carry no origin) and the embedded origin for legacy V4 codes. **Closing the window stops both processes**
    (`wnd.On().WmClose → mgr.Stop()` and the custom manager stop), no background persistence, no tray.
 5. **windigo files carry `//go:build windows`**; Linux `go vet/test` skips them;
    Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
@@ -58,7 +58,7 @@ make test vet        # unit tests / static checks
    The GUI combobox picks one protocol per add (default P2P; the same target may be added again with the other protocol
    as a separate row/dest — duplicates are judged per (target, protocol)); CLI `share` takes independent
    `--p2p`/`--relay` flags, defaulting to XTCP-only when neither is given and dual when both are.
-   In share codes each slot may be empty but not both (`ShareDestInfo.Name`=STCP slot, `XName`=XTCP slot); on dual dests
+   Share codes are V5 on encode (`easyxtcp5.` prefix, digit tracks the payload version; legacy `easyxtcp1.` still decodes): `{"v":5,"u":user,"k":key,"d":[[mask,target],...]}` — short fields, each target stored once as `[protocol mask, host:port]` (1=STCP, 2=XTCP, 3=both; `share.ProtoSTCP`/`ProtoXTCP`), no frps address/port/token (both sides configure the same frps in server.toml); V4 codes with embedded origin still decode (`ShareInfo.Addr`/`Port` populated only from V4). In decoded dests each slot may be empty but not both (`ShareDestInfo.Name`=STCP slot, `XName`=XTCP slot); on dual dests
    per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
    top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
@@ -71,7 +71,7 @@ make test vet        # unit tests / static checks
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
     Extra lines win); GUI "Server config" opens a modal editor without a first-run wizard, and Host validates server.toml on Start.
     The modal editor does not edit passthrough (Extra) lines: they are carried over untouched on save and edited directly in server.toml.
-    Client-only mode follows its share code and does not require server.toml; CLI generates a blank template and asks you to fill it in when missing.
+    Client mode uses the local server.toml (V5 codes carry no origin; legacy V4 codes override addr/port from the code); CLI generates a blank template and asks you to fill it in when missing.
     Empty `serverAddr`/invalid port fail parsing.
 11. GUI (windows) conventions: tabs (multi-target host ListView + multi-connection client ListView + custom config table),
     Host and Client share one managed frpc process (`FrpcToml` merges multiple proxy groups + multiple visitors into one toml;

@@ -2,7 +2,7 @@
 // Usage:
 //
 //	easyxtcp share --target 127.0.0.1:3389,192.168.1.10:22 [--p2p] [--relay]  # host side: generate share code (multiple targets, comma-separated; XTCP by default)
-//	easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: prompts for the code when --code is omitted; one code for multiple connections, ports +2 in order, probe one by one and pick one
+//	easyxtcp visit [--code easyxtcp5.xxx] --bind 127.0.0.1:6000 [--p2p-bind 127.0.0.1:6001]  # client side: prompts for the code when --code is omitted; one code for multiple connections, ports +2 in order, probe one by one and pick one
 //	host and client are aliases of share and visit respectively, kept for direct command-line startup.
 //
 // With no arguments it opens the Windows GUI or prints CLI usage on Linux.
@@ -91,7 +91,7 @@ func writeUsage(w io.Writer) {
 
 Usage:
   easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--relay] [--p2p] [--debug]   host side (alias: host)
-  easyxtcp visit [--code easyxtcp1.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
+  easyxtcp visit [--code easyxtcp5.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
   easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config
   easyxtcp help [share|visit|gui]         this text
 
@@ -173,7 +173,7 @@ func cmdShare(args []string) {
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
 	}
-	code := share.ShareInfo{Addr: srv.ServerAddr, Port: srv.ServerPort, User: user, Key: secret, Dests: infos}.Encode()
+	code := share.ShareInfo{User: user, Key: secret, Dests: infos}.Encode()
 
 	fmt.Println(styleTitle.Render(i18n.T("=== Share config ready ===")))
 	fmt.Println(i18n.T("frpc config:"), confPath)
@@ -272,9 +272,12 @@ func cmdVisit(args []string) {
 		return "", 0 // unreachable
 	}
 	srv := loadServer()
-	// The share code carries its own frps address/port; if it differs from server.toml, trust the share code (same frps instance).
-	srv.ServerAddr = info.Addr
-	srv.ServerPort = info.Port
+	// V5 codes carry no frps origin: use the local server.toml as-is.
+	// Legacy V4 codes embed their own address/port; trust the code (same frps instance).
+	if info.Addr != "" {
+		srv.ServerAddr = info.Addr
+		srv.ServerPort = info.Port
+	}
 
 	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
 	visitEntries := make([]config.VisitEntry, 0, len(entries))

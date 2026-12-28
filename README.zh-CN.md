@@ -14,7 +14,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 ## Share code 使用流程
 
-1. 配置 Host 使用一台 frps 服务器；Client 会从分享码读取服务器地址。
+1. Host 与 Client 都配置同一台 frps 服务器（分享码不含服务器地址）。
 2. 在 **Host** 端添加要分享的目标，例如 `127.0.0.1:3389`，添加后自动启动转发。
 3. 复制生成的 share code，私下发给需要访问的 **Client** 用户。请像保护密码一样保护此代码：持有者可以连接代码中包含的目标。
 4. **Client** 粘贴 share code，按需设置本地监听端口，添加后自动启动，然后连接界面显示的本地地址和端口。
@@ -23,7 +23,7 @@ EasyXTCP 可通过你自己的 frps 服务器，将 SSH、RDP、开发服务等�
 
 ## 配置 frps 服务器
 
-**Host** 需要 `server.toml`：将 `server.toml.example` 复制到 EasyXTCP 同目录并填写 frps 地址、端口和所需 Token。EasyXTCP 在 Host 启动转发时检查此配置。**Client** 使用分享码中的服务器地址，不要求本地有 `server.toml`。
+**Host** 和 **Client** 都需要 `server.toml`：将 `server.toml.example` 复制到 EasyXTCP 同目录并填写 frps 地址、端口和所需 Token，两端必须配置同一台服务器。分享码不含服务器地址或 Token。EasyXTCP 在启动转发时检查此配置。
 
 EasyXTCP 还需要对应平台的 `frpc` 程序（Windows 下为 `frpc.exe`）。将它放在 EasyXTCP 同目录，或确保它位于系统 `PATH` 中。
 
