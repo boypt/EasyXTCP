@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -726,22 +725,15 @@ func (m *Manager) Reload() error {
 	if m.WebAddr == "" {
 		return errors.New(i18n.T("webServer not configured"))
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	req, _ := http.NewRequest("GET", "http://"+m.WebAddr+"/api/reload", nil)
-	if m.WebUser != "" {
-		req.SetBasicAuth(m.WebUser, m.WebPass)
-	}
-	resp, err := client.Do(req)
+	code, body, err := m.doGet("/api/reload", 5*time.Second)
 	if err != nil {
 		return err
 	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	if code >= 400 {
 		if msg := strings.TrimSpace(string(body)); msg != "" {
 			return errors.New(msg)
 		}
-		return fmt.Errorf("http %d", resp.StatusCode)
+		return fmt.Errorf("http %d", code)
 	}
 	m.clearVisitorState() // config applied, old state is void, new lines will be recorded again
 	return nil
@@ -749,19 +741,12 @@ func (m *Manager) Reload() error {
 
 // get calls an API path on the webServer; only 200 counts as success.
 func (m *Manager) get(path string) (string, error) {
-	client := &http.Client{Timeout: 2 * time.Second}
-	req, _ := http.NewRequest("GET", "http://"+m.WebAddr+path, nil)
-	if m.WebUser != "" {
-		req.SetBasicAuth(m.WebUser, m.WebPass)
-	}
-	resp, err := client.Do(req)
+	code, body, err := m.doGet(path, 2*time.Second)
 	if err != nil {
 		return "", err
 	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return "", fmt.Errorf("http %d", resp.StatusCode)
+	if code >= 400 {
+		return "", fmt.Errorf("http %d", code)
 	}
 	return string(body), nil
 }
