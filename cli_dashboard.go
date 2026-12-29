@@ -125,22 +125,19 @@ func (d *dashModel) refresh() {
 		states := d.m.PairStates()
 		rows := make([]table.Row, 0, 2*len(states))
 		for _, s := range states {
-			// P2P-only connections have no STCP side: placeholder row, target from the XTCP name.
+			// One row per protocol slot the share code actually carries (single-protocol codes show one row);
+			// target resolves via whichever name is present.
 			showName := s.Name
 			if showName == "" {
 				showName = s.XtcpName
 			}
 			target := d.showName(showName)
-			sBind, sState := "—", "—"
 			if s.Name != "" {
-				sBind, sState = s.BindAddr, stateCell(s.StcpReady, s.StcpErr)
+				rows = append(rows, table.Row{s.BindAddr, target, "STCP", stateCell(s.StcpReady, s.StcpErr)})
 			}
-			rows = append(rows, table.Row{sBind, target, "STCP", sState})
-			xBind, xState := "\u2014", "\u2014"
 			if s.XtcpName != "" {
-				xBind, xState = s.XtcpBind, s.XtcpRowText()
+				rows = append(rows, table.Row{s.XtcpBind, target, "XTCP", s.XtcpRowText()})
 			}
-			rows = append(rows, table.Row{xBind, target, "XTCP", xState})
 		}
 		d.tbl.SetRows(rows)
 		login := i18n.T("Not logged in")

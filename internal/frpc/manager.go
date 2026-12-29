@@ -558,10 +558,14 @@ func RecommendFor(states []PairState) string {
 	}
 	lines := make([]string, 0, len(states))
 	for _, s := range states {
+		label := s.Name
+		if label == "" {
+			label = s.XtcpName
+		}
 		if s.XtcpBind != "" && s.XtcpOK {
-			lines = append(lines, i18n.Tf("%s: P2P via %s first", s.Name, s.XtcpBind))
+			lines = append(lines, i18n.Tf("%s: P2P via %s first", label, s.XtcpBind))
 		} else if s.BindAddr != "" {
-			lines = append(lines, i18n.Tf("%s: relay via %s", s.Name, s.BindAddr))
+			lines = append(lines, i18n.Tf("%s: relay via %s", label, s.BindAddr))
 		}
 	}
 	return strings.Join(lines, i18n.T("; "))

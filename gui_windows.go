@@ -423,8 +423,6 @@ func runGui(startupConfigPath string) {
 	var btnToggle *ui.Button // selected-mode Start/Stop toggle
 	var btnAddShare, btnVisitAdd *ui.Button
 	var btnConfig, btnStatus *ui.Button
-	var linkSrv *ui.SysLink
-	var linkAddr string    // current server shown in the link; copied on click
 	var hLogFont win.HFONT // D4: monospace log font, deleted in WmClose
 	var sbar *ui.StatusBar
 	var logLines []string // built-in manager logs and UI status messages
@@ -876,7 +874,7 @@ func runGui(startupConfigPath string) {
 
 	// ===== Client page: multiple connections (one pair of local ports per share code) ======
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Share code")).Position(ui.Dpi(20, 22)))
-	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(290)))
+	txtCode := ui.NewEdit(visitPage, ui.OptsEdit().Position(ui.Dpi(100, 20)).Width(ui.DpiX(394)))
 	btnVisitAdd = ui.NewButton(visitPage, ui.OptsButton().Text(i18n.T("&Add")).Position(ui.Dpi(502, 18)).CtrlStyle(co.BS_PUSHBUTTON|co.BS_LEFT))
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Listen IP")).Position(ui.Dpi(20, 56)))
@@ -999,7 +997,27 @@ func runGui(startupConfigPath string) {
 		}
 	})
 
-	// rebuildVisitList rebuilds the Client table from the connections (two rows per connection: STCP/XTCP).
+	// visitIndexForRow maps a Client table row to its connection: one row per protocol slot actually
+	// present on the share code (single-protocol connections take one row, dual take two).
+	visitIndexForRow := func(row int) int {
+		idx := 0
+		for i, v := range visits {
+			n := 0
+			if v.name != "" {
+				n++
+			}
+			if v.xtcpName != "" {
+				n++
+			}
+			if row < idx+n {
+				return i
+			}
+			idx += n
+		}
+		return -1
+	}
+
+	// rebuildVisitList rebuilds the Client table from the connections (one row per present protocol slot).
 	rebuildVisitList := func() {
 		if lvVisits.Hwnd() == 0 {
 			return
@@ -1009,17 +1027,12 @@ func runGui(startupConfigPath string) {
 		defer lvVisits.SetRedraw(true)
 		lvVisits.DeleteAllItems()
 		for _, v := range visits {
-			// Missing protocol slots show "—" placeholders, keeping two rows per connection.
-			sShow, sState := "—", "—"
 			if v.name != "" {
-				sShow, sState = v.stcpBind, i18n.T("Pending")
+				setRowIcon(lvVisits, lvVisits.AddItem(v.stcpBind, v.display(), "STCP", i18n.T("Pending")).Index())
 			}
-			setRowIcon(lvVisits, lvVisits.AddItem(sShow, v.display(), "STCP", sState).Index())
-			xShow, xState := "—", "—"
 			if v.xtcpName != "" {
-				xShow, xState = v.xtcpBind, i18n.T("Pending")
+				setRowIcon(lvVisits, lvVisits.AddItem(v.xtcpBind, v.display(), "XTCP", i18n.T("Pending")).Index())
 			}
-			setRowIcon(lvVisits, lvVisits.AddItem(xShow, v.display(), "XTCP", xState).Index())
 		}
 		fitLastCol(lvVisits, 3)
 	}
@@ -1030,20 +1043,19 @@ func runGui(startupConfigPath string) {
 			return
 		}
 		states := mgr.PairStates()
-		for i, st := range states {
-			if 2*i < lvVisits.ItemCount() {
-				sState := "—"
-				if st.Name != "" {
-					sState = st.StcpRowText()
+		row := 0
+		for _, st := range states {
+			if st.Name != "" {
+				if row < lvVisits.ItemCount() {
+					lvVisits.Item(row).SetText(3, st.StcpRowText())
 				}
-				lvVisits.Item(2*i).SetText(3, sState)
+				row++
 			}
-			if 2*i+1 < lvVisits.ItemCount() {
-				xState := "—"
-				if st.XtcpName != "" {
-					xState = st.XtcpRowText()
+			if st.XtcpName != "" {
+				if row < lvVisits.ItemCount() {
+					lvVisits.Item(row).SetText(3, st.XtcpRowText())
 				}
-				lvVisits.Item(2*i+1).SetText(3, xState)
+				row++
 			}
 		}
 	}
@@ -1053,46 +1065,6 @@ func runGui(startupConfigPath string) {
 	lvVisits.On().NmCustomDraw(rowTint(lvVisits, 3)) // same 4-column layout as above, status index 3
 
 	ui.NewStatic(visitPage, ui.OptsStatic().Text(i18n.T("Link Info")).Position(ui.Dpi(20, 204)))
-	// D5c: clickable frps address (fixed-size: SetWindowText repaints inside a constant
-	// rect, so no parent strip is left behind when the text shrinks; control is fully
-	// invalidated with erase on every update against grayPage smearing).
-	// Sits right of the "Links" label on the header row: clear of the label (~20-60),
-	// the Copy button (502+) and the edit box below (top 252).
-	linkSrv = ui.NewSysLink(visitPage, ui.OptsSysLink().Text(i18n.T("Server: ")+"—").Position(ui.Dpi(70, 204)).Size(ui.DpiX(300), ui.DpiY(18)))
-	linkSrv.On().NmClick(func(_ *win.NMLINK) {
-		if linkAddr != "" {
-			copyText(linkAddr, i18n.T("Server address"))
-		}
-	})
-	// Follows the list selection (same source as the Links box below it).
-	syncServerLink := func() {
-		var ap string
-		if sel := lvVisits.SelectedItems(); len(sel) > 0 {
-			if i := sel[0].Index() / 2; i >= 0 && i < len(visits) {
-				// V5 visits have no embedded origin: show the local server.
-				addr, port := visits[i].addr, visits[i].port
-				if addr == "" {
-					addr, port = srv.ServerAddr, srv.ServerPort
-				}
-				if addr != "" {
-					ap = fmt.Sprintf("%s:%d", addr, port)
-				}
-			}
-		}
-		linkAddr = ap
-		var txt string
-		if ap == "" {
-			txt = i18n.T("Server: ") + "—"
-		} else {
-			txt = i18n.T("Server: ") + "<a>" + ap + "</a>"
-		}
-		if linkSrv.Hwnd() == 0 {
-			return
-		}
-		linkSrv.Hwnd().SetWindowText(txt)
-		_ = linkSrv.Hwnd().InvalidateRect(nil, true)
-		linkSrv.Hwnd().UpdateWindow()
-	}
 	// D3: XTCP probing progress (marquee while probers run, hidden otherwise).
 	// Created without WS_VISIBLE; shown/hidden from probeVisitPairs via UiThread.
 	pbProbe = ui.NewProgressBar(visitPage, ui.OptsProgressBar().
@@ -1439,13 +1411,9 @@ func runGui(startupConfigPath string) {
 		b.WriteString(i18n.Tf("Server: %s:%d\n", srvAddr, srvPort))
 		if v.stcpBind != "" {
 			b.WriteString(i18n.T("STCP relay: ") + v.stcpBind + " → " + i18n.T("target") + "\n")
-		} else {
-			b.WriteString(i18n.T("STCP relay: — (XTCP only on peer)") + "\n")
 		}
 		if v.xtcpBind != "" {
 			b.WriteString(i18n.T("XTCP direct: ") + v.xtcpBind + i18n.T(" (preferred once punched)\n"))
-		} else {
-			b.WriteString(i18n.T("XTCP direct: — (STCP only on peer)") + "\n")
 		}
 		b.WriteString(i18n.T("Share code: ") + v.code)
 		// Win32 multiline edits expect CRLF; bare \n renders glued on some setups.
@@ -1471,10 +1439,9 @@ func runGui(startupConfigPath string) {
 		if len(sel) == 0 {
 			return
 		}
-		if i := sel[0].Index() / 2; i >= 0 && i < len(visits) {
+		if i := visitIndexForRow(sel[0].Index()); i >= 0 && i < len(visits) {
 			txtVisitMap.SetText(visitMapText(visits[i]))
 		}
-		syncServerLink()
 	})
 
 	delShare := func() {
@@ -1763,21 +1730,16 @@ func runGui(startupConfigPath string) {
 				continue
 			}
 			ensureRowIcons(lvVisits)
-			// Missing protocol slots take a "—" row, keeping "two rows per connection" so row indices line up.
-			sShow, sState := "—", "—"
+			// One row per protocol slot the dest actually carries.
 			if p.stcpBind != "" {
-				sShow, sState = p.stcpBind, i18n.T("Pending")
+				setRowIcon(lvVisits, lvVisits.AddItem(p.stcpBind, p.d.Display(), "STCP", i18n.T("Pending")).Index())
 			}
-			setRowIcon(lvVisits, lvVisits.AddItem(sShow, p.d.Display(), "STCP", sState).Index())
-			xShow, xState := "—", "—"
 			if p.xtcpBind != "" {
-				xShow, xState = p.xtcpBind, i18n.T("Pending")
+				setRowIcon(lvVisits, lvVisits.AddItem(p.xtcpBind, p.d.Display(), "XTCP", i18n.T("Pending")).Index())
 			}
-			setRowIcon(lvVisits, lvVisits.AddItem(xShow, p.d.Display(), "XTCP", xState).Index())
 		}
 		fitLastCol(lvVisits, 3)
 		txtCode.SetText("")
-		syncServerLink()
 		if hot {
 			// Hot-add while running: rewrite the toml + reload, roll back the list on failure.
 			if err := writeFrpcToml(); err != nil {
@@ -1796,7 +1758,6 @@ func runGui(startupConfigPath string) {
 			_, pairs := buildVisitData()
 			mgr.Pairs = pairs
 			rebuildVisitList()
-			syncServerLink()
 			refreshVisitTable()
 			go probeVisitPairs(base, len(plans))
 			txtBind.SetText(strconv.Itoa(next))
@@ -1823,7 +1784,7 @@ func runGui(startupConfigPath string) {
 		}
 		drop := map[int]bool{}
 		for _, it := range sel {
-			if i := it.Index() / 2; i >= 0 && i < len(visits) {
+			if i := visitIndexForRow(it.Index()); i >= 0 && i < len(visits) {
 				drop[i] = true
 			}
 		}
@@ -1857,7 +1818,6 @@ func runGui(startupConfigPath string) {
 		}
 		rebuildVisitList()
 		txtVisitMap.SetText("")
-		syncServerLink()
 		// Nothing left to forward: stop instead of idling with an empty config.
 		if len(dests) == 0 && len(visits) == 0 {
 			stopAll()
@@ -1968,19 +1928,9 @@ func runGui(startupConfigPath string) {
 			{4, i18n.T("Select all"), lvVisits.ItemCount() > 0},
 		}) {
 		case 1:
-			// Copy the selected row's listen address:port (column 0). Single-protocol connections
-			// show "—" on the missing protocol's row; fall back to the connection's other listen then.
+			// Copy the selected row's listen address:port (column 0).
 			if sel := lvVisits.SelectedItems(); len(sel) > 0 {
-				row := sel[0].Index()
-				listen := lvVisits.Item(row).Text(0)
-				if listen == "—" {
-					if i := row / 2; i >= 0 && i < len(visits) {
-						listen = visits[i].stcpBind
-						if listen == "" {
-							listen = visits[i].xtcpBind
-						}
-					}
-				}
+				listen := lvVisits.Item(sel[0].Index()).Text(0)
 				copyText(listen, listen)
 			}
 		case 2:
@@ -2113,24 +2063,40 @@ func runGui(startupConfigPath string) {
 		}
 		if len(visits) > 0 {
 			states := mgr.PairStates()
-			notReady, stcpCfg, xtcpCfg, xtcpTotal := 0, 0, 0, 0
+			notReady, stcpCfg, stcpTotal, xtcpCfg, xtcpTotal := 0, 0, 0, 0, 0
 			for _, st := range states {
-				if !st.StcpReady {
-					notReady++
-					continue
+				ready := true
+				if st.Name != "" {
+					stcpTotal++
+					if st.StcpReady {
+						stcpCfg++
+					} else {
+						ready = false
+					}
 				}
-				stcpCfg++
 				if st.XtcpName != "" {
 					xtcpTotal++
 					if st.XtcpReady {
 						xtcpCfg++
+					} else {
+						ready = false
 					}
+				}
+				if !ready {
+					notReady++
 				}
 			}
 			if notReady > 0 {
 				parts = append(parts, i18n.Tf("Client: %d connection(s) not ready", notReady))
 			} else {
-				parts = append(parts, i18n.Tf("Client running: STCP %d/%d configured, XTCP %d/%d configured", stcpCfg, len(states), xtcpCfg, xtcpTotal))
+				switch {
+				case stcpTotal > 0 && xtcpTotal > 0:
+					parts = append(parts, i18n.Tf("Client running: STCP %d/%d configured, XTCP %d/%d configured", stcpCfg, stcpTotal, xtcpCfg, xtcpTotal))
+				case stcpTotal > 0:
+					parts = append(parts, i18n.Tf("Client running: STCP %d/%d configured", stcpCfg, stcpTotal))
+				case xtcpTotal > 0:
+					parts = append(parts, i18n.Tf("Client running: XTCP %d/%d configured", xtcpCfg, xtcpTotal))
+				}
 			}
 		}
 		setStatus(strings.Join(parts, i18n.T("; ")))

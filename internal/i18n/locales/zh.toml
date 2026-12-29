@@ -109,6 +109,12 @@ other = "控制端运行中 %d 个连接，正在逐个探测P2P…"
 ["Client running: STCP %d/%d configured, XTCP %d/%d configured"]
 other = "控制端运行中：STCP %d/%d 已配置，XTCP %d/%d 已配置"
 
+["Client running: STCP %d/%d configured"]
+other = "控制端运行中：STCP %d/%d 已配置"
+
+["Client running: XTCP %d/%d configured"]
+other = "控制端运行中：XTCP %d/%d 已配置"
+
 ["Client: %d connection(s) not ready"]
 other = "控制端：%d 个连接未就绪"
 
@@ -424,9 +430,6 @@ other = "未知: "
 ["XTCP direct: "]
 other = "XTCP 直连监听："
 
-["XTCP direct: — (STCP only on peer)"]
-other = "XTCP 直连监听：—（对端仅 STCP）"
-
 ["XTCP visitor %q not ready"]
 other = "XTCP visitor %q 未就绪"
 
@@ -684,9 +687,6 @@ other = "转发"
 
 ["Mode"]
 other = "模式"
-
-["STCP relay: — (XTCP only on peer)"]
-other = "STCP 中转监听：—（对端仅 XTCP）"
 
 ["--- Connection %d: peer %s (user %s) XTCP %s"]
 other = "--- 连接 %d: 对端 %s（用户 %s）XTCP %s"
