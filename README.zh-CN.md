@@ -65,6 +65,7 @@ Host 分享多个服务时，用逗号分隔目标：
 ```
 
 在终端按 `Ctrl+C` 停止 CLI 会话。关闭 Windows 窗口会停止该会话的端口映射。
+交互式 CLI 面板可用 `--log-lines N` 设置显示多少条最新 frpc 日志（默认 `3`；设为 `0` 可隐藏）。例如：`./easyxtcp visit --bind 127.0.0.1:6000 --log-lines 10`。
 
 ## 构建
 

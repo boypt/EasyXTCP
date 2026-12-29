@@ -20,9 +20,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -90,8 +92,8 @@ func writeUsage(w io.Writer) {
 	fmt.Fprintln(w, i18n.Tf(`EasyXTCP v%s - remote port mapping over STCP/XTCP tunnels.
 
 Usage:
-  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--relay] [--p2p] [--debug]   host side (alias: host)
-  easyxtcp visit [--code easyxtcp5.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug]   client side (alias: client)
+  easyxtcp share --target 127.0.0.1:3389[,192.168.1.10:22] [--ttl 24h] [--relay] [--p2p] [--debug] [--log-lines N]   host side (alias: host)
+  easyxtcp visit [--code easyxtcp5.xxx] --bind 127.0.0.1:6000 [--p2p-bind ...] [--listen 127.0.0.1] [--debug] [--log-lines N]   client side (alias: client)
   easyxtcp gui [config.toml]              open the GUI (Windows), optionally with a custom frpc config
   easyxtcp help [share|visit|gui]         this text
 
@@ -113,7 +115,11 @@ func cmdShare(args []string) {
 	relayFlag := fs.Bool("relay", false, i18n.T("Add STCP (relay via frps) proxy"))
 	p2pFlag := fs.Bool("p2p", false, i18n.T("Add XTCP (P2P direct) proxy"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
+	logLines := fs.Int("log-lines", defaultFrpcLogLines, i18n.T("Number of recent frpc log lines in the interactive dashboard (0 disables; ignored with --debug)"))
 	_ = fs.Parse(args)
+	if err := validateLogLines(*logLines); err != nil {
+		fatal(err)
+	}
 
 	dests, err := parseTargetList(*target)
 	if err != nil {
@@ -186,7 +192,7 @@ func cmdShare(args []string) {
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
-	runFrpcLoop(confPath, web, nil, *debug, targetOf)
+	runFrpcLoop(confPath, web, nil, *debug, *logLines, targetOf)
 }
 
 // targetAddr is one share target on the host side.
@@ -237,7 +243,11 @@ func cmdVisit(args []string) {
 	p2pBind := fs.String("p2p-bind", "", i18n.T("First connection XTCP direct listen host:port (default bind port+1, or another free port; later connections auto +2)"))
 	listen := fs.String("listen", "127.0.0.1", i18n.T("Local listen IP (global; --bind/--p2p-bind host overrides it, 0.0.0.0 for all interfaces)"))
 	debug := fs.Bool("debug", false, i18n.T("Show full frpc logs (default: distilled status only)"))
+	logLines := fs.Int("log-lines", defaultFrpcLogLines, i18n.T("Number of recent frpc log lines in the interactive dashboard (0 disables; ignored with --debug)"))
 	_ = fs.Parse(args)
+	if err := validateLogLines(*logLines); err != nil {
+		fatal(err)
+	}
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	// Validate the listen flags before prompting, so a bad --bind/--listen fails fast instead of after the user pastes a code.
@@ -338,7 +348,7 @@ func cmdVisit(args []string) {
 	fmt.Println(styleTitle.Render(i18n.T("=== Client config ready ===")))
 	fmt.Println(i18n.T("frpc config:"), confPath)
 	fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
-	runFrpcLoop(confPath, web, pairs, *debug, targetOfVisit)
+	runFrpcLoop(confPath, web, pairs, *debug, *logLines, targetOfVisit)
 }
 
 // resolveVisitCode returns the visitor share code: the --code value when given (trimmed, no prompt),
@@ -380,7 +390,7 @@ func resolveVisitCode(flagCode string, r *bufio.Reader, out io.Writer) (string, 
 // pairs is passed only on the client side: frp has no visitor runtime status API,
 // so Manager instead judges by "visitor config exists + local listen port connectable + login state from logs" (one by one for multiple connections).
 // After each login it probes punching and gives a P2P/relay pick-one recommendation.
-func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool, targets map[string]string) {
+func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool, logLines int, targets map[string]string) {
 	m := &frpc.Manager{
 		ConfPath: confPath,
 		TargetOf: targets,
@@ -391,8 +401,14 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		// Only debug exposes the webServer's self-poll access logs; by default the flooding 200 lines are filtered.
 		ShowAPILog: debug,
 	}
+	var logTail *frpcLogTail
 	if debug {
 		m.OnLog = func(line string) { fmt.Println("[frpc]", line) }
+	} else if logLines > 0 && runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdout.Fd())) {
+		// Capture before Start so the dashboard includes startup/login messages
+		// emitted while the CLI waits for frpc and probes the tunnel.
+		logTail = newFrpcLogTail(logLines)
+		m.OnLog = logTail.add
 	}
 	if err := m.Start(); err != nil {
 		fatal(err)
@@ -409,7 +425,7 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		probeAndRecommend(m)
 	}
 	// On a TTY and not in debug, enter the Bubble Tea dashboard: one row per target, multi-line refresh in place.
-	if maybeDashboard(m, debug) {
+	if maybeDashboard(m, debug, logTail, logLines) {
 		return
 	}
 	// Ctrl+C/TERM: finish the line, stop frpc, then exit (otherwise frpc becomes an orphan process).
@@ -432,6 +448,50 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		}
 		printStatus(inline, summarizeStatus(st))
 	}
+}
+
+const defaultFrpcLogLines = 3
+
+// frpcLogTail keeps the latest child-process log lines for the interactive CLI
+// dashboard. Manager.pump calls OnLog from separate stdout/stderr goroutines.
+type frpcLogTail struct {
+	mu    sync.RWMutex
+	lines []string
+	limit int
+}
+
+func newFrpcLogTail(limit int) *frpcLogTail {
+	return &frpcLogTail{limit: limit}
+}
+
+func (t *frpcLogTail) add(line string) {
+	if t == nil || t.limit <= 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.lines) < t.limit {
+		t.lines = append(t.lines, line)
+		return
+	}
+	copy(t.lines, t.lines[1:])
+	t.lines[len(t.lines)-1] = line
+}
+
+func (t *frpcLogTail) snapshot() []string {
+	if t == nil {
+		return nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return append([]string(nil), t.lines...)
+}
+
+func validateLogLines(n int) error {
+	if n < 0 {
+		return errors.New(i18n.T("--log-lines must be 0 or greater"))
+	}
+	return nil
 }
 
 // probeAndRecommend actually dials each XTCP port after login, and based on the result suggests preferring P2P or relay.

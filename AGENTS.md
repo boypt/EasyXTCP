@@ -125,7 +125,8 @@ make test vet        # unit tests / static checks
 16. Linux is command-line only: `share`/`visit` flags provide all inputs; running without arguments prints usage.
     The TTY status dashboard uses Bubble Tea, while debug and redirected output use line-by-line status.
 17. CLI status display: on a TTY without debug, a Bubble Tea dashboard takes over (`cli_dashboard*.go`), one row per target
-    (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, q to quit.
+    (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, plus the latest frpc log lines
+    below the table (`--log-lines` defaults to 3, 0 hides them; updated every 200ms; self-poll API access lines remain filtered); q to quit.
     Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
 18. Share identity: the frp user is device-stable, the secretKey is the only rotating credential.

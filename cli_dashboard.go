@@ -19,26 +19,31 @@ import (
 // maybeDashboard takes over status display on a TTY and when not in debug: a Bubble Tea dashboard,
 // one row per target, multi-line refresh in place (q/Ctrl+C to quit).
 // Returns true if it took over (the caller returns directly; the deferred Stop still runs); false means line-by-line mode.
-func maybeDashboard(m *frpc.Manager, debug bool) bool {
+func maybeDashboard(m *frpc.Manager, debug bool, logs *frpcLogTail, logLines int) bool {
 	if debug || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return false
 	}
-	if _, err := tea.NewProgram(newDashModel(m)).Run(); err != nil {
+	if _, err := tea.NewProgram(newDashModel(m, logs, logLines)).Run(); err != nil {
 		return false
 	}
 	return true
 }
 
 type dashTickMsg time.Time
+type dashLogTickMsg time.Time
 
-// dashModel is the CLI dashboard: title + target table + recommendation line.
+// dashModel is the CLI dashboard: title + target table + status + recent frpc logs.
 type dashModel struct {
-	m      *frpc.Manager
-	ctrl   bool // client side (multiple connections) vs host side (multiple proxies)
-	tbl    table.Model
-	note   string
-	noteOK bool
-	err    string
+	m        *frpc.Manager
+	ctrl     bool // client side (multiple connections) vs host side (multiple proxies)
+	tbl      table.Model
+	note     string
+	noteOK   bool
+	err      string
+	logTail  *frpcLogTail
+	logs     []string
+	logLines int
+	width    int
 }
 
 var (
@@ -48,7 +53,7 @@ var (
 	dashBad   = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
 )
 
-func newDashModel(m *frpc.Manager) dashModel {
+func newDashModel(m *frpc.Manager, logs *frpcLogTail, logLines int) dashModel {
 	ctrl := len(m.Pairs) > 0
 	var cols []table.Column
 	if ctrl {
@@ -74,13 +79,22 @@ func newDashModel(m *frpc.Manager) dashModel {
 	st.Selected = lipgloss.NewStyle()
 	st.Header = st.Header.BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true)
 	t.SetStyles(st)
-	d := dashModel{m: m, ctrl: ctrl, tbl: t}
+	d := dashModel{m: m, ctrl: ctrl, tbl: t, logTail: logs, logLines: logLines, width: 80}
+	if logs != nil {
+		d.logs = logs.snapshot()
+	}
 	d.refresh()
 	return d
 }
 
 func (d dashModel) Init() tea.Cmd {
-	return tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return dashTickMsg(t) })
+	cmds := []tea.Cmd{
+		tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return dashTickMsg(t) }),
+	}
+	if d.logLines > 0 {
+		cmds = append(cmds, tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return dashLogTickMsg(t) }))
+	}
+	return tea.Batch(cmds...)
 }
 
 func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -92,6 +106,19 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dashTickMsg:
 		d.refresh()
 		return d, tea.Tick(5*time.Second, func(t time.Time) tea.Msg { return dashTickMsg(t) })
+	case dashLogTickMsg:
+		if d.logTail != nil {
+			d.logs = d.logTail.snapshot()
+		}
+		if d.logLines <= 0 {
+			return d, nil
+		}
+		return d, tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return dashLogTickMsg(t) })
+	case tea.WindowSizeMsg:
+		if msg.Width > 0 {
+			d.width = msg.Width
+		}
+		return d, nil
 	}
 	var cmd tea.Cmd
 	d.tbl, cmd = d.tbl.Update(msg)
@@ -201,6 +228,48 @@ func (d dashModel) View() string {
 		note = dashBad.Render(note)
 	}
 	b.WriteString(note + "\n")
+	const prefix = "[frpc] "
+	logWidth := d.width
+	if logWidth < 1 {
+		logWidth = 80
+	}
+	// Reserve exactly three terminal rows for the live frpc log tail.
+	for i := 0; i < d.logLines; i++ {
+		if i >= len(d.logs) {
+			b.WriteString("\n")
+			continue
+		}
+		line := sanitizeDashboardLog(d.logs[i])
+		b.WriteString(clipDashboardLog(prefix+line, logWidth) + "\n")
+	}
 	b.WriteString(dashHint.Render(i18n.T("Refreshes every 5s · q to quit")) + "\n")
 	return b.String()
+}
+
+func sanitizeDashboardLog(line string) string {
+	line = frpc.StripANSI(line)
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case r < 0x20 || r == 0x7f:
+			return -1
+		default:
+			return r
+		}
+	}, line)
+}
+
+func clipDashboardLog(line string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	runes := []rune(line)
+	if len(runes) <= width {
+		return line
+	}
+	if width == 1 {
+		return "…"
+	}
+	return string(runes[:width-1]) + "…"
 }

@@ -35,6 +35,20 @@ func TestWriteUsageChinese(t *testing.T) {
 	if !strings.Contains(out.String(), "不带 --code 时，visit 会提示贴入分享码。") {
 		t.Fatalf("chinese usage missing prompt sentence (zh key mismatch?): %s", out.String())
 	}
+	if !strings.Contains(out.String(), "--log-lines N") {
+		t.Fatalf("usage should include --log-lines in Chinese output: %s", out.String())
+	}
+}
+
+func TestValidateLogLines(t *testing.T) {
+	for _, n := range []int{0, 1, defaultFrpcLogLines, 100} {
+		if err := validateLogLines(n); err != nil {
+			t.Errorf("validateLogLines(%d) returned %v", n, err)
+		}
+	}
+	if err := validateLogLines(-1); err == nil {
+		t.Fatal("negative log line count should be rejected")
+	}
 }
 
 // --p2p/--relay are independent: neither defaults to XTCP-only, both together add both.

@@ -63,6 +63,7 @@ To share multiple services from the Host, separate targets with commas:
 ```
 
 Press `Ctrl+C` in the terminal to stop a CLI session. Closing the Windows window stops its forwarding session.
+On the interactive CLI dashboard, `--log-lines N` sets how many recent frpc log lines to show (default `3`; use `0` to hide them). For example, `./easyxtcp visit --bind 127.0.0.1:6000 --log-lines 10`.
 
 ## Build
 
