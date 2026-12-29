@@ -1259,7 +1259,7 @@ func runGui(startupConfigPath string) {
 		return nil
 	}
 
-	// probeVisitPairs probes XTCP hole punching one by one in the background (n entries from base); conclusions only go to the status bar + table.
+	// probeVisitPairs probes configured XTCP slots in the background; the summary reports each enabled protocol independently.
 	probeVisitPairs := func(base, n int) {
 		if n <= 0 {
 			return
@@ -1268,7 +1268,19 @@ func runGui(startupConfigPath string) {
 			if closed.Load() {
 				return
 			}
-			setStatus(i18n.T("frpc not logged in. XTCP probing deferred; use STCP relay for now."))
+			setStatus(i18n.T("frpc not logged in yet; protocol probes deferred."))
+			return
+		}
+		xtcpIndices := make([]int, 0, n)
+		for i := base; i < base+n && i < len(mgr.Pairs); i++ {
+			if mgr.Pairs[i].XtcpName != "" && mgr.Pairs[i].XtcpBind != "" {
+				xtcpIndices = append(xtcpIndices, i)
+			}
+		}
+		if len(xtcpIndices) == 0 {
+			if !closed.Load() {
+				setStatus(mgr.ProbeSummary())
+			}
 			return
 		}
 		// D3: show the marquee bar while at least one prober runs (refcounted:
@@ -1292,7 +1304,7 @@ func runGui(startupConfigPath string) {
 			}
 		}()
 		var wg sync.WaitGroup
-		for i := base; i < base+n; i++ {
+		for _, i := range xtcpIndices {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
@@ -1308,7 +1320,7 @@ func runGui(startupConfigPath string) {
 		if closed.Load() {
 			return
 		}
-		setStatus(mgr.Recommend())
+		setStatus(mgr.ProbeSummary())
 	}
 
 	addShare := func() {
@@ -1413,7 +1425,7 @@ func runGui(startupConfigPath string) {
 			b.WriteString(i18n.T("STCP relay: ") + v.stcpBind + " → " + i18n.T("target") + "\n")
 		}
 		if v.xtcpBind != "" {
-			b.WriteString(i18n.T("XTCP direct: ") + v.xtcpBind + i18n.T(" (preferred once punched)\n"))
+			b.WriteString(i18n.T("XTCP direct: ") + v.xtcpBind + "\n")
 		}
 		b.WriteString(i18n.T("Share code: ") + v.code)
 		// Win32 multiline edits expect CRLF; bare \n renders glued on some setups.
@@ -1597,7 +1609,7 @@ func runGui(startupConfigPath string) {
 			if note != "" {
 				note += " "
 			}
-			note += i18n.Tf("Client running with %d connection(s), probing P2P…", len(pairs))
+			note += i18n.Tf("Client running with %d connection(s), probing configured tunnel(s)…", len(pairs))
 		}
 		setStatus(note)
 		refreshShareTable()

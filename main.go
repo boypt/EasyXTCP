@@ -389,7 +389,7 @@ func resolveVisitCode(flagCode string, r *bufio.Reader, out io.Writer) (string, 
 // targets maps runtime proxy/visitor names to peer target displays for status tables.
 // pairs is passed only on the client side: frp has no visitor runtime status API,
 // so Manager instead judges by "visitor config exists + local listen port connectable + login state from logs" (one by one for multiple connections).
-// After each login it probes punching and gives a P2P/relay pick-one recommendation.
+// After each login it probes configured XTCP slots and reports each enabled protocol independently.
 func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool, logLines int, targets map[string]string) {
 	m := &frpc.Manager{
 		ConfPath: confPath,
@@ -421,12 +421,12 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 		fmt.Println(styleDim.Render(i18n.T("frpc admin API unreachable, will retry.")))
 	}
 	fmt.Println(styleDim.Render(i18n.T("frpc started. Status refreshes every 5s. Ctrl+C to quit.")))
-	if len(pairs) > 0 {
-		probeAndRecommend(m)
-	}
 	// On a TTY and not in debug, enter the Bubble Tea dashboard: one row per target, multi-line refresh in place.
 	if maybeDashboard(m, debug, logTail, logLines) {
 		return
+	}
+	if len(pairs) > 0 {
+		fmt.Println(i18n.T("[Probe] ") + probeConfiguredTunnels(m))
 	}
 	// Ctrl+C/TERM: finish the line, stop frpc, then exit (otherwise frpc becomes an orphan process).
 	sigCh := make(chan os.Signal, 1)
@@ -494,14 +494,16 @@ func validateLogLines(n int) error {
 	return nil
 }
 
-// probeAndRecommend actually dials each XTCP port after login, and based on the result suggests preferring P2P or relay.
-func probeAndRecommend(m *frpc.Manager) {
+// probeConfiguredTunnels probes configured XTCP visitors after login and reports each enabled protocol.
+func probeConfiguredTunnels(m *frpc.Manager) string {
 	if !m.WaitLogin(15 * time.Second) {
-		fmt.Println(i18n.T("[Probe] frpc not logged in yet. XTCP probing deferred; use STCP relay for now."))
-		return
+		return i18n.T("frpc not logged in yet; protocol probes deferred.")
 	}
 	// NAT punching takes time: up to about 20 seconds per connection, dialing the XTCP listen port every 2 seconds.
-	for i := range m.Pairs {
+	for i, pair := range m.Pairs {
+		if pair.XtcpName == "" || pair.XtcpBind == "" {
+			continue
+		}
 		for j := 0; j < 10; j++ {
 			if m.ProbePairXtcp(i, 2*time.Second) {
 				break
@@ -509,7 +511,7 @@ func probeAndRecommend(m *frpc.Manager) {
 			time.Sleep(2 * time.Second)
 		}
 	}
-	fmt.Println(styleProbe.Render(i18n.T("[Probe] ") + m.Recommend()))
+	return m.ProbeSummary()
 }
 
 func isPortFree(host string, port int) bool {

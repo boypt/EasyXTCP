@@ -164,3 +164,27 @@ func TestDashboardLogLineCountIsConfigurable(t *testing.T) {
 		t.Fatalf("zero log-lines should hide the log area:\n%s", hidden.View())
 	}
 }
+
+func TestDashboardDisplaysBeforeProbeCompletes(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+
+	m := &frpc.Manager{Pairs: []frpc.VisitorPair{{
+		XtcpName: "xtcp_aaa_visitor",
+		XtcpBind: "127.0.0.1:6001",
+	}}}
+	d := newDashModel(m, nil, 0)
+	if !d.probeRunning {
+		t.Fatal("visit dashboard should start the probe asynchronously")
+	}
+	if view := d.View(); !strings.Contains(view, "[Probe] Probing configured tunnel(s)…") {
+		t.Fatalf("dashboard should show probe progress immediately:\n%s", view)
+	}
+
+	updated, _ := d.Update(dashProbeResultMsg{result: "P2P probe confirmed via 127.0.0.1:6001"})
+	view := updated.(dashModel).View()
+	if strings.Contains(view, "Probing configured tunnel(s)…") ||
+		!strings.Contains(view, "[Probe] P2P probe confirmed via 127.0.0.1:6001") {
+		t.Fatalf("dashboard should replace progress with the asynchronous result:\n%s", view)
+	}
+}

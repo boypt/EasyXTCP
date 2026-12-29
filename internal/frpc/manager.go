@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// VisitorPair is one connection on the controlling side: STCP visitor (relay) and/or XTCP visitor (P2P first).
+// VisitorPair is one connection on the controlling side: STCP visitor (relay) and/or XTCP visitor (P2P).
 // Either side may be empty for single-protocol dests (empty Name/BindAddr = no STCP, empty XtcpName/XtcpBind = no XTCP).
 type VisitorPair struct {
 	Name     string // STCP visitor, e.g. stcp_xxx_visitor
@@ -379,7 +379,7 @@ func (m *Manager) LoggedIn() bool { return m.loggedIn.Load() }
 // controlling side (visitors): frp provides no visitor runtime status API, so we only check whether
 // /api/visitor/{name}/config exists (state API facts only, no up/down judgement), plus tunnel state
 // from the frpc log (errors valid for 3 minutes, hole-punching success until superseded).
-// XTCP hole punching dial probes run in the background via Recommend, results only go to the status bar text.
+// XTCP hole-punching dial probes run in the background via ProbeSummary, results only go to the status bar text.
 // On failure it returns err and the caller displays "status unknown"; the tunnel itself is unaffected.
 func (m *Manager) QueryStatus() (string, error) {
 	if m.WebAddr == "" {
@@ -431,7 +431,7 @@ func (m *Manager) QueryStatus() (string, error) {
 // PairState is the live state of a single connection on the controlling side (for per-row display in the CLI dashboard).
 // Table display uses only Ready (API: whether the visitor config exists), Err (frpc log error, valid for 3 minutes)
 // and Live (frpc log hole-punching success, cleared by a later error or a restart);
-// StcpOK/XtcpOK are filled only by the background Recommend probes, used for the status bar recommendation text, forbidden in the display layer.
+// StcpOK/XtcpOK are filled only by the background protocol probes and used for the status summary, forbidden in the table display layer.
 type PairState struct {
 	Name      string
 	BindAddr  string
@@ -551,8 +551,9 @@ func (m *Manager) ProxyStates() ([]ProxyState, error) {
 	return out, nil
 }
 
-// RecommendFor gives the two-way recommendation from the already probed per-connection states (display only, no further dialing).
-func RecommendFor(states []PairState) string {
+// ProbeSummaryFor reports the result for each configured protocol independently.
+// It does not choose a preferred protocol or imply a fallback.
+func ProbeSummaryFor(states []PairState) string {
 	if len(states) == 0 {
 		return i18n.T("Not running")
 	}
@@ -562,10 +563,29 @@ func RecommendFor(states []PairState) string {
 		if label == "" {
 			label = s.XtcpName
 		}
-		if s.XtcpBind != "" && s.XtcpOK {
-			lines = append(lines, i18n.Tf("%s: P2P via %s first", label, s.XtcpBind))
-		} else if s.BindAddr != "" {
-			lines = append(lines, i18n.Tf("%s: relay via %s", label, s.BindAddr))
+		var results []string
+		if s.XtcpName != "" {
+			switch {
+			case !s.XtcpReady:
+				results = append(results, i18n.T("P2P visitor not ready"))
+			case s.XtcpOK:
+				results = append(results, i18n.Tf("P2P probe confirmed via %s", s.XtcpBind))
+			default:
+				results = append(results, i18n.Tf("P2P probe not confirmed via %s", s.XtcpBind))
+			}
+		}
+		if s.Name != "" {
+			switch {
+			case !s.StcpReady:
+				results = append(results, i18n.T("Relay visitor not ready"))
+			case s.StcpOK:
+				results = append(results, i18n.Tf("Relay probe confirmed via %s", s.BindAddr))
+			default:
+				results = append(results, i18n.Tf("Relay probe not confirmed via %s", s.BindAddr))
+			}
+		}
+		if len(results) > 0 {
+			lines = append(lines, label+": "+strings.Join(results, i18n.T("; ")))
 		}
 	}
 	return strings.Join(lines, i18n.T("; "))
@@ -664,56 +684,49 @@ func ProbeTCP(addr string, timeout time.Duration) bool {
 	return ProbeTunnel(addr, timeout) == ProbeAlive
 }
 
-// ProbePairXtcp really dials the XTCP listen port of connection i (returns false when there is no XTCP).
+// ProbePairXtcp dials the XTCP listen port of connection i. It returns true only
+// when frpc has logged a hole-punching success and the local tunnel probe stays up.
 func (m *Manager) ProbePairXtcp(i int, timeout time.Duration) bool {
 	if i < 0 || i >= len(m.Pairs) {
 		return false
 	}
-	return ProbeTCP(m.Pairs[i].XtcpBind, timeout)
+	p := m.Pairs[i]
+	if p.XtcpName == "" || p.XtcpBind == "" || !ProbeTCP(p.XtcpBind, timeout) {
+		return false
+	}
+	return m.visitorOkFor(p.XtcpName)
 }
 
 // probeTimeout is the dial + read limit of one real tunnel dial. A dead tunnel closes immediately (measured at about 10ms),
 // a live tunnel waits out the full limit; background probes run concurrently, so one probe should block at most this long.
 const probeTimeout = 500 * time.Millisecond
 
-// Recommend is called in the background: really dials each XTCP concurrently and produces the two-way recommendation text.
-// Results only go to the status bar text, never the table. The synchronous STCP real dial only serves as an anchor:
-// an immediate STCP close means the server has no such proxy, and an XTCP connection that stays up is only the illusion of waiting for hole punching, so it is judged down as well.
-func (m *Manager) Recommend() string {
+// ProbeSummary probes each configured protocol independently and reports the
+// results without choosing a preferred mode. XTCP requires both a frpc-reported
+// hole-punching success and a local tunnel probe to avoid treating the idle
+// visitor listener as a working tunnel.
+func (m *Manager) ProbeSummary() string {
 	states := m.PairStates()
-	stcpDead := make([]bool, len(states))
 	var wg sync.WaitGroup
 	for i := range states {
-		if states[i].StcpReady {
+		if states[i].StcpReady && states[i].BindAddr != "" {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
-				switch ProbeTunnel(states[i].BindAddr, probeTimeout) {
-				case ProbeAlive:
-					states[i].StcpOK = true
-				case ProbeDead:
-					stcpDead[i] = true
-				}
+				states[i].StcpOK = ProbeTunnel(states[i].BindAddr, probeTimeout) == ProbeAlive
 			}(i)
 		}
-		if states[i].XtcpReady {
+		if states[i].XtcpReady && states[i].XtcpBind != "" {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
-				if ProbeTunnel(states[i].XtcpBind, probeTimeout) == ProbeAlive {
-					states[i].XtcpOK = true
-				}
+				probeOK := ProbeTunnel(states[i].XtcpBind, probeTimeout) == ProbeAlive
+				states[i].XtcpOK = probeOK && m.visitorOkFor(states[i].XtcpName)
 			}(i)
 		}
 	}
 	wg.Wait()
-	for i := range states {
-		if stcpDead[i] {
-			states[i].StcpOK = false
-			states[i].XtcpOK = false
-		}
-	}
-	return RecommendFor(states)
+	return ProbeSummaryFor(states)
 }
 
 func (m *Manager) loginText() string {

@@ -31,19 +31,24 @@ func maybeDashboard(m *frpc.Manager, debug bool, logs *frpcLogTail, logLines int
 
 type dashTickMsg time.Time
 type dashLogTickMsg time.Time
+type dashProbeResultMsg struct {
+	result string
+}
 
 // dashModel is the CLI dashboard: title + target table + status + recent frpc logs.
 type dashModel struct {
-	m        *frpc.Manager
-	ctrl     bool // client side (multiple connections) vs host side (multiple proxies)
-	tbl      table.Model
-	note     string
-	noteOK   bool
-	err      string
-	logTail  *frpcLogTail
-	logs     []string
-	logLines int
-	width    int
+	m            *frpc.Manager
+	ctrl         bool // client side (multiple connections) vs host side (multiple proxies)
+	tbl          table.Model
+	note         string
+	noteOK       bool
+	err          string
+	logTail      *frpcLogTail
+	logs         []string
+	logLines     int
+	width        int
+	probeRunning bool
+	probeResult  string
 }
 
 var (
@@ -79,7 +84,15 @@ func newDashModel(m *frpc.Manager, logs *frpcLogTail, logLines int) dashModel {
 	st.Selected = lipgloss.NewStyle()
 	st.Header = st.Header.BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true)
 	t.SetStyles(st)
-	d := dashModel{m: m, ctrl: ctrl, tbl: t, logTail: logs, logLines: logLines, width: 80}
+	d := dashModel{
+		m:            m,
+		ctrl:         ctrl,
+		tbl:          t,
+		logTail:      logs,
+		logLines:     logLines,
+		width:        80,
+		probeRunning: len(m.Pairs) > 0,
+	}
 	if logs != nil {
 		d.logs = logs.snapshot()
 	}
@@ -93,6 +106,11 @@ func (d dashModel) Init() tea.Cmd {
 	}
 	if d.logLines > 0 {
 		cmds = append(cmds, tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return dashLogTickMsg(t) }))
+	}
+	if d.probeRunning {
+		cmds = append(cmds, func() tea.Msg {
+			return dashProbeResultMsg{result: probeConfiguredTunnels(d.m)}
+		})
 	}
 	return tea.Batch(cmds...)
 }
@@ -114,6 +132,10 @@ func (d dashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return d, nil
 		}
 		return d, tea.Tick(200*time.Millisecond, func(t time.Time) tea.Msg { return dashLogTickMsg(t) })
+	case dashProbeResultMsg:
+		d.probeRunning = false
+		d.probeResult = msg.result
+		return d, nil
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 {
 			d.width = msg.Width
@@ -228,6 +250,11 @@ func (d dashModel) View() string {
 		note = dashBad.Render(note)
 	}
 	b.WriteString(note + "\n")
+	if d.probeRunning {
+		b.WriteString(i18n.T("[Probe] ") + i18n.T("Probing configured tunnel(s)…") + "\n")
+	} else if d.probeResult != "" {
+		b.WriteString(i18n.T("[Probe] ") + d.probeResult + "\n")
+	}
 	const prefix = "[frpc] "
 	logWidth := d.width
 	if logWidth < 1 {

@@ -38,7 +38,7 @@ make test vet        # unit tests / static checks
    + frpc log tunnel state (`[xxx_visitor]` + error keywords, 3-minute validity; `recordVisitorState`) + frpc's own
    hole-punching success lines (word-root `successful`, covering version phrasing differences; latest log event wins and clears the other),
    no live dialing (a bare dial connects to the local listener even when the tunnel is dead — a long-standing false "reachable" trap).
-   XTCP dial probing stays in the background only (`Recommend` carries it, with an STCP fast-shutdown anchor); conclusions only go to the status bar text / CLI `[Probe]` line.
+   XTCP dial probing stays in the background only (`ProbeSummary` carries it); an XTCP result is confirmed only when frpc logs hole-punch success and the local probe stays up. Probe output reports each configured protocol independently and never selects a preferred mode.
 4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer on a random free port picked at cold start);
    Passing a .toml path at GUI startup (including dragging a .toml onto the Windows exe), browsing to, or dropping a .toml in Custom loads it and starts the selected user config in its own process; it does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
    The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
@@ -54,18 +54,18 @@ make test vet        # unit tests / static checks
    generated `frpc-*.toml` deleted after each test (already gitignored).
 8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching Linux frpc and Win7-compatible Windows frpc from there. The Windows executable in `make dist` is built with `/opt/go-win7` (from `XTLS/go-win7`); the plain `windows` target uses the regular Go toolchain.
 9. Per-target protocol choice: each host dest carries STCP and/or XTCP (proxy names are the target address with an
-   `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP = P2P-first, STCP relay fallback).
+   `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP is P2P and STCP is relay, with protocol choice made by the user).
    The GUI combobox picks one protocol per add (default P2P; the same target may be added again with the other protocol
    as a separate row/dest — duplicates are judged per (target, protocol)); CLI `share` takes independent
    `--p2p`/`--relay` flags, defaulting to XTCP-only when neither is given and dual when both are.
    Share codes are V5 on encode (`easyxtcp5.` prefix, digit tracks the payload version; legacy `easyxtcp1.` still decodes): `{"v":5,"u":user,"k":key,"d":[[mask,target],...]}` — short fields, each target stored once as `[protocol mask, host:port]` (1=STCP, 2=XTCP, 3=both; `share.ProtoSTCP`/`ProtoXTCP`), no frps address/port/token (both sides configure the same frps in server.toml); V4 codes with embedded origin still decode (`ShareInfo.Addr`/`Port` populated only from V4). In decoded dests each slot may be empty but not both (`ShareDestInfo.Name`=STCP slot, `XName`=XTCP slot); on dual dests
-   per-connection live XTCP dial probes after login pick P2P or relay (parallel per connection); on HardNAT hosts the XTCP rows simply report tunnel errors and the client falls back to relay.
+   per-connection XTCP dial probes after login check only configured XTCP slots; the status summary reports each configured protocol independently, with no automatic P2P priority or relay fallback. On HardNAT hosts the XTCP rows report tunnel errors.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
    top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
    and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
    verified live: same-user visits work by default AND cross-user visits work given allowUsers, frps tells groups apart
    by the `user.proxy` prefix). The user is `<os-user>-<16 hex device hash>` (sha256 of the machine id with the OS user name;
-   never bare OS names, never dots, never the raw machine id; random-suffix fallback in §18). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, 10×2s live XTCP dial probes with a pick-one recommendation (parallel per connection); XTCP STUN
+   never bare OS names, never dots, never the raw machine id; random-suffix fallback in §18). Client visitors + `--p2p-bind` (first pair, then +2 each); after login, XTCP probes retry up to 10×2s per configured XTCP slot, and the summary reports each configured protocol independently; XTCP STUN
    defaults to `stun.easyvoip.com:3478`, overridable via `natHoleStunServer` passthrough in `server.toml`.
 10. Server config is editable: `internal/config/serverfile.go` provides blank template generation (`BlankTemplate`/
     `EnsureServerToml`), serialization (`FormatServer`) and effective TLS resolution (`EffectiveTLS`/`ApplyTLS`,
@@ -126,8 +126,9 @@ make test vet        # unit tests / static checks
     The TTY status dashboard uses Bubble Tea, while debug and redirected output use line-by-line status.
 17. CLI status display: on a TTY without debug, a Bubble Tea dashboard takes over (`cli_dashboard*.go`), one row per target
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, plus the latest frpc log lines
-    below the table (`--log-lines` defaults to 3, 0 hides them; updated every 200ms; self-poll API access lines remain filtered); q to quit.
-    Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`Recommend`, refactored for reuse);
+    below the table (`--log-lines` defaults to 3, 0 hides them; updated every 200ms; self-poll API access lines remain filtered).
+    Visit-side protocol probes run asynchronously in the dashboard and report when complete; q to quit.
+    Data comes from `Manager.PairStates`/`ProxyStates` (same source as `QueryStatus`/`ProbeSummary`, refactored for reuse);
     `maybeDashboard` always returns false on Windows (state goes to the GUI log window).
 18. Share identity: the frp user is device-stable, the secretKey is the only rotating credential.
     `internal/share/sharecache.go` caches one group-wide secretKey per OS user

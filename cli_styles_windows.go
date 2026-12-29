@@ -10,6 +10,5 @@ func (plainStyle) Render(s string) string { return s }
 
 var (
 	styleTitle plainStyle
-	styleProbe plainStyle
 	styleDim   plainStyle
 )

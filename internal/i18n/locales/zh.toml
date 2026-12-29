@@ -10,9 +10,6 @@ other = "（对端仅 STCP）"
 [" (key reused, code unchanged)"]
 other = "（密钥沿用，分享码不变）"
 
-[" (preferred once punched)\n"]
-other = "（打洞成功后优先用）\n"
-
 [" is already in the list"]
 other = " 已在列表中"
 
@@ -25,14 +22,29 @@ other = "共 %d 个连接，%s"
 ["%d proxies, %s"]
 other = "共 %d 个代理，%s"
 
-["%s: P2P via %s first"]
-other = "%s：P2P %s 优先"
-
-["%s: relay via %s"]
-other = "%s：中转 %s"
-
 [")"]
 other = "）"
+
+["P2P probe confirmed via %s"]
+other = "P2P 探测通过（%s）"
+
+["P2P probe not confirmed via %s"]
+other = "P2P 探测未确认（%s）"
+
+["P2P visitor not ready"]
+other = "P2P 访问端尚未就绪"
+
+["Probing configured tunnel(s)…"]
+other = "正在探测已配置的隧道…"
+
+["Relay probe confirmed via %s"]
+other = "中转探测通过（%s）"
+
+["Relay probe not confirmed via %s"]
+other = "中转探测未确认（%s）"
+
+["Relay visitor not ready"]
+other = "中转访问端尚未就绪"
 
 ["--- Connection %d: peer %s (user %s) STCP %s"]
 other = "--- 连接 %d: 对端 %s（用户 %s）STCP %s"
@@ -103,8 +115,8 @@ other = "分享码格式错误: %w"
 ["Client"]
 other = "控制端"
 
-["Client running with %d connection(s), probing P2P…"]
-other = "控制端运行中 %d 个连接，正在逐个探测P2P…"
+["Client running with %d connection(s), probing configured tunnel(s)…"]
+other = "控制端运行中 %d 个连接，正在探测已配置的隧道…"
 
 ["Client running: STCP %d/%d configured, XTCP %d/%d configured"]
 other = "控制端运行中：STCP %d/%d 已配置，XTCP %d/%d 已配置"
@@ -448,8 +460,8 @@ other = "XTCP/P2P %q 已连通，本地 %s"
 ["[Probe] "]
 other = "[探测] "
 
-["[Probe] frpc not logged in yet. XTCP probing deferred; use STCP relay for now."]
-other = "[探测] frpc 尚未登录服务器，XTCP 探测延后到状态轮询；先用 STCP 中转地址。"
+["[Probe] frpc not logged in yet; protocol probes deferred."]
+other = "[探测] frpc 尚未登录，暂缓协议探测。"
 
 ["[Status]"]
 other = "[状态]"
@@ -469,8 +481,8 @@ other = "frpc 配置:"
 ["frpc is already running"]
 other = "frpc 已在运行"
 
-["frpc not logged in. XTCP probing deferred; use STCP relay for now."]
-other = "frpc 未登录，XTCP 探测延后；先用 STCP 中转地址。"
+["frpc not logged in yet; protocol probes deferred."]
+other = "frpc 尚未登录，暂缓协议探测。"
 
 ["frpc started. Status refreshes every 5s. Ctrl+C to quit."]
 other = "frpc 已启动，状态每 5 秒刷新，Ctrl+C 退出。"

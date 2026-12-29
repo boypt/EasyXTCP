@@ -31,8 +31,8 @@ func TestEnglishStrings(t *testing.T) {
 	if got := (ProxyState{Name: "s", Status: "running"}).RowText(); got != "● Running" {
 		t.Fatalf("en proxy: %q", got)
 	}
-	if got := RecommendFor(nil); got != "Not running" {
-		t.Fatalf("en recommend: %q", got)
+	if got := ProbeSummaryFor(nil); got != "Not running" {
+		t.Fatalf("en probe summary: %q", got)
 	}
 	m := &Manager{}
 	if got := m.loginText(); got != "Not logged in" {
@@ -170,11 +170,12 @@ func testManagerWithWeb(t *testing.T, pairs []VisitorPair, okNames ...string) *M
 	return &Manager{WebAddr: strings.TrimPrefix(srv.URL, "http://"), Pairs: pairs}
 }
 
-func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
-	// All binds are ephemeral listeners, never fixed ports: Recommend really
-	// dials them, and a leftover frpc (or any service) on a fixed port like
-	// 6000 would answer the STCP anchor probe with an immediate close,
-	// which correctly reads as a dead tunnel and vetoes the XTCP result.
+func TestProbeSummaryReportsConfiguredProtocolsIndependently(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+
+	// All binds are ephemeral listeners, never fixed ports: ProbeSummary really
+	// dials them, and a leftover service on a fixed port could affect the result.
 	listen := func() net.Listener {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -183,31 +184,71 @@ func TestRecommendPrefersP2PWhenReachable(t *testing.T) {
 		t.Cleanup(func() { ln.Close() })
 		return ln
 	}
-	ln := listen()     // pair0 xtcp: up, holds the connection => alive
-	stcp0 := listen()  // pair0 stcp anchor: up => alive (no veto)
-	stcp1 := listen()  // pair1 relay bind, shown in the recommendation
-	deadLn := listen() // pair1 xtcp: closed before probing => unready
+	ln := listen()     // pair0 XTCP probe
+	stcp0 := listen()  // pair0 STCP probe
+	stcp1 := listen()  // pair1 relay probe
+	deadLn := listen() // pair1 XTCP probe: closed before probing
 	deadAddr := deadLn.Addr().String()
 	deadLn.Close()
 	m := testManagerWithWeb(t, []VisitorPair{
 		{Name: "stcp_aa_visitor", BindAddr: stcp0.Addr().String(), XtcpName: "xtcp_aa_visitor", XtcpBind: ln.Addr().String()},
 		{Name: "stcp_bb_visitor", BindAddr: stcp1.Addr().String(), XtcpName: "xtcp_bb_visitor", XtcpBind: deadAddr},
-	}, "stcp_aa_visitor", "xtcp_aa_visitor", "stcp_bb_visitor")
-	s := m.Recommend()
-	if !strings.Contains(s, "P2P "+ln.Addr().String()+" 优先") {
-		t.Fatalf("P2P 可达应推荐 P2P：%s", s)
+	}, "stcp_aa_visitor", "xtcp_aa_visitor", "stcp_bb_visitor", "xtcp_bb_visitor")
+	m.pump(strings.NewReader("[xtcp_aa_visitor] establishing nat hole connection successful\n"))
+	s := m.ProbeSummary()
+	if !strings.Contains(s, "P2P probe confirmed via "+ln.Addr().String()) {
+		t.Fatalf("P2P probe should be reported as confirmed when logged and reachable: %s", s)
 	}
-	if !strings.Contains(s, "stcp_bb_visitor：中转 "+stcp1.Addr().String()) {
-		t.Fatalf("P2P 不可达应推荐 STCP（多连接逐个给出）：%s", s)
+	if !strings.Contains(s, "Relay probe confirmed via "+stcp0.Addr().String()) ||
+		!strings.Contains(s, "Relay probe confirmed via "+stcp1.Addr().String()) {
+		t.Fatalf("each configured relay should be reported independently: %s", s)
 	}
-	if m.ProbePairXtcp(0, 2*time.Second) {
-		t.Log("pair0 xtcp reachable as expected")
+	if !strings.Contains(s, "P2P probe not confirmed via "+deadAddr) {
+		t.Fatalf("unconfirmed P2P should not imply a relay fallback: %s", s)
+	}
+	if strings.Contains(s, "first") || strings.Contains(s, "preferred") {
+		t.Fatalf("probe summary must not choose a preferred protocol: %s", s)
+	}
+	if !m.ProbePairXtcp(0, 20*time.Millisecond) {
+		t.Fatal("logged successful XTCP tunnel should pass its local probe")
 	}
 	if m.ProbePairXtcp(1, time.Second) {
-		t.Fatal("pair1 无监听应探测失败")
+		t.Fatal("closed XTCP listener should fail its local probe")
 	}
 	if m.ProbePairXtcp(9, time.Second) {
-		t.Fatal("越界下标应探测失败")
+		t.Fatal("out-of-range pair should fail")
+	}
+}
+
+func TestProbeSummaryReportsP2POnlyAndUnconfirmed(t *testing.T) {
+	i18n.SetEnglish(true)
+	defer i18n.SetEnglish(false)
+
+	got := ProbeSummaryFor([]PairState{{
+		XtcpName:  "xtcp_only_visitor",
+		XtcpBind:  "127.0.0.1:6001",
+		XtcpReady: true,
+	}})
+	if !strings.Contains(got, "P2P probe not confirmed via 127.0.0.1:6001") {
+		t.Fatalf("P2P-only mode should report its own probe result: %s", got)
+	}
+	if strings.Contains(got, "Relay") {
+		t.Fatalf("P2P-only mode must not suggest relay fallback: %s", got)
+	}
+}
+
+func TestProbePairXtcpRequiresFrpcHolePunchSuccess(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no local listener")
+	}
+	defer ln.Close()
+	m := &Manager{Pairs: []VisitorPair{{
+		XtcpName: "xtcp_only_visitor",
+		XtcpBind: ln.Addr().String(),
+	}}}
+	if m.ProbePairXtcp(0, 20*time.Millisecond) {
+		t.Fatal("an idle XTCP visitor listener must not count without frpc hole-punch success")
 	}
 }
 
