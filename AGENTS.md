@@ -61,7 +61,8 @@ make test vet        # unit tests / static checks
    Share codes are V5 on encode (`easyxtcp5.` prefix, digit tracks the payload version; legacy `easyxtcp1.` still decodes): `{"v":5,"u":user,"k":key,"d":[[mask,target],...]}` — short fields, each target stored once as `[protocol mask, host:port]` (1=STCP, 2=XTCP, 3=both; `share.ProtoSTCP`/`ProtoXTCP`), no frps address/port/token (both sides configure the same frps in server.toml); V4 codes with embedded origin still decode (`ShareInfo.Addr`/`Port` populated only from V4). In decoded dests each slot may be empty but not both (`ShareDestInfo.Name`=STCP slot, `XName`=XTCP slot); on dual dests
    per-connection XTCP dial probes after login check only configured XTCP slots; the status summary reports each configured protocol independently, with no automatic P2P priority or relay fallback. On HardNAT hosts the XTCP rows report tunnel errors.
    Share codes carry one frp user + one shared secretKey for all targets (`Dests` list); generated frpc.toml writes a
-   top-level `user` (host identity when hosting, else the visits' shared user), an explicit per-visitor `serverUser`,
+   top-level `user` only when hosting (host identity; proxies register under it) — pure visiting
+   omits it entirely, each visitor carrying an explicit per-visitor `serverUser`,
    and `allowUsers = ["*"]` on every host proxy (no per-proxy user field exists in frp;
    verified live: same-user visits work by default AND cross-user visits work given allowUsers, frps tells groups apart
    by the `user.proxy` prefix). The user is `<os-user>-<16 hex device hash>` (sha256 of the machine id with the OS user name;
@@ -87,7 +88,9 @@ make test vet        # unit tests / static checks
     but not adopted: misplaced fields are silently dropped (still 200), and the file dual-source is mutually exclusive (same name: store wins,
     mixing gets shadowed); reload already covers "hot update without dropping tunnels", switching gains nothing.
     Session snapshot (server/NAT conclusions/web credentials) is frozen at startup; `server.toml` edits while running only affect the next launch;
-    visiting share codes must share origin (and user; enforced on add). Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
+    visiting share codes must share origin (enforced on add); codes from different users (sharers) on
+    the same frps may share one session, each visitor carrying an explicit `serverUser` (the process
+    top-level user does not constrain them). Generated toml pins `loginFailExit = false` (server outage only retries, never exits).
     After registering `WmClose` you must call `DestroyWindow()` explicitly, otherwise windigo no longer routes `DefWindowProc`
     and clicking X does nothing (learned the hard way); background probe goroutines check the `closed` atomic flag before touching UI;
     tab page controls use `tabs.Item(i).Child()` as parent; ListView uses

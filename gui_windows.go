@@ -1210,7 +1210,8 @@ func runGui(startupConfigPath string) {
 
 	// writeFrpcToml rewrites the single merged frpc.toml from the current targets + connections
 	// (server and web credentials reuse the session snapshot). Top-level user is the host identity
-	// when hosting, else the visits' shared user; every visitor carries its own explicit serverUser.
+	// when hosting; pure visiting omits it entirely — every visitor carries its own explicit
+	// serverUser, so no visit's user anchors the process (codes from different users may mix).
 	writeFrpcToml := func() error {
 		sd := make([]config.ShareDest, 0, len(dests))
 		for _, d := range dests {
@@ -1220,8 +1221,6 @@ func runGui(startupConfigPath string) {
 		user := ""
 		if len(dests) > 0 {
 			user = shareUser
-		} else if len(visits) > 0 {
-			user = visits[0].user
 		}
 		return config.WriteFile("frpc.toml", config.FrpcToml(procSrv, user, sd, entries, activeWeb))
 	}
@@ -1644,14 +1643,8 @@ func runGui(startupConfigPath string) {
 				return
 			}
 		}
-		// One frpc process carries one top-level frp user: codes from different users cannot be mixed in one session.
-		for _, v := range visits {
-			if v.user != info.User {
-				wnd.Hwnd().MessageBox(i18n.T("Share codes from different users cannot be mixed in one session. Stop it first."), "EasyXTCP", co.MB_ICONWARNING)
-				return
-			}
-			break
-		}
+		// Codes from different users (sharers) on the same frps may share one session: each
+		// visitor carries an explicit serverUser, so the process top-level user does not constrain them.
 		// One code, multiple targets: split into multiple rows at once, each taking ports as needed (STCP always, XTCP when present),
 		// allocated incrementally from the start port in the input box, skipping the ones already taken, and the input box advances to the next one.
 		// All new connections share the global listen IP in the input box; existing rows keep their own address.

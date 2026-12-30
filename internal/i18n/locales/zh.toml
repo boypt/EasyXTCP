@@ -337,9 +337,6 @@ other = "指向服务器：%s:%d\n"
 ["Share code"]
 other = "分享码"
 
-["Share codes from different users cannot be mixed in one session. Stop it first."]
-other = "不同用户的分享码不能混在同一个会话中使用，请先停止当前转发。"
-
 ["Share code "]
 other = "分享码中的 "
 

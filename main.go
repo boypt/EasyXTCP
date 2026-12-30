@@ -340,7 +340,9 @@ func cmdVisit(args []string) {
 			targetOfVisit[ve.XtcpVisitor] = disp
 		}
 	}
-	toml := config.FrpcTomlVisitMulti(srv, info.User, visitEntries, web)
+	// Pure visiting omits the process top-level user: each visitor carries its explicit
+	// serverUser (info.User), so the top-level field would only anchor one code's user.
+	toml := config.FrpcTomlVisitMulti(srv, "", visitEntries, web)
 	confPath := "frpc-visitor.toml"
 	if err := config.WriteFile(confPath, toml); err != nil {
 		fatal(err)
