@@ -2,8 +2,8 @@ bin/
 dist/
 # Real server info and locally generated configs stay out of version control
 server.toml
-frpc-share.toml
-frpc-visitor.toml
+frpc.toml
+frpc-*.toml
 easyxtcp
 easyxtcp.exe
 # frpc binaries under bin/ (reference archives) stay out of version control

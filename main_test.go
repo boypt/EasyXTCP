@@ -90,7 +90,10 @@ func TestGuiConfigPath(t *testing.T) {
 }
 
 func TestFreeWebPortReturnsBindablePort(t *testing.T) {
-	port := freeWebPort()
+	port, err := freeWebPort()
+	if err != nil {
+		t.Fatalf("freeWebPort: %v", err)
+	}
 	if port <= 0 || port > 65535 {
 		t.Fatalf("freeWebPort out of range: %d", port)
 	}

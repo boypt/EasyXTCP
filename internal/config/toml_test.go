@@ -15,7 +15,7 @@ func TestTomlGenerationSpecialChars(t *testing.T) {
 	secret := "s\"e\\c\tr\x01et"
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, Token: token, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+	out := FrpcTomlProxyMulti(srv, "alice", []ProxyDest{
 		{StcpName: "stcp_x", XtcpName: "xtcp_x", SecretKey: secret, LocalIP: "127.0.0.1", LocalPort: 3389},
 	}, web)
 	var cfg struct {
@@ -40,12 +40,12 @@ func TestTomlGenerationSpecialChars(t *testing.T) {
 func TestTomlGeneration(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, Token: "tok", TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	share := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+	proxy := FrpcTomlProxyMulti(srv, "alice", []ProxyDest{
 		{StcpName: "stcp_x", XtcpName: "xtcp_x", SecretKey: "key123", LocalIP: "127.0.0.1", LocalPort: 3389},
 	}, web)
 	for _, want := range []string{`user = "alice"`, `type = "stcp"`, `type = "xtcp"`, `name = "stcp_x"`, "localPort = 3389", "port = 7400", `auth.token = "tok"`, `log.disablePrintColor = true`, `loginFailExit = false`} {
-		if !strings.Contains(share, want) {
-			t.Fatalf("share toml missing %q:\n%s", want, share)
+		if !strings.Contains(proxy, want) {
+			t.Fatalf("proxy toml missing %q:\n%s", want, proxy)
 		}
 	}
 	vis := FrpcTomlVisitMulti(srv, "alice", []VisitEntry{
@@ -60,7 +60,7 @@ func TestTomlGeneration(t *testing.T) {
 	// transport 透传：server.toml 的 transport.tls.enable 优先，不再重复写默认值
 	srv2 := srv
 	srv2.Extra = []string{`transport.tls.enable = true`, `transport.tls.serverName = "a.com"`}
-	out := FrpcTomlShareMulti(srv2, "alice", []ShareDest{
+	out := FrpcTomlProxyMulti(srv2, "alice", []ProxyDest{
 		{StcpName: "n", XtcpName: "m", SecretKey: "k", LocalIP: "127.0.0.1", LocalPort: 1},
 	}, web)
 	if strings.Count(out, "transport.tls.enable") != 1 || !strings.Contains(out, `transport.tls.serverName = "a.com"`) {
@@ -69,7 +69,7 @@ func TestTomlGeneration(t *testing.T) {
 	// natHoleStunServer 透传
 	srv3 := srv
 	srv3.NatHoleStunServer = "stun.example.com:3478"
-	out3 := FrpcTomlShareMulti(srv3, "alice", []ShareDest{
+	out3 := FrpcTomlProxyMulti(srv3, "alice", []ProxyDest{
 		{StcpName: "a", XtcpName: "b", SecretKey: "k", LocalIP: "127.0.0.1", LocalPort: 1},
 	}, web)
 	if !strings.Contains(out3, `natHoleStunServer = "stun.example.com:3478"`) {
@@ -77,21 +77,21 @@ func TestTomlGeneration(t *testing.T) {
 	}
 }
 
-func TestTomlShareMulti(t *testing.T) {
+func TestTomlProxyMulti(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	dests := []ShareDest{
+	dests := []ProxyDest{
 		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
 		{StcpName: "stcp_bb", XtcpName: "xtcp_bb", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
 	}
-	out := FrpcTomlShareMulti(srv, "alice", dests, web)
+	out := FrpcTomlProxyMulti(srv, "alice", dests, web)
 	if strings.Count(out, "[[proxies]]") != 4 {
 		t.Fatalf("two dests should yield 4 proxies:\n%s", out)
 	}
 	for _, want := range []string{`name = "stcp_aa"`, `name = "xtcp_aa"`, "localPort = 3389",
 		`name = "stcp_bb"`, `name = "xtcp_bb"`, "localPort = 22", `secretKey = "k1"`} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("multi share toml missing %q:\n%s", want, out)
+			t.Fatalf("multi proxy toml missing %q:\n%s", want, out)
 		}
 	}
 	// 同一分享码内密钥相同：k2 不应出现
@@ -104,10 +104,10 @@ func TestTomlShareMulti(t *testing.T) {
 	}
 }
 
-func TestTomlShareMultiStcpOnly(t *testing.T) {
+func TestTomlProxyMultiStcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+	out := FrpcTomlProxyMulti(srv, "alice", []ProxyDest{
 		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
 		{StcpName: "stcp_bb", XtcpName: "", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
 	}, web)
@@ -116,10 +116,10 @@ func TestTomlShareMultiStcpOnly(t *testing.T) {
 	}
 }
 
-func TestTomlShareMultiXtcpOnly(t *testing.T) {
+func TestTomlProxyMultiXtcpOnly(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
-	out := FrpcTomlShareMulti(srv, "alice", []ShareDest{
+	out := FrpcTomlProxyMulti(srv, "alice", []ProxyDest{
 		{StcpName: "stcp_aa", XtcpName: "xtcp_aa", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389},
 		{StcpName: "", XtcpName: "xtcp_bb", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 22},
 	}, web)
@@ -186,7 +186,7 @@ func TestTomlMerged(t *testing.T) {
 	srv := ServerConf{Name: "t", ServerAddr: "1.2.3.4", ServerPort: 7000, TLSEnable: true}
 	web := WebUI{Port: 7400, User: "admin", Password: "pw"}
 	out := FrpcToml(srv, "alice",
-		[]ShareDest{{StcpName: "stcp_127.0.0.1:3389", XtcpName: "xtcp_127.0.0.1:3389", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389}},
+		[]ProxyDest{{StcpName: "stcp_127.0.0.1:3389", XtcpName: "xtcp_127.0.0.1:3389", SecretKey: "k1", LocalIP: "127.0.0.1", LocalPort: 3389}},
 		[]VisitEntry{{StcpVisitor: "stcp_bb_visitor", StcpServer: "stcp_bb", ServerUser: "bob",
 			SecretKey: "k2", BindAddr: "127.0.0.1", StcpPort: 6000}},
 		web)

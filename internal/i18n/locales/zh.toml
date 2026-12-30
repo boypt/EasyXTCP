@@ -232,6 +232,9 @@ other = "已登录服务器，等待对端连接"
 ["New key, share code updated"]
 other = "新密钥，分享码已更新"
 
+["No free local port for frpc webServer: %w"]
+other = "为 frpc 管理接口找不到空闲本地端口：%w"
+
 ["No free ports available from the start port"]
 other = "起始端口之后无空闲端口可用"
 
@@ -285,6 +288,9 @@ other = "每 5 秒刷新 · q 退出"
 
 ["Remove connections from other servers before adding host targets."]
 other = "添加受控端目标前，请先删除其他服务器的连接。"
+
+["Requested listen %s was busy, using %s instead\n"]
+other = "请求的监听 %s 已被占用，改用 %s\n"
 
 ["STCP %q configured, local %s"]
 other = "STCP %q 已配置，本地 %s"
@@ -474,6 +480,9 @@ other = "找不到 frpc（已搜索程序目录、当前目录和系统 PATH）�
 
 ["frpc config:"]
 other = "frpc 配置:"
+
+["frpc exited during startup, retrying with fresh ports (%d/%d)…"]
+other = "frpc 启动时退出，正在用新端口重试（%d/%d）…"
 
 ["frpc is already running"]
 other = "frpc 已在运行"

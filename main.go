@@ -140,7 +140,7 @@ func cmdShare(args []string) {
 	}
 
 	useStcp, useXtcp := resolveShareProtos(*p2pFlag, *relayFlag)
-	sd := make([]config.ShareDest, 0, len(dests))
+	sd := make([]config.ProxyDest, 0, len(dests))
 	infos := make([]share.ShareDestInfo, 0, len(dests))
 	targetOf := make(map[string]string, 2*len(dests))
 	for i, d := range dests {
@@ -151,7 +151,7 @@ func cmdShare(args []string) {
 		if !useXtcp {
 			xtcpName = ""
 		}
-		sd = append(sd, config.ShareDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
+		sd = append(sd, config.ProxyDest{StcpName: stcpName, XtcpName: xtcpName, SecretKey: secret, LocalIP: d.host, LocalPort: d.port})
 		infos = append(infos, share.ShareDestInfo{Name: stcpName, XName: xtcpName})
 		if stcpName != "" {
 			targetOf[stcpName] = d.String()
@@ -173,11 +173,19 @@ func cmdShare(args []string) {
 		}
 	}
 
-	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
-	toml := config.FrpcTomlShareMulti(srv, user, sd, web)
-	confPath := "frpc-share.toml"
-	if err := config.WriteFile(confPath, toml); err != nil {
-		fatal(err)
+	// Per-process config name: concurrent instances in one directory must not overwrite
+	// each other's file before their frpc has read it (and exit cleanup removes only its own).
+	confPath := fmt.Sprintf("frpc-proxy-%d.toml", os.Getpid())
+	prep := func(attempt int) (config.WebUI, []frpc.VisitorPair, map[string]string, error) {
+		port, err := freeWebPort()
+		if err != nil {
+			return config.WebUI{}, nil, nil, err
+		}
+		web := config.WebUI{Port: port, User: "admin", Password: share.RandomPassword()}
+		if err := config.WriteFile(confPath, config.FrpcTomlProxyMulti(srv, user, sd, web)); err != nil {
+			return config.WebUI{}, nil, nil, err
+		}
+		return web, nil, targetOf, nil
 	}
 	code := share.ShareInfo{User: user, Key: secret, Dests: infos}.Encode()
 
@@ -192,7 +200,7 @@ func cmdShare(args []string) {
 	fmt.Println()
 	fmt.Println(code)
 	fmt.Println()
-	runFrpcLoop(confPath, web, nil, *debug, *logLines, targetOf)
+	runFrpcLoop(confPath, prep, *debug, *logLines)
 }
 
 // targetAddr is one share target on the host side.
@@ -265,22 +273,6 @@ func cmdVisit(args []string) {
 		fatal(err)
 	}
 	entries := info.Dests
-	// Auto-increment allocation (same idea as the GUI): take the first free
-	// port at or after each cursor, so occupied binds are skipped instead of
-	// failing later at frpc startup. Cursors advance past each assigned block,
-	// preserving the +1 STCP/XTCP pairing and +2 per-connection rhythm.
-	usedBinds := map[string]bool{}
-	takeFreePort := func(host string, start int) (string, int) {
-		for p := start; p <= 65535; p++ {
-			key := net.JoinHostPort(host, strconv.Itoa(p))
-			if !usedBinds[key] && isPortFree(host, p) {
-				usedBinds[key] = true
-				return key, p
-			}
-		}
-		fatal(errors.New(i18n.T("No free ports available from the start port")))
-		return "", 0 // unreachable
-	}
 	srv := loadServer()
 	// V5 codes carry no frps origin: use the local server.toml as-is.
 	// Legacy V4 codes embed their own address/port; trust the code (same frps instance).
@@ -289,68 +281,114 @@ func cmdVisit(args []string) {
 		srv.ServerPort = info.Port
 	}
 
-	web := config.WebUI{Port: freeWebPort(), User: "admin", Password: share.RandomPassword()}
-	visitEntries := make([]config.VisitEntry, 0, len(entries))
-	pairs := make([]frpc.VisitorPair, 0, len(entries))
-	stcpCursor, xtcpCursor := bindPort, p2pPort
-	for i, e := range entries {
-		// Allocate only the slots the dest actually carries (single-protocol dests).
-		ve := config.VisitEntry{ServerUser: info.User, SecretKey: info.Key, BindAddr: bindHost}
-		stcpBind, stcpPort := "", 0
-		if e.Name != "" {
-			stcpBind, stcpPort = takeFreePort(bindHost, stcpCursor)
-			ve.StcpVisitor = e.Name + "_visitor"
-			ve.StcpServer = e.Name
-			ve.StcpPort = stcpPort
-			stcpCursor = stcpPort + 1
+	// Per-process config name: concurrent instances in one directory must not overwrite
+	// each other's file before their frpc has read it (and exit cleanup removes only its own).
+	confPath := fmt.Sprintf("frpc-visitor-%d.toml", os.Getpid())
+	// prep (re)allocates ports and rewrites the config for each startup attempt: runFrpcLoop
+	// calls it again with fresh ports when frpc dies during startup (bind race between
+	// instances), so allocation state resets every call. Connection lines print only once.
+	prep := func(attempt int) (config.WebUI, []frpc.VisitorPair, map[string]string, error) {
+		port, err := freeWebPort()
+		if err != nil {
+			return config.WebUI{}, nil, nil, err
 		}
-		xBind, xPort := "", 0
-		if e.XName != "" {
-			xBind, xPort = takeFreePort(p2pHost, xtcpCursor)
-			ve.XtcpVisitor = e.XName + "_visitor"
-			ve.XtcpServer = e.XName
-			ve.XtcpAddr, ve.XtcpPort = p2pHost, xPort
-			xtcpCursor = xPort + 1
-		}
-		if xPort+1 > stcpCursor {
-			stcpCursor = xPort + 1
-		}
-		visitEntries = append(visitEntries, ve)
-		pairs = append(pairs, frpc.VisitorPair{Name: ve.StcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
-		if stcpBind != "" {
-			fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) STCP %s"), i+1, e.Display(), userShow(info.User), stcpBind)
-			if xBind != "" {
-				fmt.Printf(i18n.T("; XTCP %s"), xBind)
-			} else {
-				fmt.Print(i18n.T(" (STCP only on peer)"))
+		web := config.WebUI{Port: port, User: "admin", Password: share.RandomPassword()}
+		// Auto-increment allocation (same idea as the GUI): take the first free
+		// port at or after each cursor, so occupied binds are skipped instead of
+		// failing later at frpc startup. Cursors advance past each assigned block,
+		// preserving the +1 STCP/XTCP pairing and +2 per-connection rhythm.
+		usedBinds := map[string]bool{}
+		var allocErr error
+		takeFreePort := func(host string, start int) (string, int) {
+			for p := start; p <= 65535; p++ {
+				key := net.JoinHostPort(host, strconv.Itoa(p))
+				if !usedBinds[key] && isPortFree(host, p) {
+					usedBinds[key] = true
+					return key, p
+				}
 			}
-		} else {
-			fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) XTCP %s"), i+1, e.Display(), userShow(info.User), xBind)
-			fmt.Print(i18n.T(" (XTCP only on peer)"))
+			allocErr = errors.New(i18n.T("No free ports available from the start port"))
+			return "", 0
 		}
-		fmt.Println()
-	}
-	targetOfVisit := make(map[string]string, 2*len(visitEntries))
-	for i, ve := range visitEntries {
-		disp := entries[i].Display()
-		if ve.StcpVisitor != "" {
-			targetOfVisit[ve.StcpVisitor] = disp
+		visitEntries := make([]config.VisitEntry, 0, len(entries))
+		pairs := make([]frpc.VisitorPair, 0, len(entries))
+		stcpCursor, xtcpCursor := bindPort, p2pPort
+		announced := map[string]bool{} // protocol slots whose requested start was already reported
+		for i, e := range entries {
+			// Allocate only the slots the dest actually carries (single-protocol dests).
+			ve := config.VisitEntry{ServerUser: info.User, SecretKey: info.Key, BindAddr: bindHost}
+			stcpBind, stcpPort := "", 0
+			if e.Name != "" {
+				want := net.JoinHostPort(bindHost, strconv.Itoa(stcpCursor))
+				stcpBind, stcpPort = takeFreePort(bindHost, stcpCursor)
+				if allocErr == nil && stcpBind != want && !announced["stcp"] {
+					announced["stcp"] = true
+					fmt.Printf(i18n.T("Requested listen %s was busy, using %s instead\n"), want, stcpBind)
+				}
+				ve.StcpVisitor = e.Name + "_visitor"
+				ve.StcpServer = e.Name
+				ve.StcpPort = stcpPort
+				stcpCursor = stcpPort + 1
+			}
+			xBind, xPort := "", 0
+			if e.XName != "" {
+				want := net.JoinHostPort(p2pHost, strconv.Itoa(xtcpCursor))
+				xBind, xPort = takeFreePort(p2pHost, xtcpCursor)
+				if allocErr == nil && xBind != want && !announced["xtcp"] {
+					announced["xtcp"] = true
+					fmt.Printf(i18n.T("Requested listen %s was busy, using %s instead\n"), want, xBind)
+				}
+				ve.XtcpVisitor = e.XName + "_visitor"
+				ve.XtcpServer = e.XName
+				ve.XtcpAddr, ve.XtcpPort = p2pHost, xPort
+				xtcpCursor = xPort + 1
+			}
+			if allocErr != nil {
+				return config.WebUI{}, nil, nil, allocErr
+			}
+			if xPort+1 > stcpCursor {
+				stcpCursor = xPort + 1
+			}
+			visitEntries = append(visitEntries, ve)
+			pairs = append(pairs, frpc.VisitorPair{Name: ve.StcpVisitor, BindAddr: stcpBind, XtcpName: ve.XtcpVisitor, XtcpBind: xBind})
+			if attempt == 1 {
+				if stcpBind != "" {
+					fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) STCP %s"), i+1, e.Display(), userShow(info.User), stcpBind)
+					if xBind != "" {
+						fmt.Printf(i18n.T("; XTCP %s"), xBind)
+					} else {
+						fmt.Print(i18n.T(" (STCP only on peer)"))
+					}
+				} else {
+					fmt.Printf(i18n.T("--- Connection %d: peer %s (user %s) XTCP %s"), i+1, e.Display(), userShow(info.User), xBind)
+					fmt.Print(i18n.T(" (XTCP only on peer)"))
+				}
+				fmt.Println()
+			}
 		}
-		if ve.XtcpVisitor != "" {
-			targetOfVisit[ve.XtcpVisitor] = disp
+		targetOfVisit := make(map[string]string, 2*len(visitEntries))
+		for i, ve := range visitEntries {
+			disp := entries[i].Display()
+			if ve.StcpVisitor != "" {
+				targetOfVisit[ve.StcpVisitor] = disp
+			}
+			if ve.XtcpVisitor != "" {
+				targetOfVisit[ve.XtcpVisitor] = disp
+			}
 		}
+		if attempt == 1 {
+			fmt.Println(styleTitle.Render(i18n.T("=== Client config ready ===")))
+			fmt.Println(i18n.T("frpc config:"), confPath)
+			fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
+		}
+		// Pure visiting omits the process top-level user: each visitor carries its explicit
+		// serverUser (info.User), so the top-level field would only anchor one code's user.
+		if err := config.WriteFile(confPath, config.FrpcTomlVisitMulti(srv, "", visitEntries, web)); err != nil {
+			return config.WebUI{}, nil, nil, err
+		}
+		return web, pairs, targetOfVisit, nil
 	}
-	// Pure visiting omits the process top-level user: each visitor carries its explicit
-	// serverUser (info.User), so the top-level field would only anchor one code's user.
-	toml := config.FrpcTomlVisitMulti(srv, "", visitEntries, web)
-	confPath := "frpc-visitor.toml"
-	if err := config.WriteFile(confPath, toml); err != nil {
-		fatal(err)
-	}
-	fmt.Println(styleTitle.Render(i18n.T("=== Client config ready ===")))
-	fmt.Println(i18n.T("frpc config:"), confPath)
-	fmt.Println(styleDim.Render(i18n.T("Probing NAT for each connection…")))
-	runFrpcLoop(confPath, web, pairs, *debug, *logLines, targetOfVisit)
+	runFrpcLoop(confPath, prep, *debug, *logLines)
 }
 
 // resolveVisitCode returns the visitor share code: the --code value when given (trimmed, no prompt),
@@ -388,40 +426,83 @@ func resolveVisitCode(flagCode string, r *bufio.Reader, out io.Writer) (string, 
 }
 
 // runFrpcLoop starts frpc and polls the webServer API to reflect connection status; Ctrl+C exits.
-// targets maps runtime proxy/visitor names to peer target displays for status tables.
-// pairs is passed only on the client side: frp has no visitor runtime status API,
-// so Manager instead judges by "visitor config exists + local listen port connectable + login state from logs" (one by one for multiple connections).
-// After each login it probes configured XTCP slots and reports each enabled protocol independently.
-func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, debug bool, logLines int, targets map[string]string) {
-	m := &frpc.Manager{
-		ConfPath: confPath,
-		TargetOf: targets,
-		WebAddr:  "127.0.0.1:" + strconv.Itoa(web.Port),
-		WebUser:  web.User,
-		WebPass:  web.Password,
-		Pairs:    pairs,
-		// Only debug exposes the webServer's self-poll access logs; by default the flooding 200 lines are filtered.
-		ShowAPILog: debug,
-	}
+// prep (re)allocates ports and rewrites confPath for each startup attempt and returns the
+// attempt's web credentials, visitor pairs (client side only: frp has no visitor runtime
+// status API, so Manager judges by "visitor config exists + local listen port connectable +
+// login state from logs") and proxy/visitor-name→target display map.
+// If frpc dies during startup (bind race with a concurrently starting instance), the attempt
+// retries with fresh ports instead of leaving a zombie that only reports "unreachable".
+// The generated confPath is removed on every exit path of this process (its own file only).
+func runFrpcLoop(confPath string, prep func(attempt int) (config.WebUI, []frpc.VisitorPair, map[string]string, error), debug bool, logLines int) {
+	cleanup := func() { _ = os.Remove(confPath) }
+	defer cleanup()
 	var logTail *frpcLogTail
-	if debug {
-		m.OnLog = func(line string) { fmt.Println("[frpc]", line) }
-	} else if logLines > 0 && runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdout.Fd())) {
+	if !debug && logLines > 0 && runtime.GOOS != "windows" && term.IsTerminal(int(os.Stdout.Fd())) {
 		// Capture before Start so the dashboard includes startup/login messages
 		// emitted while the CLI waits for frpc and probes the tunnel.
 		logTail = newFrpcLogTail(logLines)
-		m.OnLog = logTail.add
 	}
-	if err := m.Start(); err != nil {
-		fatal(err)
+	const maxStartAttempts = 3
+	var m *frpc.Manager
+	var pairs []frpc.VisitorPair
+	for attempt := 1; ; attempt++ {
+		web, attemptPairs, targets, err := prep(attempt)
+		if err != nil {
+			cleanup()
+			fatal(err)
+		}
+		pairs = attemptPairs
+		m = &frpc.Manager{
+			ConfPath: confPath,
+			TargetOf: targets,
+			WebAddr:  "127.0.0.1:" + strconv.Itoa(web.Port),
+			WebUser:  web.User,
+			WebPass:  web.Password,
+			Pairs:    pairs,
+			// Only debug exposes the webServer's self-poll access logs; by default the flooding 200 lines are filtered.
+			ShowAPILog: debug,
+		}
+		if debug {
+			m.OnLog = func(line string) { fmt.Println("[frpc]", line) }
+		} else if logTail != nil {
+			m.OnLog = logTail.add
+		}
+		if attempt == 1 {
+			fmt.Println(styleTitle.Render(fmt.Sprintf("EasyXTCP v%s", version)))
+			fmt.Println(styleDim.Render(i18n.T("Starting frpc…")))
+		}
+		if err := m.Start(); err != nil {
+			if attempt < maxStartAttempts {
+				fmt.Println(styleDim.Render(i18n.Tf("frpc exited during startup, retrying with fresh ports (%d/%d)…", attempt+1, maxStartAttempts)))
+				continue
+			}
+			cleanup()
+			fatal(err)
+		}
+		// Cold-start gate: wait until the webServer is reachable before probing/dashboard/polling,
+		// failing fast when the child dies so a lost bind race retries instead of hanging 15s.
+		ready := false
+		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+			if m.WaitReady(300 * time.Millisecond) {
+				ready = true
+				break
+			}
+			if !m.Running() {
+				break
+			}
+		}
+		if ready {
+			break
+		}
+		if !m.Running() && attempt < maxStartAttempts {
+			fmt.Println(styleDim.Render(i18n.Tf("frpc exited during startup, retrying with fresh ports (%d/%d)…", attempt+1, maxStartAttempts)))
+			m.Stop()
+			continue
+		}
+		fmt.Println(styleDim.Render(i18n.T("frpc admin API unreachable, will retry.")))
+		break
 	}
 	defer m.Stop()
-	fmt.Println(styleTitle.Render(fmt.Sprintf("EasyXTCP v%s", version)))
-	fmt.Println(styleDim.Render(i18n.T("Starting frpc…")))
-	// Cold-start gate: wait until the webServer is reachable before probing/dashboard/polling, otherwise the first screen always flashes a connection error.
-	if !m.WaitReady(15 * time.Second) {
-		fmt.Println(styleDim.Render(i18n.T("frpc admin API unreachable, will retry.")))
-	}
 	fmt.Println(styleDim.Render(i18n.T("frpc started. Status refreshes every 5s. Ctrl+C to quit.")))
 	// On a TTY and not in debug, enter the Bubble Tea dashboard: one row per target, multi-line refresh in place.
 	if maybeDashboard(m, debug, logTail, logLines) {
@@ -430,13 +511,15 @@ func runFrpcLoop(confPath string, web config.WebUI, pairs []frpc.VisitorPair, de
 	if len(pairs) > 0 {
 		fmt.Println(i18n.T("[Probe] ") + probeConfiguredTunnels(m))
 	}
-	// Ctrl+C/TERM: finish the line, stop frpc, then exit (otherwise frpc becomes an orphan process).
+	// Ctrl+C/TERM: finish the line, stop frpc, remove our generated config, then exit
+	// (otherwise frpc becomes an orphan process; os.Exit bypasses the deferred cleanup).
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sigCh
 		fmt.Println()
 		m.Stop()
+		cleanup()
 		os.Exit(0)
 	}()
 	// Under a pipe/debug keep line-by-line output (avoid \r polluting logs).
@@ -680,14 +763,20 @@ func userShow(u string) string {
 	return u
 }
 
-func freeWebPort() int {
+func freeWebPort() (int, error) {
 	// Find a free local port for this run's frpc webServer, avoiding a conflict with 7400.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 7400
+	// No fixed-port fallback: 7400 would collide with a second instance's webServer bind.
+	var err error
+	for i := 0; i < 3; i++ {
+		var l net.Listener
+		l, err = net.Listen("tcp", "127.0.0.1:0")
+		if err == nil {
+			port := l.Addr().(*net.TCPAddr).Port
+			_ = l.Close()
+			return port, nil
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	return 0, fmt.Errorf(i18n.T("No free local port for frpc webServer: %w"), err)
 }
 
 func fatal(err error) {

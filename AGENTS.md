@@ -42,16 +42,17 @@ make test vet        # unit tests / static checks
 4. **The GUI has two independent frpc instances**: Host + Client share the managed process and merged generated frpc.toml (one webServer on a random free port picked at cold start);
    Passing a .toml path at GUI startup (including dragging a .toml onto the Windows exe), browsing to, or dropping a .toml in Custom loads it and starts the selected user config in its own process; it does not add an API/webServer or use server.toml, and displays frpc logs without proxy/visitor status polling.
    The global Start/Stop controls the instance belonging to the selected tab; the instances may run together.
-   Host requires server.toml when starting; pure visiting uses the local server.toml for V5 codes (which carry no origin) and the embedded origin for legacy V4 codes. **Closing the window stops both processes**
+   Host requires server.toml when starting; pure visiting uses the local server.toml for V5 codes (which carry no origin) and the embedded origin for legacy V4 codes. **Closing the window stops both processes and removes the generated `frpc.toml`** (never `server.toml` or a Custom user file)
    (`wnd.On().WmClose → mgr.Stop()` and the custom manager stop), no background persistence, no tray.
 5. **windigo files carry `//go:build windows`**; Linux `go vet/test` skips them;
    Windows cross-compile `GOOS=windows go build ./...` must pass. windigo API source of truth is the local
    module cache (`go env GOMODCACHE/.../windigo@*/ui`) and deepwiki, don't guess
    (`ui.Static` has no `SetText`, use `Hwnd().SetWindowText`).
-6. **Both CLI and GUI pick a random free webServer port at each cold start** (`freeWebPort` in main.go; hot reload reuses the running snapshot port). A fixed 7400 kills a second instance at startup (frp binds the webServer synchronously) and nothing external depends on the port.
+6. **Both CLI and GUI pick a random free webServer port at each cold start** (`freeWebPort` in main.go; hot reload reuses the running snapshot port; allocation failure is an error, never a fixed-7400 fallback). A fixed 7400 kills a second instance at startup (frp binds the webServer synchronously) and nothing external depends on the port.
 7. Standard integration routine: `python3 -m http.server <port>` as fake target → `share` → take the share code →
    `visit --bind` → `curl` through the tunnel and check the `[Status]` line; background processes always wrapped in `timeout` for self-cleanup,
-   generated `frpc-*.toml` deleted after each test (already gitignored).
+   generated `frpc-*.toml` deleted after each test (already gitignored); CLI instances now remove
+   their own per-pid config on exit, so leftovers only remain after SIGKILL.
 8. `bin/` holds official frp archives for distribution reference only, never committed; `make dist` takes the matching Linux frpc and Win7-compatible Windows frpc from there. The Windows executable in `make dist` is built with `/opt/go-win7` (from `XTLS/go-win7`); the plain `windows` target uses the regular Go toolchain.
 9. Per-target protocol choice: each host dest carries STCP and/or XTCP (proxy names are the target address with an
    `stcp_`/`xtcp_` prefix, so reruns reuse names and frps lists readable entries; XTCP is P2P and STCP is relay, with protocol choice made by the user).
@@ -126,6 +127,13 @@ make test vet        # unit tests / static checks
     so `Manager.pump` filters `[/api/` access lines by default (`isSelfPollNoise`),
     CLI `--debug` shows them via `ShowAPILog`; login-state extraction happens before filtering, unaffected.
 16. Linux is command-line only: `share`/`visit` flags provide all inputs; running without arguments prints usage.
+    CLI configs are per-pid (`frpc-proxy-<pid>.toml`/`frpc-visitor-<pid>.toml`, named for the frp
+    sections they carry) so concurrent instances in
+    one directory never read each other's file; each instance removes only its own on exit (normal and
+    Ctrl+C/SIGTERM paths; the signal handler removes before `os.Exit`). If frpc dies during startup
+    (bind race between instances), the CLI reallocates ports, rewrites its config, and retries up to
+    3 attempts instead of idling as a zombie; a bind shifted because the requested port was busy prints
+    a warning. A visitor whose bind loses the race while frpc stays alive is not retried.
     The TTY status dashboard uses Bubble Tea, while debug and redirected output use line-by-line status.
 17. CLI status display: on a TTY without debug, a Bubble Tea dashboard takes over (`cli_dashboard*.go`), one row per target
     (client: name/STCP/XTCP listens; host: name/type/running state), refreshed in place every 5s, plus the latest frpc log lines

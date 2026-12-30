@@ -46,9 +46,9 @@ func writeCommon(b *strings.Builder, s ServerConf, w WebUI, user string) {
 		tomlQuote("127.0.0.1"), w.Port, tomlQuote(w.User), tomlQuote(w.Password)))
 }
 
-// ShareDest is one target on the controlled side, sharing the code-wide secret key and a local target.
+// ProxyDest is one target on the controlled side, sharing the code-wide secret key and a local target.
 // Either proxy name may be empty (single-protocol dest: relay-only or P2P-only); both set means dual.
-type ShareDest struct {
+type ProxyDest struct {
 	StcpName  string // may be empty: P2P-only dest
 	XtcpName  string // may be empty: relay-only dest
 	SecretKey string // code-wide shared key (same value for every dest in one share code)
@@ -56,12 +56,12 @@ type ShareDest struct {
 	LocalPort int
 }
 
-// FrpcTomlShareMulti generates the multi-target config for the controlled side: one or two proxies per target, sharing one frpc process.
+// FrpcTomlProxyMulti generates the multi-target config for the controlled side: one or two proxies per target, sharing one frpc process.
 // user is the frp user (ShareInfo.User), identical on the visitor side.
 // allowUsers ["*"] lets visitors from any frp user in with the right secretKey (the key stays the real credential;
 // the user prefix was never unspoofable, so this loses no real security), which is what makes
 // simultaneous host + cross-user client in one process possible.
-func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) string {
+func FrpcTomlProxyMulti(s ServerConf, user string, dests []ProxyDest, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w, user)
 	writeProxySection(&b, dests)
@@ -69,7 +69,7 @@ func FrpcTomlShareMulti(s ServerConf, user string, dests []ShareDest, w WebUI) s
 }
 
 // writeProxySection appends one proxy per non-empty slot of each dest (STCP and/or XTCP).
-func writeProxySection(b *strings.Builder, dests []ShareDest) {
+func writeProxySection(b *strings.Builder, dests []ProxyDest) {
 	for _, d := range dests {
 		if d.StcpName != "" {
 			b.WriteString("\n[[proxies]]\n")
@@ -131,7 +131,7 @@ func writeVisitorSection(b *strings.Builder, entries []VisitEntry) {
 
 // FrpcToml generates one merged config for a single frpc process running both sides at once:
 // host proxies plus client visitors, one top-level user, one webServer.
-func FrpcToml(s ServerConf, user string, dests []ShareDest, entries []VisitEntry, w WebUI) string {
+func FrpcToml(s ServerConf, user string, dests []ProxyDest, entries []VisitEntry, w WebUI) string {
 	var b strings.Builder
 	writeCommon(&b, s, w, user)
 	writeProxySection(&b, dests)
