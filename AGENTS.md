@@ -5,8 +5,8 @@ via STCP/XTCP tunnels; it works with a user-configured frps server (`server.toml
 One-click switching between host (share) and client (connect).
 Windows native GUI (windigo), Linux CLI.
 
-English is the primary language for this repo (source code, README.md, this file);
-Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-CN.md`).
+English is the primary language for this repo (source code, README.md, release notes, this file);
+release notes are written in English. Chinese is one of the translations (`internal/i18n/locales/zh.toml`, `README.zh-CN.md`).
 
 ## Common commands
 
